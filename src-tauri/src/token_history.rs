@@ -181,6 +181,7 @@ pub(crate) fn agent_kind_key(agent: &AgentKind) -> String {
         AgentKind::Cursor => "cursor".to_string(),
         AgentKind::Zcode => "zcode".to_string(),
         AgentKind::Gemini => "gemini".to_string(),
+        AgentKind::Antigravity => "antigravity".to_string(),
         AgentKind::Opencode => "opencode".to_string(),
         AgentKind::Dsh => "dsh".to_string(),
         AgentKind::Pi => "pi".to_string(),

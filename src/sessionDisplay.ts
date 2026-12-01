@@ -1,8 +1,9 @@
 import i18n from "./i18n";
+import type { AgentKind } from "./tauri";
 
-export function sessionDisplayName(cwd: string) {
+export function sessionDisplayName(cwd: string, agent?: AgentKind) {
   if (!cwd || cwd === ".") {
-    return i18n.t("session.cursorSession");
+    return i18n.t(agent === "antigravity" ? "session.antigravitySession" : "session.cursorSession");
   }
   const parts = cwd.split(/[/\\]/).filter(Boolean);
   return parts[parts.length - 1] || cwd;

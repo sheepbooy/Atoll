@@ -110,6 +110,14 @@ pub(crate) fn lifecycle_kind(event: &str, subagent: bool) -> Option<&'static str
     }
 }
 
+fn antigravity_lifecycle_kind(event: &str) -> Option<&'static str> {
+    match event {
+        "PreInvocation" => Some("started"),
+        "Stop" => Some("turnEnded"),
+        _ => None,
+    }
+}
+
 pub(crate) fn record(
     app: &AppHandle,
     agent: &str,
@@ -137,7 +145,11 @@ pub(crate) fn record(
             .and_then(Value::as_str)
             .filter(|id| !id.is_empty())
     };
-    let kind = lifecycle_kind(event, subagent_id.is_some());
+    let kind = if agent == "antigravity" {
+        antigravity_lifecycle_kind(event)
+    } else {
+        lifecycle_kind(event, subagent_id.is_some())
+    };
     if matches!(kind, Some("subagentStarted" | "subagentEnded")) && subagent_id.is_none() {
         return;
     }
@@ -207,6 +219,24 @@ mod tests {
         assert_eq!(lifecycle_kind("StopFailure", false), None);
         assert_eq!(lifecycle_kind("sessionStart", false), Some("started"));
     }
+    #[test]
+    fn antigravity_tracks_turns_for_parallel_conversations() {
+        let mut tracker = LifecycleTracker::default();
+        let accept = |tracker: &mut LifecycleTracker, session: &str, event: &str, at| {
+            antigravity_lifecycle_kind(event)
+                .is_some_and(|phase| tracker.accept(session.to_string(), phase, at))
+        };
+        assert!(!accept(&mut tracker, "app", "SessionStart", 1));
+        assert!(accept(&mut tracker, "app", "PreInvocation", 2));
+        assert!(accept(&mut tracker, "cli", "PreInvocation", 3));
+        assert!(!accept(&mut tracker, "app", "PreInvocation", 4));
+        assert!(accept(&mut tracker, "app", "Stop", 5));
+        assert!(!accept(&mut tracker, "app", "Stop", 6));
+        assert!(!accept(&mut tracker, "cli", "PreInvocation", 7));
+        assert!(accept(&mut tracker, "app", "PreInvocation", 8));
+        assert!(accept(&mut tracker, "cli", "Stop", 9));
+    }
+
     #[test]
     fn duplicate_lifecycle_hooks_are_not_replayed() {
         let mut tracker = LifecycleTracker::default();

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import i18n from "../i18n";
+import { IS_MACOS } from "../platform";
 import {
   getSnapshot,
   installClaudeHooks,
@@ -12,6 +13,8 @@ import {
   installZcodeHooks,
   uninstallZcodeHooks,
   installGeminiHooks,
+  installAntigravityHooks,
+  uninstallAntigravityHooks,
   uninstallGeminiHooks,
   installOpencodeHooks,
   uninstallOpencodeHooks,
@@ -77,6 +80,12 @@ export function useHookInstaller({
     { key: "codex", label: HOOK_AGENT_LABELS.codex, install: installCodexHooks, uninstall: uninstallCodexHooks },
     { key: "cursor", label: HOOK_AGENT_LABELS.cursor, install: installCursorHooks, uninstall: uninstallCursorHooks },
     { key: "zcode", label: HOOK_AGENT_LABELS.zcode, install: installZcodeHooks, uninstall: uninstallZcodeHooks },
+    ...(IS_MACOS ? [{
+      key: "antigravity" as const,
+      label: HOOK_AGENT_LABELS.antigravity,
+      install: installAntigravityHooks,
+      uninstall: uninstallAntigravityHooks,
+    }] : []),
     { key: "gemini", label: HOOK_AGENT_LABELS.gemini, install: installGeminiHooks, uninstall: uninstallGeminiHooks },
     { key: "opencode", label: HOOK_AGENT_LABELS.opencode, install: installOpencodeHooks, uninstall: uninstallOpencodeHooks },
     { key: "dsh", label: HOOK_AGENT_LABELS.dsh, install: installDshHooks, uninstall: uninstallDshHooks },
@@ -107,9 +116,7 @@ export function useHookInstaller({
   }
 
   function applyHookInstallSnapshot(
-    statuses: Partial<
-      Record<"claude" | "codex" | "cursor" | "zcode" | "gemini" | "opencode" | "dsh" | "pi", HookStatus>
-    >,
+    statuses: Partial<Record<HookAgentKey, HookStatus>>,
   ) {
     invalidatePendingSnapshotLoads();
     const installedHealth: HookHealthSnapshot = {
@@ -117,6 +124,7 @@ export function useHookInstaller({
       codex: statuses.codex ?? snapshotRef.current.hookHealth.codex,
       cursor: statuses.cursor ?? snapshotRef.current.hookHealth.cursor,
       zcode: statuses.zcode ?? snapshotRef.current.hookHealth.zcode,
+      antigravity: statuses.antigravity ?? snapshotRef.current.hookHealth.antigravity,
       gemini: statuses.gemini ?? snapshotRef.current.hookHealth.gemini,
       opencode: statuses.opencode ?? snapshotRef.current.hookHealth.opencode,
       dsh: statuses.dsh ?? snapshotRef.current.hookHealth.dsh,
@@ -221,6 +229,34 @@ export function useHookInstaller({
           message: formatHookInstallErrorMessage(error),
         }),
       );
+    } finally {
+      setHookBusy(false);
+    }
+  }
+
+  async function handleAntigravityHooks(install: boolean) {
+    if (!install) closeMenu();
+    setHookBusy("antigravity");
+    setHookInstallError(null);
+    try {
+      const status = await (install ? installAntigravityHooks() : uninstallAntigravityHooks());
+      if (install) {
+        if (status.installed) setConfiguredHookAgents(markHookAgentConfigured("antigravity"));
+        await applyHookInstallSnapshot({ antigravity: status });
+        if (status.installed) collapseIsland(true);
+      } else {
+        invalidatePendingSnapshotLoads();
+        applySnapshot({
+          ...snapshotRef.current,
+          hookHealth: { ...snapshotRef.current.hookHealth, antigravity: status },
+        });
+      }
+    } catch (error) {
+      setHookInstallError(i18n.t(install ? "error.installFailed" : "error.uninstallFailed", {
+        ns: "hooks",
+        agentLabel: HOOK_AGENT_LABELS.antigravity,
+        message: formatHookInstallErrorMessage(error),
+      }));
     } finally {
       setHookBusy(false);
     }
@@ -699,6 +735,7 @@ export function useHookInstaller({
     handleInstallCodexHooks,
     handleInstallZcodeHooks,
     handleInstallGeminiHooks,
+    handleAntigravityHooks,
     handleInstallOpencodeHooks,
     handleInstallDshHooks,
     handleInstallPiHooks,

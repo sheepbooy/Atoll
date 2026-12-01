@@ -122,6 +122,7 @@ pub(crate) fn command_label(tool_name: &str, tool_input: &Value) -> String {
         || tool_name == "Shell"
         || tool_name == "exec_command"
         || tool_name == "run_shell_command"
+        || tool_name == "run_command"
     {
         if let Some(command) = tool_input.get("command").and_then(Value::as_str) {
             return format!("Bash: {command}");

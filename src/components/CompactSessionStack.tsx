@@ -56,6 +56,7 @@ export function CompactSessionStack({
             }`}
             title={`${agentLabels[session.agent]} · ${sessionDisplayName(
               session.cwd,
+              session.agent,
             )}`}
           >
             <AgentMascot

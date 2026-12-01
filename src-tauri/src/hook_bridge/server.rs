@@ -22,6 +22,7 @@ pub(crate) enum ObserverKind {
     Gemini,
     Dsh,
     Pi,
+    Antigravity,
 }
 
 fn observer_agent(kind: ObserverKind) -> &'static str {
@@ -33,6 +34,7 @@ fn observer_agent(kind: ObserverKind) -> &'static str {
         ObserverKind::Gemini => "gemini",
         ObserverKind::Dsh => "dsh",
         ObserverKind::Pi => "pi",
+        ObserverKind::Antigravity => "antigravity",
     }
 }
 fn supported_observer_event(agent: &str, event: &str) -> bool {
@@ -51,6 +53,7 @@ fn supported_observer_event(agent: &str, event: &str) -> bool {
                 | "subagentStop"
                 | "stop"
         ),
+        "antigravity" => matches!(event, "SessionStart" | "PreInvocation" | "Stop"),
         "gemini" => matches!(
             event,
             "AfterAgent" | "SessionStart" | "SessionEnd" | "Notification" | "AfterTool"
@@ -129,6 +132,15 @@ pub(crate) fn start_observer_worker() {
                     ObserverKind::Zcode => {
                         process_zcode_observer_event(job.app, job.hook_event_name, job.payload)
                     }
+                    ObserverKind::Antigravity => {
+                        if crate::agent_events::generation(&job.app, agent) == expected_generation {
+                            super::antigravity::process_antigravity_observer_event(
+                                &job.app,
+                                &job.payload,
+                            );
+                        }
+                        Ok(())
+                    }
                     ObserverKind::Gemini => {
                         process_gemini_observer_event(job.app, job.hook_event_name, job.payload)
                     }
@@ -194,6 +206,7 @@ pub(crate) fn write_bridge_config(port: u16, token: &str) -> std::io::Result<()>
         "codexUrl": format!("http://{HOOK_BIND_HOST}:{port}/codex/hook"),
         "cursorUrl": format!("http://{HOOK_BIND_HOST}:{port}/cursor/hook"),
         "zcodeUrl": format!("http://{HOOK_BIND_HOST}:{port}/zcode/hook"),
+        "antigravityUrl": format!("http://{HOOK_BIND_HOST}:{port}/antigravity/hook"),
         "geminiUrl": format!("http://{HOOK_BIND_HOST}:{port}/gemini/hook"),
         "opencodeUrl": format!("http://{HOOK_BIND_HOST}:{port}/opencode/hook"),
         "dshUrl": format!("http://{HOOK_BIND_HOST}:{port}/dsh/hook"),
@@ -462,6 +475,10 @@ pub(crate) fn route_request(
         "/zcode/hook" => {
             require_hook_auth(&app, &request)?;
             route_zcode_request(app, request, stream)
+        }
+        "/antigravity/hook" if cfg!(target_os = "macos") => {
+            require_hook_auth(&app, &request)?;
+            super::antigravity::route_antigravity_request(app, request, stream)
         }
         "/gemini/hook" => {
             require_hook_auth(&app, &request)?;

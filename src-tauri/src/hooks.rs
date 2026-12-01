@@ -5,6 +5,7 @@
 
 use super::*;
 
+mod antigravity;
 mod assets;
 mod dsh;
 mod launcher;
@@ -13,6 +14,7 @@ mod opencode;
 mod pi;
 mod repair;
 
+pub(crate) use antigravity::*;
 pub(crate) use assets::*;
 pub(crate) use dsh::*;
 pub(crate) use launcher::*;
@@ -73,6 +75,8 @@ pub(crate) struct HookHealthSnapshot {
     pub(crate) cursor: HookStatus,
     pub(crate) zcode: HookStatus,
     pub(crate) gemini: HookStatus,
+    #[serde(default)]
+    pub(crate) antigravity: HookStatus,
     #[serde(default)]
     pub(crate) opencode: HookStatus,
     #[serde(default)]

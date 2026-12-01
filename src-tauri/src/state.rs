@@ -234,6 +234,7 @@ pub(crate) enum AgentKind {
     Cursor,
     Zcode,
     Gemini,
+    Antigravity,
     Opencode,
     Dsh,
     Pi,

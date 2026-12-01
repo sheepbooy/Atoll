@@ -9,6 +9,7 @@ const ALL_HOOK_AGENTS: HookAgentKey[] = [
   "cursor",
   "zcode",
   "gemini",
+  "antigravity",
   "opencode",
   "dsh",
   "pi",
@@ -27,6 +28,7 @@ function parseConfigured(raw: string | null): Set<HookAgentKey> {
           entry === "cursor" ||
           entry === "zcode" ||
           entry === "gemini" ||
+          entry === "antigravity" ||
           entry === "opencode" ||
           entry === "dsh" ||
           entry === "pi",

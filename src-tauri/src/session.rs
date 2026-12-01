@@ -22,6 +22,7 @@ pub(crate) fn compute_listening_online(app: &AppHandle) -> bool {
     // an install of only those agents left the logo stuck offline.
     let zcode_ready = zcode_hook_status(app);
     let gemini_ready = gemini_hook_status(app);
+    let antigravity_ready = antigravity_hook_status(app);
     let opencode_ready = opencode_hook_status(app);
     let pi_ready = pi_hook_status(app);
     let any_installed = claude_ready.installed
@@ -29,6 +30,7 @@ pub(crate) fn compute_listening_online(app: &AppHandle) -> bool {
         || cursor_ready.installed
         || zcode_ready.installed
         || gemini_ready.installed
+        || antigravity_ready.installed
         || opencode_ready.installed
         || pi_ready.installed;
     let any_script_found = claude_ready.script_found
@@ -36,6 +38,7 @@ pub(crate) fn compute_listening_online(app: &AppHandle) -> bool {
         || cursor_ready.script_found
         || zcode_ready.script_found
         || gemini_ready.script_found
+        || antigravity_ready.script_found
         || opencode_ready.script_found
         || pi_ready.script_found;
     any_installed && any_script_found && hook_bridge::is_bridge_online(app)
@@ -384,6 +387,7 @@ pub(crate) fn build_hook_health(app: &AppHandle) -> HookHealthSnapshot {
             cursor: forced_uninstalled_status(app, &CURSOR_HOOK_PROFILE),
             zcode: forced_uninstalled_status(app, &ZCODE_HOOK_PROFILE),
             gemini: forced_uninstalled_status(app, &GEMINI_HOOK_PROFILE),
+            antigravity: HookStatus::default(),
             opencode: opencode_hook_status(app),
             dsh: dsh_hook_status(app),
             pi: pi_hook_status(app),
@@ -457,6 +461,7 @@ pub(crate) fn build_hook_health(app: &AppHandle) -> HookHealthSnapshot {
         cursor: cursor_status,
         zcode: zcode_status,
         gemini: gemini_status,
+        antigravity: antigravity_hook_status(app),
         opencode: opencode_status,
         dsh: dsh_status,
         pi: pi_status,

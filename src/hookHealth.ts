@@ -1,5 +1,6 @@
 import type { AtollActivity } from "./AtollLogo";
 import i18n from "./i18n";
+import { IS_MACOS } from "./platform";
 import type { CompetingHook, HookHealthSnapshot, HookStatus } from "./tauri";
 import { EMPTY_HOOK_HEALTH } from "./tauri";
 
@@ -9,6 +10,7 @@ export const HOOK_AGENT_LABELS = {
   cursor: "Cursor",
   zcode: "ZCode",
   gemini: "Gemini CLI",
+  antigravity: "Antigravity CLI / App",
   opencode: "OpenCode",
   dsh: "DeepSeek Harness",
   pi: "Pi",
@@ -103,6 +105,12 @@ export function mergeHookHealthPreferReady(
     cursor: preferHookStatus(baseCursor, upgradeCursor),
     zcode: preferHookStatus(baseZcode, upgradeZcode),
     gemini: preferHookStatus(baseGemini, upgradeGemini),
+    ...(base.antigravity || upgrade.antigravity ? {
+      antigravity: preferHookStatus(
+        base.antigravity ?? EMPTY_HOOK_HEALTH.antigravity,
+        upgrade.antigravity ?? base.antigravity ?? EMPTY_HOOK_HEALTH.antigravity,
+      ),
+    } : {}),
     opencode: preferHookStatus(baseOpencode, upgradeOpencode),
     dsh: preferHookStatus(baseDsh, upgradeDsh),
     pi: preferHookStatus(basePi, upgradePi),
@@ -155,6 +163,9 @@ export function analyzeHookHealth(
     { key: "codex", label: HOOK_AGENT_LABELS.codex, status: health?.codex },
     { key: "cursor", label: HOOK_AGENT_LABELS.cursor, status: health?.cursor },
     { key: "zcode", label: HOOK_AGENT_LABELS.zcode, status: health?.zcode },
+    ...(IS_MACOS && health?.antigravity
+      ? [{ key: "antigravity" as const, label: HOOK_AGENT_LABELS.antigravity, status: health.antigravity }]
+      : []),
     { key: "gemini", label: HOOK_AGENT_LABELS.gemini, status: health?.gemini },
     { key: "opencode", label: HOOK_AGENT_LABELS.opencode, status: health?.opencode },
     { key: "dsh", label: HOOK_AGENT_LABELS.dsh, status: health?.dsh },

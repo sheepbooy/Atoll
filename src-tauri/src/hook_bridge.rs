@@ -24,6 +24,7 @@ use crate::{
 };
 
 pub(crate) const DEFAULT_HOOK_PORT: u16 = 47_777;
+mod antigravity;
 mod host_detect;
 mod http;
 mod payloads;

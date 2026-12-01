@@ -33,6 +33,7 @@ const AGENT_FILTERS = [
   "cursor",
   "zcode",
   "gemini",
+  "antigravity",
   "opencode",
   "dsh",
   "pi",
@@ -100,6 +101,8 @@ function agentLabelKey(agent: string) {
       return "history.agentCursor";
     case "zcode":
       return "history.agentZcode";
+    case "antigravity":
+      return "history.agentAntigravity";
     case "gemini":
       return "history.agentGemini";
     case "opencode":

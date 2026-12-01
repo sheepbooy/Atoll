@@ -34,6 +34,7 @@
     "codex": "Codex",
     "cursor": "Cursor",
     "gemini": "Gemini",
+    "antigravity": "Antigravity",
     "other": "Agent"
   },
   "nav": {
@@ -93,6 +94,7 @@
     "pin": "Pin",
     "unpin": "Unpin",
     "archive": "Archive",
+    "antigravitySession": "Antigravity session",
     "cursorSession": "Cursor session",
     "subagentDone": "{{agentType}} (done)",
     "viewAllSubagents": "View all subagents",
@@ -179,6 +181,7 @@
     "agentCursor": "Cursor",
     "agentZcode": "ZCode",
     "agentGemini": "Gemini",
+    "agentAntigravity": "Antigravity",
     "agentOpencode": "OpenCode",
     "agentPi": "Pi",
     "agentOther": "Agent",

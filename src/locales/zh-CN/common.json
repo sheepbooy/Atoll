@@ -34,6 +34,7 @@
     "codex": "Codex",
     "cursor": "Cursor",
     "gemini": "Gemini",
+    "antigravity": "Antigravity",
     "other": "Agent"
   },
   "nav": {
@@ -93,6 +94,7 @@
     "pin": "固定",
     "unpin": "取消固定",
     "archive": "归档",
+    "antigravitySession": "Antigravity 会话",
     "cursorSession": "Cursor 会话",
     "subagentDone": "{{agentType}}（已完成）",
     "viewAllSubagents": "查看全部子 Agent",
@@ -179,6 +181,7 @@
     "agentCursor": "Cursor",
     "agentZcode": "ZCode",
     "agentGemini": "Gemini",
+    "agentAntigravity": "Antigravity",
     "agentOpencode": "OpenCode",
     "agentPi": "Pi",
     "agentOther": "Agent",

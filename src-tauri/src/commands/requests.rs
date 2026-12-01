@@ -22,6 +22,12 @@ pub(crate) fn resolve_permission_request(
         return Err(format!("Permission request not found: {id}"));
     };
 
+    if matches!(request.agent, AgentKind::Antigravity)
+        && request.status != PermissionStatus::Pending
+    {
+        return Err("This Antigravity request is no longer pending.".into());
+    }
+
     request.status = status;
     if !note.trim().is_empty() {
         request.detail = format!("{} Note: {}", request.detail, note.trim());
@@ -78,6 +84,10 @@ pub(crate) fn resolve_permission_with_input(
     let Some(request) = requests.iter_mut().find(|request| request.id == id) else {
         return Err(format!("Permission request not found: {id}"));
     };
+
+    if matches!(request.agent, AgentKind::Antigravity) {
+        return Err("Antigravity approvals use the original tool input.".into());
+    }
 
     request.status = status;
     if !note.trim().is_empty() {

@@ -5,6 +5,7 @@ export type AgentKind =
   | "cursor"
   | "zcode"
   | "gemini"
+  | "antigravity"
   | "opencode"
   | "dsh"
   | "pi"
@@ -153,12 +154,13 @@ export interface HookHealthSnapshot {
   cursor: HookStatus;
   zcode: HookStatus;
   gemini: HookStatus;
+  antigravity?: HookStatus;
   opencode: HookStatus;
   dsh: HookStatus;
   pi: HookStatus;
 }
 
-export const EMPTY_HOOK_HEALTH: HookHealthSnapshot = {
+export const EMPTY_HOOK_HEALTH: HookHealthSnapshot & { antigravity: HookStatus } = {
   claude: {
     installed: false,
     scriptFound: false,
@@ -203,6 +205,14 @@ export const EMPTY_HOOK_HEALTH: HookHealthSnapshot = {
     nodePath: "",
     nodeFound: true,
     needsRetrust: false,
+  },
+  antigravity: {
+    installed: false,
+    scriptFound: false,
+    settingsPath: "",
+    scriptPath: "",
+    nodePath: "",
+    nodeFound: true,
   },
   opencode: {
     installed: false,

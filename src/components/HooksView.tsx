@@ -177,6 +177,15 @@ export function HooksView({
                     </ul>
                   </details>
                 ) : null}
+                {agent.key === "antigravity" ? (
+                  <details className="settings-hook-desktop-note">
+                    <summary>{t("checklist.antigravityTitle")}</summary>
+                    <ul>
+                      <li>{t("checklist.antigravityApp")}</li>
+                      <li>{t("checklist.antigravityCli")}</li>
+                    </ul>
+                  </details>
+                ) : null}
                 {agent.key === "opencode" ? (
                   <details className="settings-hook-desktop-note">
                     <summary>{t("checklist.opencodeTitle")}</summary>

@@ -186,7 +186,7 @@ export function SessionListView({
                   <div className="session-item-info">
                     <span className="session-item-name">
                       {session.pinned ? <Pin size={10} className="pin-indicator" /> : null}
-                      {sessionDisplayName(session.cwd)}
+                      {sessionDisplayName(session.cwd, session.agent)}
                     </span>
                     <span className="session-item-meta">
                       {session.cwd}

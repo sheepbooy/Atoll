@@ -438,6 +438,7 @@ export function App() {
     handleInstallCodexHooks,
     handleInstallZcodeHooks,
     handleInstallGeminiHooks,
+    handleAntigravityHooks,
     handleInstallOpencodeHooks,
     handleInstallDshHooks,
     handleInstallPiHooks,
@@ -711,6 +712,7 @@ export function App() {
       cursor: 0,
       zcode: 0,
       gemini: 0,
+      antigravity: 0,
       opencode: 0,
       dsh: 0,
       pi: 0,
@@ -1266,6 +1268,7 @@ export function App() {
               handleInstallCodexHooks={handleInstallCodexHooks}
               handleInstallZcodeHooks={handleInstallZcodeHooks}
               handleInstallGeminiHooks={handleInstallGeminiHooks}
+              handleAntigravityHooks={handleAntigravityHooks}
               handleInstallOpencodeHooks={handleInstallOpencodeHooks}
               handleInstallDshHooks={handleInstallDshHooks}
               handleInstallPiHooks={handleInstallPiHooks}

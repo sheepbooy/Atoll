@@ -52,6 +52,7 @@
       "../scripts/atoll-codex-hook.mjs": "scripts/atoll-codex-hook.mjs",
       "../scripts/atoll-cursor-hook.mjs": "scripts/atoll-cursor-hook.mjs",
       "../scripts/atoll-zcode-hook.mjs": "scripts/atoll-zcode-hook.mjs",
+      "../scripts/atoll-antigravity-hook.mjs": "scripts/atoll-antigravity-hook.mjs",
       "../scripts/atoll-gemini-hook.mjs": "scripts/atoll-gemini-hook.mjs",
       "../scripts/atoll-opencode-bridge.js": "scripts/atoll-opencode-bridge.js",
       "../scripts/atoll-pi-bridge.js": "scripts/atoll-pi-bridge.js",

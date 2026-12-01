@@ -71,6 +71,7 @@ export function normalizeHookHealth(raw: unknown): HookHealthSnapshot {
     codex: normalizeHookStatus(record.codex),
     cursor: normalizeHookStatus(record.cursor ?? EMPTY_HOOK_HEALTH.cursor),
     zcode: normalizeHookStatus(record.zcode ?? EMPTY_HOOK_HEALTH.zcode),
+    antigravity: normalizeHookStatus(record.antigravity ?? EMPTY_HOOK_HEALTH.antigravity),
     gemini: normalizeHookStatus(record.gemini ?? EMPTY_HOOK_HEALTH.gemini),
     opencode: normalizeHookStatus(record.opencode ?? EMPTY_HOOK_HEALTH.opencode),
     dsh: normalizeHookStatus(record.dsh ?? EMPTY_HOOK_HEALTH.dsh),
@@ -234,6 +235,24 @@ export async function uninstallGeminiHooks(): Promise<HookStatus> {
   }
 
   return { installed: false, scriptFound: false, settingsPath: "", scriptPath: "" };
+}
+
+export async function getAntigravityHookStatus(): Promise<HookStatus> {
+  return isTauriRuntime()
+    ? normalizeHookStatus(await invoke<HookStatus>("get_antigravity_hook_status"))
+    : normalizeHookStatus(EMPTY_HOOK_HEALTH.antigravity);
+}
+
+export async function installAntigravityHooks(): Promise<HookStatus> {
+  return isTauriRuntime()
+    ? normalizeHookStatus(await invoke<HookStatus>("install_antigravity_hooks"))
+    : getAntigravityHookStatus();
+}
+
+export async function uninstallAntigravityHooks(): Promise<HookStatus> {
+  return isTauriRuntime()
+    ? normalizeHookStatus(await invoke<HookStatus>("uninstall_antigravity_hooks"))
+    : getAntigravityHookStatus();
 }
 
 export async function getOpencodeHookStatus(): Promise<HookStatus> {

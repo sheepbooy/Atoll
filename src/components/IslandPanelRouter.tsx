@@ -131,6 +131,7 @@ interface IslandPanelRouterProps {
   handleInstallCodexHooks: () => void;
   handleInstallZcodeHooks: () => void;
   handleInstallGeminiHooks: () => void;
+  handleAntigravityHooks: (install: boolean) => void;
   handleInstallOpencodeHooks: () => void;
   handleInstallDshHooks: () => void;
   handleInstallPiHooks: () => void;
@@ -294,6 +295,7 @@ export function IslandPanelRouter(props: IslandPanelRouterProps) {
     handleInstallCodexHooks,
     handleInstallZcodeHooks,
     handleInstallGeminiHooks,
+    handleAntigravityHooks,
     handleInstallOpencodeHooks,
     handleInstallDshHooks,
     handleInstallPiHooks,
@@ -504,6 +506,14 @@ export function IslandPanelRouter(props: IslandPanelRouterProps) {
       onInstall: handleInstallGeminiHooks,
       onUninstall: handleUninstallGeminiHooks,
     },
+    ...(IS_MACOS ? [{
+      key: "antigravity",
+      label: "Antigravity CLI / App",
+      status: hookHealth?.antigravity ?? null,
+      note: hookAgentNote("antigravity"),
+      onInstall: () => handleAntigravityHooks(true),
+      onUninstall: () => handleAntigravityHooks(false),
+    }] : []),
     {
       key: "opencode",
       label: "OpenCode",
