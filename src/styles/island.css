@@ -433,7 +433,7 @@
 
 .is-expanded .header-actions {
   align-self: center;
-  grid-column: -1;
+  grid-column: -2 / -1;
 }
 
 .is-expanded:not(.is-subview) .header-main {

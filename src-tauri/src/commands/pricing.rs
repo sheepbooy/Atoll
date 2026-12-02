@@ -1,9 +1,23 @@
 // Pricing catalog and model-rate commands.
 use crate::*;
+use tauri::{AppHandle, Manager};
 
 #[tauri::command]
-pub(crate) fn get_token_history(days: u32) -> Result<token_history::TokenHistoryResponse, String> {
-    token_history::get_token_history(days)
+pub(crate) async fn get_token_history(
+    app: AppHandle,
+    days: u32,
+) -> Result<token_history::TokenHistoryResponse, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut history = token_history::get_token_history(days)?;
+        let state = app.state::<AppState>();
+        if let Some(first) = history.days.first() {
+            conversation_tokens::refresh_since(&state, &first.date);
+            lock_state(&state.conversation_tokens).add_to_history(&mut history.days);
+        }
+        Ok(history)
+    })
+    .await
+    .map_err(|error| error.to_string())?
 }
 
 #[tauri::command]

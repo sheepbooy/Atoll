@@ -5,6 +5,45 @@ import type { UsageDisplayMode } from "./displayPrefs";
 import { resolveIntlLocale } from "./i18n";
 
 export const HEATMAP_WEEKS = 26;
+// Keep in sync with the retention and query limit in token_history.rs.
+export const TOKEN_HISTORY_DAYS = 365;
+
+const TOKEN_AGENT_COLORS: Readonly<Record<string, string>> = {
+  claude: "#f29a86",
+  codex: "#79c9e8",
+  cursor: "#c7a4db",
+  gemini: "#b4d68a",
+  antigravity: "#a497e8",
+  zcode: "#80aedc",
+  dsh: "#8c9de8",
+  opencode: "#7bcfbd",
+  pi: "#8cbfbf",
+  other: "#b8b0c6",
+};
+
+export function tokenAgentColor(agent: string): string {
+  return Object.prototype.hasOwnProperty.call(TOKEN_AGENT_COLORS, agent)
+    ? TOKEN_AGENT_COLORS[agent]
+    : TOKEN_AGENT_COLORS.other;
+}
+
+function blendAgentColors(byAgent: Record<string, TokenUsage>): string | undefined {
+  let inputAndOutput = 0;
+  let red = 0;
+  let green = 0;
+  let blue = 0;
+  for (const [agent, usage] of Object.entries(byAgent)) {
+    const weight = tokenTotal(usage);
+    if (weight <= 0) continue;
+    const color = Number.parseInt(tokenAgentColor(agent).slice(1), 16);
+    inputAndOutput += weight;
+    red += (color >> 16) * weight;
+    green += ((color >> 8) & 255) * weight;
+    blue += (color & 255) * weight;
+  }
+  if (inputAndOutput === 0) return undefined;
+  return [red, green, blue].map((channel) => Math.round(channel / inputAndOutput)).join(", ");
+}
 
 export function tokenTotal(usage: Pick<TokenUsage, "inputTokens" | "outputTokens">): number {
   return usage.inputTokens + usage.outputTokens;
@@ -19,7 +58,7 @@ export function maxTokenUsage(a: TokenUsage, b: TokenUsage): TokenUsage {
   };
 }
 
-export function mergeByModelMax(
+export function mergeTokenUsageMax(
   a: Record<string, TokenUsage> = {},
   b: Record<string, TokenUsage> = {},
 ): Record<string, TokenUsage> {
@@ -97,6 +136,7 @@ export interface HeatmapCell {
   byAgent: Record<string, TokenUsage>;
   byModel: Record<string, TokenUsage>;
   inRange: boolean;
+  agentColor?: string;
 }
 
 export interface HeatmapGrid {
@@ -118,6 +158,17 @@ function addDays(date: Date, days: number): Date {
   const copy = new Date(date.getFullYear(), date.getMonth(), date.getDate());
   copy.setDate(copy.getDate() + days);
   return copy;
+}
+
+export function tokenHistoryDateBounds(today = new Date()) {
+  const recent = new Date(today.getFullYear(), today.getMonth() - 3, 1);
+  const lastDay = new Date(recent.getFullYear(), recent.getMonth() + 1, 0).getDate();
+  recent.setDate(Math.min(today.getDate(), lastDay));
+  return {
+    earliest: localDayKey(addDays(today, 1 - TOKEN_HISTORY_DAYS)),
+    latest: localDayKey(today),
+    recentStart: localDayKey(recent),
+  };
 }
 
 export function buildHeatmapGrid(
@@ -183,6 +234,7 @@ export function buildHeatmapGrid(
         byAgent: entry?.byAgent ?? {},
         byModel: entry?.byModel ?? {},
         inRange,
+        agentColor: inRange && total > 0 && entry ? blendAgentColors(entry.byAgent) : undefined,
       };
     }
   }
@@ -262,12 +314,13 @@ export function aggregateByAgent(
     }
   }
 
-  const grand = Array.from(totals.values()).reduce((a, b) => a + b, 0);
-  return Array.from(totals.entries())
+  const usedAgents = Array.from(totals.entries()).filter(([, total]) => total > 0);
+  const grand = usedAgents.reduce((sum, [, total]) => sum + total, 0);
+  return usedAgents
     .map(([agent, total]) => ({
       agent,
       total,
-      ratio: grand > 0 ? total / grand : 0,
+      ratio: total / grand,
     }))
     .sort((a, b) => b.total - a.total);
 }

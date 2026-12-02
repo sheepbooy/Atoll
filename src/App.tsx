@@ -760,7 +760,7 @@ export function App() {
   });
 
   // Expanded header wing sizing on notched displays: measure the live header
-  // content (logo + agent tabs on the left, token counter + actions on the
+  // content (logo + navigation on the left, token counter + actions on the
   // right) and let the native window size its symmetric wings to it —
   // window = notch + 2 × max(left need, right need), screen-centered, so the
   // resize animation is drift-free and the wider wing's surplus is the tab
@@ -788,6 +788,9 @@ export function App() {
       panelView.kind === "subagent" ||
       panelView.kind === "subagentList"
     ) return;
+    const settingsNav = notchMetrics.hasNotch
+      ? document.querySelector<HTMLElement>(".is-expanded .settings-subview-nav")
+      : null;
     const measure = () => {
       const tabbar = document.querySelector<HTMLElement>(
         ".is-expanded .agent-tabbar",
@@ -808,11 +811,16 @@ export function App() {
       const tabsWidth = tabbar ? tabbar.scrollWidth : 0;
       const actionsWidth = actions ? actions.offsetWidth : 0;
       const counterWidth = counter ? counter.offsetWidth : 0;
-      // 14pt header padding + 42pt logo zone + tabs on the left; 12pt header
-      // padding + counter + 5pt gap + actions + an 8pt margin on the right.
+      // The settings navigation's offset includes the logo and gap. Its
+      // intrinsic width also includes the localized back label and title.
+      const leftContentWidth = settingsNav
+        ? settingsNav.offsetLeft + settingsNav.offsetWidth
+        : 42 + tabsWidth;
+      // 14pt header padding and a gap beside the notch on the left. On the
+      // right, 12pt padding + counter + 5pt gap + actions + an 8pt margin.
       // Rust symmetrizes the pair (wing = max(left, right)) and falls back to
       // its wing defaults before the first measurement lands.
-      const leftWing = Math.max(64, Math.ceil(14 + 42 + tabsWidth + 6));
+      const leftWing = Math.max(64, Math.ceil(14 + leftContentWidth + 6));
       const rightWing = Math.max(
         80,
         Math.ceil(
@@ -872,6 +880,7 @@ export function App() {
       ),
       document.querySelector<HTMLElement>(".is-expanded .header-actions"),
       document.querySelector<HTMLElement>(".is-expanded .agent-tabbar"),
+      settingsNav,
     ].filter((element): element is HTMLElement => element !== null);
     // jsdom (tests) has no ResizeObserver; the resize + settled listeners
     // cover those runs.
@@ -890,7 +899,7 @@ export function App() {
       unsubscribeSettled();
       window.removeEventListener("resize", scheduleMeasure);
     };
-  }, [phase, notchMetrics, compactLeftPaneWidth, panelView.kind, tabAgents.length]);
+  }, [phase, notchMetrics, compactLeftPaneWidth, panelView, tabAgents.length]);
 
   // Seed the expanded wings from the previous session's measurement so the
   // FIRST expand after launch is single-stage: the expanded chrome is
@@ -1309,6 +1318,7 @@ export function App() {
               onCopyStagedFly={handleStagedCopyFly}
               dailyTokens={dailyTokens}
               dailyTokensByModel={snapshot.dailyTokensByModel}
+              dailyTokensByAgent={snapshot.dailyTokensByAgent}
               heatmapDisplay={heatmapDisplay}
               pricingRates={pricingRates}
               pricingModels={pricingModels}

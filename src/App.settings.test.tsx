@@ -96,6 +96,36 @@ describe("App", () => {
     });
   });
 
+  it("fits the localized navigation when changing settings pages on a notched display", async () => {
+    bridge.getNotchMetrics.mockResolvedValue({ hasNotch: true, width: 200, height: 38 });
+    vi.spyOn(HTMLElement.prototype, "offsetLeft", "get").mockImplementation(function (this: HTMLElement) {
+      return this.classList.contains("settings-subview-nav") ? 48 : 0;
+    });
+    vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockImplementation(function (this: HTMLElement) {
+      if (!this.classList.contains("settings-subview-nav")) return 0;
+      return this.textContent?.includes("Island appearance") ? 237 : 141;
+    });
+    const { container } = render(<App />);
+    await waitForExpandedPanel(container);
+    fireEvent.click(screen.getByRole("button", { name: "More options" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Settings" }));
+
+    await waitFor(() => expect(bridge.setIslandPresentation).toHaveBeenCalledWith(
+      expect.objectContaining({ mode: "expanded", expandedSettings: true, expandedWingLeft: 209 }),
+    ));
+    bridge.setIslandPresentation.mockClear();
+    fireEvent.click(screen.getByRole("button", { name: /Island appearance/i }));
+    await waitFor(() => expect(bridge.setIslandPresentation).toHaveBeenCalledWith(
+      expect.objectContaining({ mode: "expanded", expandedSettings: true, expandedWingLeft: 305 }),
+    ));
+
+    bridge.setIslandPresentation.mockClear();
+    fireEvent.click(screen.getByRole("button", { name: "Settings" }));
+    await waitFor(() => expect(bridge.setIslandPresentation).toHaveBeenCalledWith(
+      expect.objectContaining({ mode: "expanded", expandedSettings: true, expandedWingLeft: 209 }),
+    ));
+  });
+
   it("keeps island and clipboard controls behind settings subpages", async () => {
     bridge.getSnapshot.mockResolvedValue({
       online: true,

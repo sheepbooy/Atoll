@@ -16,6 +16,7 @@ use super::{
 };
 
 mod agent_logs;
+pub(crate) use agent_logs::{antigravity_log, antigravity_logs, dsh_log, dsh_logs};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]

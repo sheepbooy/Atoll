@@ -18,10 +18,12 @@ import {
   formatHeatmapDate,
   HEATMAP_WEEKS,
   heatmapLevel,
-  localDayKey,
-  mergeByModelMax,
+  mergeTokenUsageMax,
   maxTokenUsage,
   summarizeHeatmap,
+  TOKEN_HISTORY_DAYS,
+  tokenAgentColor,
+  tokenHistoryDateBounds,
   tokenTotal,
   type AgentSlice,
   type TrendPoint,
@@ -35,36 +37,19 @@ import {
 } from "./tauri";
 
 const WEEKDAY_LABELS_FALLBACK = ["Mon", "", "Wed", "", "Fri", "", "Sun"];
+const EMPTY_USAGE_BY_KEY: Record<string, TokenUsage> = {};
 
-const AGENT_DOT_CLASS: Record<string, string> = {
-  claude: "is-claude",
-  codex: "is-codex",
-  cursor: "is-cursor",
-  gemini: "is-gemini",
-  zcode: "is-zcode",
-  dsh: "is-dsh",
-  opencode: "is-opencode",
-  pi: "is-pi",
-  other: "is-other",
-};
-
-const AGENT_COLOR: Record<string, string> = {
-  claude: "#ff8b78",
-  codex: "#61d8f7",
-  cursor: "#a78bfa",
-  gemini: "#9177c7",
-  zcode: "#4d9df8",
-  dsh: "#4d6bfe",
-  opencode: "#70d8c8",
-  pi: "#4d9abf",
-  other: "#c9bcff",
-};
+interface AgentDateRange {
+  start: string;
+  end: string;
+}
 
 const AGENT_LABEL: Record<string, string> = {
   claude: "Claude",
   codex: "Codex",
   cursor: "Cursor",
   gemini: "Gemini",
+  antigravity: "Antigravity",
   zcode: "ZCode",
   dsh: "DSH",
   opencode: "OpenCode",
@@ -76,6 +61,7 @@ interface TokenHeatmapViewProps {
   presentationReady?: boolean;
   todayTokens: TokenUsage;
   todayTokensByModel?: Record<string, TokenUsage>;
+  todayTokensByAgent?: Record<string, TokenUsage>;
   displayMode?: UsageDisplayMode;
   pricingRates?: Record<string, ModelRate>;
   salarySettings?: SalarySettings;
@@ -84,7 +70,8 @@ interface TokenHeatmapViewProps {
 export function TokenHeatmapView({
   presentationReady = true,
   todayTokens,
-  todayTokensByModel = {},
+  todayTokensByModel = EMPTY_USAGE_BY_KEY,
+  todayTokensByAgent = EMPTY_USAGE_BY_KEY,
   displayMode = "tokens",
   pricingRates = {},
   salarySettings,
@@ -99,6 +86,10 @@ export function TokenHeatmapView({
   const [history, setHistory] = useState<TokenHistoryResponse | null>(null);
   const [salaryHistory, setSalaryHistory] = useState<SalaryHistoryResponse | null>(null);
   const [hoveredDate, setHoveredDate] = useState<string | null>(null);
+  const [selectedDate, setSelectedDate] = useState<string | null>(null);
+  const [agentRange, setAgentRange] = useState<AgentDateRange | null>(null);
+  const { earliest, latest: todayKey, recentStart } = tokenHistoryDateBounds();
+  const { start: rangeStart, end: rangeEnd } = agentRange ?? { start: recentStart, end: todayKey };
   const todaySalaryEarned = useSalaryTicker(salarySettings, isSalaryMode);
   // Defer dense grid/SVG charts until the settings window resize finishes so
   // native frame animation and WebView layout don't fight for the main thread.
@@ -120,8 +111,9 @@ export function TokenHeatmapView({
   }, [presentationReady]);
 
   useEffect(() => {
+    if (isSalaryMode) return;
     let cancelled = false;
-    getTokenHistory(HEATMAP_WEEKS * 7)
+    getTokenHistory(TOKEN_HISTORY_DAYS)
       .then((response) => {
         if (!cancelled) setHistory(response);
       })
@@ -133,7 +125,7 @@ export function TokenHeatmapView({
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [isSalaryMode]);
 
   useEffect(() => {
     if (!isSalaryMode) return;
@@ -160,7 +152,6 @@ export function TokenHeatmapView({
   }, [history, chartsReady]);
 
   const days = useMemo(() => {
-    const todayKey = localDayKey(new Date());
     if (isSalaryMode) {
       // In salary mode the per-day values come from the salary history map,
       // so the token-shaped entries only need to carry dates.
@@ -180,26 +171,17 @@ export function TokenHeatmapView({
       }));
     }
     const base = history?.days ?? [];
-    if (base.length === 0) {
-      return [
-        {
-          date: todayKey,
-          ...todayTokens,
-          byAgent: {},
-          byModel: todayTokensByModel,
-        },
-      ];
-    }
-    return base.map((day) => {
-      if (day.date !== todayKey) return day;
-      const mergedUsage = maxTokenUsage(day, todayTokens);
-      return {
-        ...day,
-        ...mergedUsage,
-        byModel: mergeByModelMax(day.byModel, todayTokensByModel),
-      };
-    });
-  }, [isSalaryMode, salaryHistory, history, todayTokens, todayTokensByModel]);
+    const today = base.find((day) => day.date === todayKey);
+    const liveDay = {
+      date: todayKey,
+      ...(today ? maxTokenUsage(today, todayTokens) : todayTokens),
+      byAgent: mergeTokenUsageMax(today?.byAgent, todayTokensByAgent),
+      byModel: mergeTokenUsageMax(today?.byModel, todayTokensByModel),
+    };
+    return today
+      ? base.map((day) => day.date === todayKey ? liveDay : day)
+      : [...base, liveDay];
+  }, [isSalaryMode, salaryHistory, history, todayKey, todayTokens, todayTokensByAgent, todayTokensByModel]);
 
   const salaryByDate = useMemo(() => {
     if (!isSalaryMode) return undefined;
@@ -210,10 +192,9 @@ export function TokenHeatmapView({
     // Quantize the live value so the grid/series memos rebuild at ~0.1
     // granularity instead of on every ticker step; the today stat shows the
     // raw live amount directly.
-    const todayKey = localDayKey(new Date());
     map[todayKey] = Math.max(map[todayKey] ?? 0, Math.round(todaySalaryEarned * 10) / 10);
     return map;
-  }, [isSalaryMode, salaryHistory, todaySalaryEarned]);
+  }, [isSalaryMode, salaryHistory, todaySalaryEarned, todayKey]);
 
   const grid = useMemo(
     () =>
@@ -223,16 +204,16 @@ export function TokenHeatmapView({
     [chartsReady, days, displayMode, pricingRates, salaryByDate],
   );
   const summary = useMemo(
-    () => summarizeHeatmap(days, displayMode, pricingRates, salaryByDate),
+    () => summarizeHeatmap(days.slice(-HEATMAP_WEEKS * 7), displayMode, pricingRates, salaryByDate),
     [days, displayMode, pricingRates, salaryByDate],
   );
-  const agentSlices = useMemo(
-    () =>
-      chartsReady && !isSalaryMode
-        ? aggregateByAgent(days, displayMode, pricingRates)
-        : [],
-    [chartsReady, isSalaryMode, days, displayMode, pricingRates],
-  );
+  const agentSlices = useMemo(() => {
+    if (!chartsReady || isSalaryMode) return [];
+    const start = selectedDate ?? rangeStart;
+    const end = selectedDate ?? rangeEnd;
+    const rangeDays = days.filter(({ date }) => date >= start && date <= end);
+    return aggregateByAgent(rangeDays, displayMode, pricingRates);
+  }, [chartsReady, isSalaryMode, days, displayMode, pricingRates, rangeStart, rangeEnd, selectedDate]);
   const trendSeries = useMemo(
     () =>
       chartsReady
@@ -244,7 +225,6 @@ export function TokenHeatmapView({
     !grid || hoveredDate === null
       ? null
       : grid.rows.flat().find((cell) => cell.date === hoveredDate && cell.inRange) ?? null;
-  const todayKey = localDayKey(new Date());
   const hasHistory = days.some(
     (day) => dayDisplayTotal(day, displayMode, pricingRates, salaryByDate) > 0,
   );
@@ -258,6 +238,12 @@ export function TokenHeatmapView({
       : displayMode === "salary"
         ? formatSalaryEarnings(value, salary.currency, 0, value)
         : formatCompactTokenCount(value, value >= 1_000 ? 1 : 0, value);
+
+  function changeAgentRange(start: string, end: string) {
+    if (start < earliest || start > end || end > todayKey) return;
+    setAgentRange({ start, end });
+    setSelectedDate(null);
+  }
 
   return (
     <div className="settings-view" data-no-drag>
@@ -324,18 +310,21 @@ export function TokenHeatmapView({
                             ? heatmapLevel(cell.total, grid.maxTotal)
                             : 0;
                           const isToday = cell.date === todayKey;
+                          const isSelected = !isSalaryMode && cell.date === selectedDate;
                           return (
                             <button
                               key={`${cell.date}-${rowIndex}`}
                               type="button"
-                              className={`token-heatmap-cell is-level-${level}${cell.inRange ? "" : " is-outside"}${isToday ? " is-today" : ""}`}
+                              className={`token-heatmap-cell is-level-${level}${cell.inRange ? "" : " is-outside"}${isToday ? " is-today" : ""}${isSelected ? " is-selected" : ""}`}
                               style={
                                 {
                                   "--heat-row": rowIndex,
                                   "--heat-col": weekIndex,
+                                  "--heatmap-cell-color": cell.agentColor,
                                 } as CSSProperties
                               }
                               role="gridcell"
+                              aria-selected={isSalaryMode ? undefined : isSelected}
                               aria-label={
                                 displayMode === "cost"
                                   ? t("heatmap.cellCost", {
@@ -358,6 +347,9 @@ export function TokenHeatmapView({
                                       })
                               }
                               disabled={!cell.inRange}
+                              onClick={isSalaryMode ? undefined : () => {
+                                setSelectedDate(isSelected ? null : cell.date);
+                              }}
                               onMouseEnter={() => setHoveredDate(cell.date)}
                               onMouseLeave={() => setHoveredDate(null)}
                               onFocus={() => setHoveredDate(cell.date)}
@@ -426,8 +418,9 @@ export function TokenHeatmapView({
                         {Object.entries(hoveredCell.byAgent).map(([agent, usage]) => (
                           <span
                             key={agent}
-                            className={`token-heatmap-agent-dot ${AGENT_DOT_CLASS[agent] ?? "is-other"}`}
-                            title={`${agent}: ${tokenTotal(usage).toLocaleString()}`}
+                            className="token-heatmap-agent-dot"
+                            style={{ backgroundColor: tokenAgentColor(agent) }}
+                            title={`${AGENT_LABEL[agent] ?? agent}: ${formatCount(tokenTotal(usage))}`}
                           />
                         ))}
                       </span>
@@ -448,7 +441,52 @@ export function TokenHeatmapView({
         {chartsReady ? (
           <div className="token-heatmap-charts">
             {isSalaryMode ? null : (
-              <AgentDonutChart slices={agentSlices} displayMode={displayMode} />
+              <section className="token-heatmap-section token-heatmap-section--agents" aria-label={t("heatmap.agentBreakdown")}>
+                <div className="token-heatmap-section-header">
+                  <span className="token-heatmap-section-label">{t("heatmap.agentBreakdown")}</span>
+                  <button
+                    type="button"
+                    className="token-heatmap-range-button"
+                    onClick={() => {
+                      setAgentRange(null);
+                      setSelectedDate(null);
+                    }}
+                  >
+                    {t("heatmap.lastThreeMonths")}
+                  </button>
+                </div>
+                <div className="token-heatmap-date-range">
+                  <label>
+                    {t("heatmap.startDate")}
+                    <input
+                      type="date"
+                      value={rangeStart}
+                      min={earliest}
+                      max={rangeEnd}
+                      onChange={(event) => changeAgentRange(event.currentTarget.value, rangeEnd)}
+                    />
+                  </label>
+                  <label>
+                    {t("heatmap.endDate")}
+                    <input
+                      type="date"
+                      value={rangeEnd}
+                      min={rangeStart}
+                      max={todayKey}
+                      onChange={(event) => changeAgentRange(rangeStart, event.currentTarget.value)}
+                    />
+                  </label>
+                </div>
+                {selectedDate ? (
+                  <div className="token-heatmap-section-header token-heatmap-selected-day">
+                    <span aria-live="polite">{formatHeatmapDate(selectedDate)}</span>
+                    <button type="button" className="token-heatmap-range-button" onClick={() => setSelectedDate(null)}>
+                      {t("heatmap.backToRange")}
+                    </button>
+                  </div>
+                ) : null}
+                <AgentDonutChart slices={agentSlices} displayMode={displayMode} />
+              </section>
             )}
             <TrendLineChart
               series={trendSeries}
@@ -480,14 +518,19 @@ function AgentDonutChart({
 }) {
   const { t } = useTranslation("tokens");
   const hasData = slices.length > 0;
+  const total = slices.reduce((sum, slice) => sum + slice.total, 0);
+  const formattedTotal = displayMode === "cost"
+    ? formatCompactCost(total, 0, total)
+    : formatCompactTokenCount(total, total >= 1_000 ? 1 : 0, total);
 
   let offset = 0;
-  const arcs = slices.map((slice) => {
+  // Stable angular order lets arcs resize smoothly as the ranked legend changes.
+  const arcs = [...slices].sort((a, b) => a.agent.localeCompare(b.agent)).map((slice) => {
     const dash = slice.ratio * DONUT_CIRCUMFERENCE;
     const gap = DONUT_CIRCUMFERENCE - dash;
     const arc = {
       agent: slice.agent,
-      color: AGENT_COLOR[slice.agent] ?? AGENT_COLOR.other,
+      color: tokenAgentColor(slice.agent),
       dashArray: `${dash} ${gap}`,
       dashOffset: -offset,
     };
@@ -496,68 +539,80 @@ function AgentDonutChart({
   });
 
   return (
-    <div className="token-heatmap-section token-heatmap-section--agents">
-      <span className="token-heatmap-section-label">{t("heatmap.agentBreakdown")}</span>
-      <div className="token-heatmap-agents">
-        <svg
-          className="token-heatmap-donut"
-          viewBox={`0 0 ${DONUT_SIZE} ${DONUT_SIZE}`}
-          aria-hidden="true"
-        >
-          <circle
-            cx={DONUT_SIZE / 2}
-            cy={DONUT_SIZE / 2}
-            r={DONUT_RADIUS}
-            fill="none"
-            stroke="rgba(255,255,255,0.08)"
-            strokeWidth={DONUT_STROKE}
-          />
-          {hasData &&
-            arcs.map((arc) => (
-              <circle
-                key={arc.agent}
-                cx={DONUT_SIZE / 2}
-                cy={DONUT_SIZE / 2}
-                r={DONUT_RADIUS}
-                fill="none"
-                stroke={arc.color}
-                strokeWidth={DONUT_STROKE}
-                strokeDasharray={arc.dashArray}
-                strokeDashoffset={arc.dashOffset}
-                strokeLinecap="butt"
-                transform={`rotate(-90 ${DONUT_SIZE / 2} ${DONUT_SIZE / 2})`}
+    <div className="token-heatmap-agents">
+      <svg
+        className="token-heatmap-donut"
+        viewBox={`0 0 ${DONUT_SIZE} ${DONUT_SIZE}`}
+        style={{ "--donut-length": DONUT_CIRCUMFERENCE } as CSSProperties}
+        role={hasData ? "img" : undefined}
+        aria-label={hasData ? t("heatmap.agentTotal", { total: formattedTotal }) : undefined}
+        aria-hidden={!hasData}
+      >
+        <circle
+          cx={DONUT_SIZE / 2}
+          cy={DONUT_SIZE / 2}
+          r={DONUT_RADIUS}
+          fill="none"
+          stroke="rgba(255,255,255,0.08)"
+          strokeWidth={DONUT_STROKE}
+        />
+        {hasData &&
+          arcs.map((arc) => (
+            <circle
+              key={arc.agent}
+              className="token-heatmap-donut-arc"
+              cx={DONUT_SIZE / 2}
+              cy={DONUT_SIZE / 2}
+              r={DONUT_RADIUS}
+              fill="none"
+              stroke={arc.color}
+              strokeWidth={DONUT_STROKE}
+              style={{ strokeDasharray: arc.dashArray, strokeDashoffset: arc.dashOffset }}
+              strokeLinecap="butt"
+              transform={`rotate(-90 ${DONUT_SIZE / 2} ${DONUT_SIZE / 2})`}
+            />
+          ))}
+        {hasData ? (
+          <text
+            key={formattedTotal}
+            className="token-heatmap-donut-total"
+            x={DONUT_SIZE / 2}
+            y={DONUT_SIZE / 2}
+            textAnchor="middle"
+            dominantBaseline="central"
+          >
+            {formattedTotal}
+          </text>
+        ) : null}
+      </svg>
+      <div className="token-heatmap-agent-legend" tabIndex={hasData ? 0 : undefined}>
+        {hasData ? (
+          slices.map((slice) => (
+            <div key={slice.agent} className="token-heatmap-agent-row">
+              <span
+                className="token-heatmap-agent-swatch"
+                style={{ background: tokenAgentColor(slice.agent) }}
               />
-            ))}
-        </svg>
-        <div className="token-heatmap-agent-legend">
-          {hasData ? (
-            slices.map((slice) => (
-              <div key={slice.agent} className="token-heatmap-agent-row">
-                <span
-                  className="token-heatmap-agent-swatch"
-                  style={{ background: AGENT_COLOR[slice.agent] ?? AGENT_COLOR.other }}
-                />
-                <span className="token-heatmap-agent-name">
-                  {AGENT_LABEL[slice.agent] ?? slice.agent}
-                </span>
-                <span className="token-heatmap-agent-pct">
-                  {Math.round(slice.ratio * 100)}%
-                </span>
-                <span className="token-heatmap-agent-total">
-                  {displayMode === "cost"
-                    ? formatCompactCost(slice.total, 0, slice.total)
-                    : formatCompactTokenCount(
-                        slice.total,
-                        slice.total >= 1_000 ? 1 : 0,
-                        slice.total,
-                      )}
-                </span>
-              </div>
-            ))
-          ) : (
-            <span className="token-heatmap-no-data">{t("heatmap.noAgentData")}</span>
-          )}
-        </div>
+              <span className="token-heatmap-agent-name">
+                {AGENT_LABEL[slice.agent] ?? slice.agent}
+              </span>
+              <span className="token-heatmap-agent-pct">
+                {Math.round(slice.ratio * 100)}%
+              </span>
+              <span className="token-heatmap-agent-total">
+                {displayMode === "cost"
+                  ? formatCompactCost(slice.total, 0, slice.total)
+                  : formatCompactTokenCount(
+                      slice.total,
+                      slice.total >= 1_000 ? 1 : 0,
+                      slice.total,
+                    )}
+              </span>
+            </div>
+          ))
+        ) : (
+          <span className="token-heatmap-no-data">{t("heatmap.noAgentData")}</span>
+        )}
       </div>
     </div>
   );
@@ -578,11 +633,11 @@ function TrendLineChart({
   salaryCurrency?: SalarySettings["currency"];
 }) {
   const { t } = useTranslation("tokens");
-  const gradientId = `trend-fill-${useId().replace(/[^a-zA-Z0-9_-]/g, "")}`;
+  const id = useId().replace(/[^a-zA-Z0-9_-]/g, "");
+  const gradientId = `trend-fill-${id}`;
+  const lineGradientId = `trend-stroke-${id}`;
   const [hoverIndex, setHoverIndex] = useState<number | null>(null);
   const svgRef = useRef<SVGSVGElement>(null);
-  const lineRef = useRef<SVGPathElement>(null);
-  const [trendLength, setTrendLength] = useState(1000);
   const [viewSize, setViewSize] = useState({ width: 320, height: TREND_HEIGHT });
 
   const hasData = series.some((p) => p.total > 0);
@@ -611,23 +666,14 @@ function TrendLineChart({
     });
     observer.observe(el);
     return () => observer.disconnect();
-  }, []);
-
-  useEffect(() => {
-    const el = lineRef.current;
-    if (!el || !hasData || !geometry.linePath) return;
-    try {
-      setTrendLength(el.getTotalLength());
-    } catch {
-      setTrendLength(1000);
-    }
-  }, [geometry.linePath, hasData]);
+  }, [hasData]);
 
   const firstLabel = series.length > 0 ? formatShortDate(series[0].date) : "";
   const lastLabel = series.length > 0 ? formatShortDate(series[series.length - 1].date) : "";
 
   const hovered = hoverIndex !== null ? series[hoverIndex] : null;
   const hoverPoint = hoverIndex !== null ? geometry.points[hoverIndex] : null;
+  const latestPoint = geometry.points[geometry.points.length - 1];
   const hoverValue =
     hovered == null
       ? null
@@ -644,8 +690,6 @@ function TrendLineChart({
   ];
   const plotLeft = TREND_PAD.left;
   const plotRight = viewSize.width - TREND_PAD.right;
-  const columnWidth =
-    series.length > 0 ? (plotRight - plotLeft) / Math.max(series.length, 1) : 0;
 
   return (
     <div className="token-heatmap-section token-heatmap-section--trend">
@@ -665,13 +709,16 @@ function TrendLineChart({
           className="token-heatmap-trend-svg"
           viewBox={`0 0 ${viewSize.width} ${viewSize.height}`}
           preserveAspectRatio="none"
-          onMouseLeave={() => setHoverIndex(null)}
-          style={{ "--trend-length": trendLength } as CSSProperties}
+          onPointerLeave={() => setHoverIndex(null)}
         >
           <defs>
             <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="var(--accent-violet)" stopOpacity="0.28" />
-              <stop offset="100%" stopColor="var(--accent-violet)" stopOpacity="0" />
+              <stop offset="0%" stopColor={tokenAgentColor("antigravity")} stopOpacity="0.34" />
+              <stop offset="100%" stopColor={tokenAgentColor("antigravity")} stopOpacity="0" />
+            </linearGradient>
+            <linearGradient id={lineGradientId} x1="0" y1="0" x2="1" y2="0">
+              <stop offset="0%" stopColor={tokenAgentColor("antigravity")} />
+              <stop offset="100%" stopColor={tokenAgentColor("codex")} />
             </linearGradient>
           </defs>
           {gridYs.map((y) => (
@@ -684,46 +731,36 @@ function TrendLineChart({
               y2={y}
             />
           ))}
-          <path
-            className="token-heatmap-trend-area"
-            d={geometry.areaPath}
-            fill={`url(#${gradientId})`}
+          <g className="token-heatmap-trend-plot">
+            <path d={geometry.areaPath} fill={`url(#${gradientId})`} />
+            <path className="token-heatmap-trend-line" d={geometry.linePath} fill="none" stroke={`url(#${lineGradientId})`} />
+            {latestPoint ? (
+              <circle fill={tokenAgentColor("codex")} cx={latestPoint.x} cy={latestPoint.y} r={3} />
+            ) : null}
+          </g>
+          <rect
+            x={plotLeft}
+            width={Math.max(1, plotRight - plotLeft)}
+            height={viewSize.height}
+            fill="transparent"
+            onPointerMove={(event) => {
+              const bounds = event.currentTarget.getBoundingClientRect();
+              const progress = Math.max(0, Math.min(1, (event.clientX - bounds.left) / Math.max(1, bounds.width)));
+              setHoverIndex(Math.round(progress * (series.length - 1)));
+            }}
           />
-          <path
-            ref={lineRef}
-            className="token-heatmap-trend-line"
-            d={geometry.linePath}
-            fill="none"
-          />
-          {series.map((point, i) => {
-            const cx = geometry.points[i]?.x ?? plotLeft + columnWidth * (i + 0.5);
-            return (
-              <rect
-                key={point.date}
-                x={cx - columnWidth / 2}
-                y={0}
-                width={columnWidth}
-                height={viewSize.height}
-                fill="transparent"
-                onMouseEnter={() => setHoverIndex(i)}
-              />
-            );
-          })}
           {hoverPoint ? (
             <>
               <line
                 className="token-heatmap-trend-hover-rule"
-                x1={hoverPoint.x}
-                x2={hoverPoint.x}
                 y1={TREND_PAD.top}
                 y2={viewSize.height - TREND_PAD.bottom}
+                style={{ transform: `translateX(${hoverPoint.x}px)` }}
               />
-              <circle
-                className="token-heatmap-trend-hover-dot"
-                cx={hoverPoint.x}
-                cy={hoverPoint.y}
-                r="3.5"
-              />
+              <g className="token-heatmap-trend-hover-marker" style={{ transform: `translate(${hoverPoint.x}px, ${hoverPoint.y}px)` }}>
+                <circle className="token-heatmap-trend-hover-halo" r="7" />
+                <circle className="token-heatmap-trend-hover-dot" r="3.5" />
+              </g>
             </>
           ) : null}
         </svg>

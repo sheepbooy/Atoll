@@ -196,6 +196,7 @@ interface IslandPanelRouterProps {
   // Settings: usage & pricing
   dailyTokens: TokenUsage;
   dailyTokensByModel: IslandSnapshot["dailyTokensByModel"];
+  dailyTokensByAgent: IslandSnapshot["dailyTokensByAgent"];
   heatmapDisplay: UsageDisplayMode;
   pricingRates: ReturnType<typeof pricingRateMap>;
   pricingModels: ModelPricingEntry[];
@@ -338,6 +339,7 @@ export function IslandPanelRouter(props: IslandPanelRouterProps) {
     onCopyStagedFly,
     dailyTokens,
     dailyTokensByModel,
+    dailyTokensByAgent,
     heatmapDisplay,
     pricingRates,
     pricingModels,
@@ -711,6 +713,7 @@ export function IslandPanelRouter(props: IslandPanelRouterProps) {
           presentationReady={props.presentationReady}
           todayTokens={dailyTokens}
           todayTokensByModel={dailyTokensByModel}
+          todayTokensByAgent={dailyTokensByAgent}
           displayMode={heatmapDisplay}
           pricingRates={pricingRates}
           salarySettings={salarySettings}

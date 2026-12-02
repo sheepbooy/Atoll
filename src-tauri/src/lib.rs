@@ -14,6 +14,7 @@ mod agent_events;
 mod approval_history;
 mod approval_rules;
 mod approval_spool;
+mod conversation_tokens;
 mod benchmark;
 // Compiled on every platform so the pure-logic unit tests run on any host;
 // the system_profiler/ioreg calls are cfg(macos) inside, hence the dead-code
@@ -165,6 +166,7 @@ pub fn run() {
             subagent_retention_secs: Mutex::new(DEFAULT_SUBAGENT_RETENTION_SECS),
             session_token_usage: Mutex::new(HashMap::new()),
             session_token_usage_by_model: Mutex::new(HashMap::new()),
+            conversation_tokens: Mutex::default(),
             session_agent_map: Mutex::new(HashMap::new()),
             token_usage_file_offsets: Mutex::new(HashMap::new()),
             token_usage_day: Mutex::new(current_local_day_key()),

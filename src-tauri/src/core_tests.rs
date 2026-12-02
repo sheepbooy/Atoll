@@ -22,6 +22,7 @@ pub(crate) fn test_app_state() -> AppState {
         subagent_retention_secs: Mutex::new(DEFAULT_SUBAGENT_RETENTION_SECS),
         session_token_usage: Mutex::new(HashMap::new()),
         session_token_usage_by_model: Mutex::new(HashMap::new()),
+        conversation_tokens: Mutex::default(),
         session_agent_map: Mutex::new(HashMap::new()),
         token_usage_file_offsets: Mutex::new(HashMap::new()),
         token_usage_day: Mutex::new(current_local_day_key()),

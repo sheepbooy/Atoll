@@ -8,14 +8,23 @@ import {
   formatHeatmapDate,
   heatmapLevel,
   localDayKey,
-  mergeByModelMax,
+  mergeTokenUsageMax,
   summarizeHeatmap,
+  tokenHistoryDateBounds,
   tokenTotal,
 } from "./tokenHeatmap";
 
 describe("tokenHeatmap", () => {
   it("computes token totals from usage", () => {
     expect(tokenTotal({ inputTokens: 100, outputTokens: 50 })).toBe(150);
+  });
+
+  it("ends a three-month range on the last valid day of the start month", () => {
+    expect(tokenHistoryDateBounds(new Date(2026, 4, 31))).toEqual({
+      earliest: "2025-06-01",
+      latest: "2026-05-31",
+      recentStart: "2026-02-28",
+    });
   });
 
   it("assigns heatmap intensity levels", () => {
@@ -41,6 +50,20 @@ describe("tokenHeatmap", () => {
     expect(todayCell).toBeDefined();
     expect(todayCell!.inRange).toBe(true);
     expect(todayCell!.total).toBe(150);
+  });
+
+  it("blends each agent's color by its share of input and output tokens", () => {
+    const usage = (inputTokens: number, outputTokens: number) => ({
+      inputTokens, outputTokens, cacheReadTokens: 0, cacheCreationTokens: 0,
+    });
+    const date = localDayKey(new Date());
+    const grid = buildHeatmapGrid([{
+      date,
+      ...usage(60, 40),
+      byAgent: { claude: usage(60, 15), codex: usage(0, 25), cursor: usage(0, 0) },
+    }]);
+    expect(grid.rows.flat().find((cell) => cell.date === date)?.agentColor).toBe("212, 166, 159");
+    expect(grid.rows.flat().find((cell) => cell.date !== date)?.agentColor).toBeUndefined();
   });
 
   it("summarizes today, seven-day, and best day", () => {
@@ -201,7 +224,7 @@ describe("tokenHeatmap", () => {
       cacheCreationTokens: 0,
     });
     expect(
-      mergeByModelMax(
+      mergeTokenUsageMax(
         { "gpt-4o": usage(1_000_000), "old-model": usage(10) },
         { "gpt-4o": usage(200_000), "new-model": usage(50) },
       ),

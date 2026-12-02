@@ -102,9 +102,18 @@
   to { opacity: 1; transform: scale(1); }
 }
 
-@keyframes trend-draw {
-  from { stroke-dashoffset: var(--trend-length, 1000); }
-  to { stroke-dashoffset: 0; }
+@keyframes token-donut-arc-in {
+  from { stroke-dasharray: 0 var(--donut-length); opacity: 0.4; }
+}
+
+@keyframes token-chart-label-in {
+  from { opacity: 0; transform: translateY(3px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes token-trend-reveal {
+  from { clip-path: inset(-4px 100% -4px -4px); opacity: 0.45; }
+  to { clip-path: inset(-4px); opacity: 1; }
 }
 
 @keyframes menu-scale-in {

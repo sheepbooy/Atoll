@@ -171,7 +171,7 @@
 }
 
 /* Expanded header on notched displays: the menu-bar row stays at the physical
-   top as three symmetric wing columns — [logo + tabs] [camera housing]
+   top as three symmetric wing columns — [logo + navigation] [camera housing]
    [actions]. The webview measures the live header content and the native
    window is sized to notch + 2 × max(left need, right need), screen-centered,
    so the notch column always sits exactly on the physical housing and the
@@ -185,6 +185,15 @@
 
 .tauri-runtime.has-notch .is-expanded .header-main {
   grid-column: 1;
+}
+
+.tauri-runtime.has-notch .is-expanded .settings-subview-nav {
+  /* The counter lives in the opposite wing. Keep the navigation at its
+     intrinsic width so the webview can measure the space it needs. */
+  flex: none;
+  width: max-content;
+  padding-right: 0;
+  white-space: nowrap;
 }
 
 .tauri-runtime.has-notch .is-expanded .header-actions {

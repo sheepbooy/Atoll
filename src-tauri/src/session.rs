@@ -132,8 +132,41 @@ pub(crate) fn build_snapshot(_app: &AppHandle, state: &AppState) -> IslandSnapsh
     let requests = lock_state(&state.requests).clone();
     let last_seen = lock_state(&state.session_last_seen).clone();
     let retention = *lock_state(&state.session_retention_secs);
-    let token_usage = lock_state(&state.session_token_usage).clone();
-    let token_usage_by_model = lock_state(&state.session_token_usage_by_model).clone();
+    let mut token_usage = lock_state(&state.session_token_usage).clone();
+    let mut token_usage_by_model = lock_state(&state.session_token_usage_by_model).clone();
+    let (mut daily_tokens, mut daily_tokens_by_model) = {
+        let startup_floor = *lock_state(&state.startup_daily_floor);
+        let startup_floor_by_model = lock_state(&state.startup_daily_floor_by_model);
+        let absolute_sessions = lock_state(&state.absolute_token_sessions);
+        (
+            effective_daily_tokens(&token_usage, startup_floor, &absolute_sessions),
+            effective_daily_tokens_by_model(
+                &token_usage_by_model,
+                &startup_floor_by_model,
+                &absolute_sessions,
+            ),
+        )
+    };
+    let mut daily_tokens_by_agent = HashMap::<_, TokenUsage>::new();
+    {
+        let agents = lock_state(&state.session_agent_map);
+        for (session, usage) in &token_usage {
+            if let Some(agent) = agents.get(session) {
+                daily_tokens_by_agent.entry(agent.clone()).or_default().add_assign(*usage);
+            }
+        }
+    }
+    for ((agent, session), usage) in
+        lock_state(&state.conversation_tokens).sessions_on(&current_local_day_key())
+    {
+        daily_tokens.add_assign(usage.total);
+        daily_tokens_by_agent.entry(token_history::agent_kind_key(&agent)).or_default().add_assign(usage.total);
+        for (model, tokens) in &usage.by_model {
+            daily_tokens_by_model.entry(model.clone()).or_default().add_assign(*tokens);
+        }
+        token_usage.insert(session.clone(), usage.total);
+        token_usage_by_model.insert(session, usage.by_model);
+    }
     let known_sessions = lock_state(&state.known_sessions).clone();
     let pinned = lock_state(&state.pinned_sessions).clone();
     let cursor_subagent_conversation_ids: HashSet<String> =
@@ -169,35 +202,16 @@ pub(crate) fn build_snapshot(_app: &AppHandle, state: &AppState) -> IslandSnapsh
             session.total_count = session.total_count.max(*total);
         }
     }
-    {
-        let startup_floor = *state
-            .startup_daily_floor
-            .lock()
-            .expect("state mutex poisoned");
-        let startup_floor_by_model = state
-            .startup_daily_floor_by_model
-            .lock()
-            .expect("state mutex poisoned")
-            .clone();
-        let absolute_sessions = state
-            .absolute_token_sessions
-            .lock()
-            .expect("state mutex poisoned");
-        snapshot.daily_tokens =
-            effective_daily_tokens(&token_usage, startup_floor, &absolute_sessions);
-        snapshot.daily_tokens_by_model = effective_daily_tokens_by_model(
-            &token_usage_by_model,
-            &startup_floor_by_model,
-            &absolute_sessions,
-        );
-        let active_ids: HashSet<&str> = snapshot
-            .sessions
-            .iter()
-            .map(|session| session.session_id.as_str())
-            .collect();
-        snapshot.active_session_tokens_by_model =
-            aggregate_usage_by_model(&token_usage_by_model, Some(&active_ids));
-    }
+    snapshot.daily_tokens = daily_tokens;
+    snapshot.daily_tokens_by_agent = daily_tokens_by_agent;
+    snapshot.daily_tokens_by_model = daily_tokens_by_model;
+    let active_ids: HashSet<&str> = snapshot
+        .sessions
+        .iter()
+        .map(|session| session.session_id.as_str())
+        .collect();
+    snapshot.active_session_tokens_by_model =
+        aggregate_usage_by_model(&token_usage_by_model, Some(&active_ids));
     let subagent_retention = *lock_state(&state.subagent_retention_secs);
     let now_secs = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)

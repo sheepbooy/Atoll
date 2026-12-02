@@ -128,6 +128,8 @@ pub(crate) struct IslandSnapshot {
     pub(crate) daily_tokens: TokenUsage,
     pub(crate) active_session_tokens: TokenUsage,
     #[serde(default)]
+    pub(crate) daily_tokens_by_agent: HashMap<String, TokenUsage>,
+    #[serde(default)]
     pub(crate) daily_tokens_by_model: HashMap<String, TokenUsage>,
     #[serde(default)]
     pub(crate) active_session_tokens_by_model: HashMap<String, TokenUsage>,
@@ -226,7 +228,7 @@ impl TokenUsage {
 /// (hooks since process start) and are added to `startup_floor`. After a
 /// full-scan, that session's value is absolute for today; we take
 /// `max(startup_floor, sum(absolute sessions)) + sum(incremental sessions)`.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Hash)]
 #[serde(rename_all = "lowercase")]
 pub(crate) enum AgentKind {
     Claude,
@@ -353,6 +355,7 @@ pub(crate) struct AppState {
     pub(crate) subagent_retention_secs: Mutex<u64>,
     pub(crate) session_token_usage: Mutex<HashMap<String, TokenUsage>>,
     pub(crate) session_token_usage_by_model: Mutex<HashMap<String, HashMap<String, TokenUsage>>>,
+    pub(crate) conversation_tokens: Mutex<crate::conversation_tokens::ConversationTokens>,
     /// Sticky session → agent mapping that survives session purges within a day.
     pub(crate) session_agent_map: Mutex<HashMap<String, String>>,
     pub(crate) token_usage_file_offsets: Mutex<HashMap<String, u64>>,

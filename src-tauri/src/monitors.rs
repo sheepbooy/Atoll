@@ -286,6 +286,7 @@ pub(crate) fn start_token_history_writer(app: AppHandle) {
 pub(crate) fn start_initial_maintenance(app: AppHandle) {
     thread::spawn(move || {
         let state = app.state::<AppState>();
+        crate::conversation_tokens::refresh_since(&state, &current_local_day_key());
         reconcile_incomplete_subagents_now(&state);
         backfill_cursor_session_metadata(&state);
         refresh_unknown_session_hosts(&state);
@@ -490,6 +491,7 @@ pub(crate) fn start_token_refresh_timer(app: AppHandle) {
                 .unwrap_or_else(|e| e.into_inner())
                 .clone();
 
+            let conversation_usage_before = lock_state(&state.conversation_tokens).revision();
             for (session_id, transcript_path, agent) in tracked_sessions {
                 if let Err(error) = refresh_session_token_usage(
                     &state,
@@ -512,7 +514,9 @@ pub(crate) fn start_token_refresh_timer(app: AppHandle) {
                 .lock()
                 .unwrap_or_else(|e| e.into_inner())
                 .clone();
-            if usage_after == usage_before {
+            if usage_after == usage_before
+                && lock_state(&state.conversation_tokens).revision() == conversation_usage_before
+            {
                 continue;
             }
 

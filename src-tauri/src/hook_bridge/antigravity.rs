@@ -115,7 +115,13 @@ fn remember_session(state: &AppState, payload: &Value) {
 }
 
 pub(super) fn process_antigravity_observer_event(app: &AppHandle, payload: &Value) {
-    remember_session(&app.state::<AppState>(), payload);
+    let state = app.state::<AppState>();
+    remember_session(&state, payload);
+    if let Some(session) = payload_session_id(payload) {
+        if let Err(error) = refresh_session_token_usage(&state, session, None, Some(&AgentKind::Antigravity)) {
+            eprintln!("Atoll Antigravity token refresh failed: {error}");
+        }
+    }
     schedule_observer_snapshot_emit(app);
 }
 

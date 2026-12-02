@@ -42,9 +42,13 @@ Atoll 通过 **Cordis 进程内插件** 接管 DeepSeek Harness（DSH）的审�
 
 在 Atoll 点击一个已跟踪的 DeepSeek Harness 会话，即可查看最近 50 条用户和助手文本消息。Atoll 从 DeepSeek Harness 的本地会话日志读取，详情页打开时每 2 秒刷新。
 
+## Token 统计
+
+Atoll 从本机保留的 DeepSeek Harness v4 会话日志读取模型返回的 Token 用量，并按本地日期计入今日总量和 Token 活动历史。一次模型调用优先使用已提交的用量，重试产生的用量单独计入。
+
 ## 已知限制
 
-- Token 统计、子 Agent 与问答/Plan 接管暂未接入。
+- 子 Agent 展示与问答/Plan 接管暂未接入。
 - DSH 的 `rejected` outcome 不携带原因，Atoll 里填写的拒绝备注只进入审批历史，不会传给模型。
 - 插件只在带 `webServer` 的 Web/Desktop surface 工作；headless、CI 与无 Web 的 TUI 保持原行为。
 - 修改 home patch 后必须重启 DSH；安装/卸载 Atoll 不会自动重启 DSH。

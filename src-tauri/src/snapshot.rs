@@ -249,6 +249,7 @@ pub(crate) fn snapshot_from(
         sessions,
         daily_tokens,
         active_session_tokens,
+        daily_tokens_by_agent: HashMap::new(),
         daily_tokens_by_model: HashMap::new(),
         active_session_tokens_by_model: HashMap::new(),
         hook_health: HookHealthSnapshot::default(),

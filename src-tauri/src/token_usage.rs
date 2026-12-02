@@ -374,6 +374,10 @@ pub(crate) fn refresh_session_token_usage(
     transcript_path: Option<&str>,
     agent: Option<&AgentKind>,
 ) -> Result<(), String> {
+    if let Some(agent @ (AgentKind::Antigravity | AgentKind::Dsh)) = agent {
+        return crate::conversation_tokens::refresh_session(state, session_id, agent);
+    }
+
     // ZCode hook payloads point at ephemeral temp transcripts that are deleted
     // as soon as the hook returns; the durable token data lives in the
     // session's rollout JSONL, derived from the session id instead.

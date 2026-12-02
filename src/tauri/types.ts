@@ -67,6 +67,7 @@ export interface IslandSnapshot {
   recent: PermissionRequest[];
   sessions: SessionSummary[];
   dailyTokens: TokenUsage;
+  dailyTokensByAgent?: Record<string, TokenUsage>;
   activeSessionTokens: TokenUsage;
   dailyTokensByModel?: Record<string, TokenUsage>;
   activeSessionTokensByModel?: Record<string, TokenUsage>;

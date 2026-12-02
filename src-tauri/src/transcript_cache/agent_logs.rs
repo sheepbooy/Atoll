@@ -5,16 +5,42 @@ use super::*;
 use transcript::TranscriptFormat;
 
 const DSH_LOG: &str = "session.v4.jsonl.zstd";
+const ANTIGRAVITY_CLIENTS: [&str; 2] = ["antigravity", "antigravity-cli"];
 
 pub(super) fn read_antigravity_chat(
     state: &AppState,
     session_id: &str,
 ) -> Result<Vec<ChatMessage>, String> {
-    let home = dirs::home_dir().ok_or("Cannot locate Antigravity home directory")?;
-    let Some(path) = find_antigravity_log(&home.join(".gemini"), session_id)? else {
+    let Some(path) = antigravity_log(session_id)? else {
         return Ok(Vec::new());
     };
     read_jsonl_messages_cached(state, &path, Some(TranscriptFormat::Antigravity))
+}
+
+pub(crate) fn antigravity_log(session_id: &str) -> Result<Option<PathBuf>, String> {
+    let home = dirs::home_dir().ok_or("Cannot locate Antigravity home directory")?;
+    find_antigravity_log(&home.join(".gemini"), session_id)
+}
+
+pub(crate) fn antigravity_logs() -> Vec<(String, PathBuf)> {
+    let Some(root) = dirs::home_dir().map(|home| home.join(".gemini")) else {
+        return Vec::new();
+    };
+    let mut ids = std::collections::HashSet::new();
+    for client in ANTIGRAVITY_CLIENTS {
+        let Ok(entries) = fs::read_dir(root.join(client).join("brain")) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            let id = entry.file_name();
+            if let Some(id) = id.to_str().filter(|id| is_conversation_uuid(id)) {
+                ids.insert(format!("antigravity:{id}"));
+            }
+        }
+    }
+    ids.into_iter()
+        .filter_map(|id| find_antigravity_log(&root, &id).ok().flatten().map(|path| (id, path)))
+        .collect()
 }
 
 fn find_antigravity_log(root: &Path, session_id: &str) -> Result<Option<PathBuf>, String> {
@@ -26,7 +52,7 @@ fn find_antigravity_log(root: &Path, session_id: &str) -> Result<Option<PathBuf>
         return Ok(None);
     };
     let mut log = None;
-    for client in ["antigravity", "antigravity-cli"] {
+    for client in ANTIGRAVITY_CLIENTS {
         let path = root
             .join(client)
             .join("brain")
@@ -45,15 +71,53 @@ pub(super) fn read_dsh_chat(
     state: &AppState,
     session_id: &str,
 ) -> Result<Vec<ChatMessage>, String> {
-    // Older bridge events can use a placeholder when the provider has no session ID.
-    if session_id == "dsh" {
-        return Ok(Vec::new());
-    }
-    let home = crate::hooks::dsh_home().ok_or("Cannot locate DeepSeek Harness home directory")?;
-    let Some(path) = find_dsh_log(&home.join("sessions"), session_id)? else {
+    let Some(path) = dsh_log(session_id)? else {
         return Ok(Vec::new());
     };
     read_dsh_log_cached(state, &path, session_id)
+}
+
+pub(crate) fn dsh_log(session_id: &str) -> Result<Option<PathBuf>, String> {
+    // Older bridge events can use a placeholder when the provider has no session ID.
+    if session_id == "dsh" {
+        return Ok(None);
+    }
+    let home = crate::hooks::dsh_home().ok_or("Cannot locate DeepSeek Harness home directory")?;
+    find_dsh_log(&home.join("sessions"), session_id)
+}
+
+pub(crate) fn dsh_logs() -> Vec<(String, PathBuf)> {
+    let Some(root) = crate::hooks::dsh_home()
+        .and_then(|home| canonical_log_root(&home.join("sessions")).ok().flatten())
+    else {
+        return Vec::new();
+    };
+    let Ok(workspaces) = fs::read_dir(root) else {
+        return Vec::new();
+    };
+    let mut logs = HashMap::new();
+    for workspace in workspaces.flatten() {
+        if !workspace.file_type().is_ok_and(|kind| kind.is_dir()) {
+            continue;
+        }
+        let Ok(sessions) = fs::read_dir(workspace.path()) else {
+            continue;
+        };
+        for entry in sessions.flatten() {
+            let name = entry.file_name();
+            let Some(id) = name.to_str().filter(|name| {
+                name.strip_prefix("session-").is_some_and(is_conversation_uuid)
+            }) else {
+                continue;
+            };
+            if let Ok(Some(path)) = local_log_file(entry.path().join(DSH_LOG)) {
+                logs.entry(id.to_owned())
+                    .and_modify(|entry| *entry = None)
+                    .or_insert(Some(path));
+            }
+        }
+    }
+    logs.into_iter().filter_map(|(id, path)| Some((id, path?))).collect()
 }
 
 fn find_dsh_log(root: &Path, session_id: &str) -> Result<Option<PathBuf>, String> {
