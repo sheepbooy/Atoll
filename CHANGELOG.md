@@ -2,6 +2,11 @@
 
 本项目的所有重要变更均记录于此。格式基于 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.0.0/)，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [0.1.79] - 2026-12-02
+
+### 修复
+- **macOS 审批后焦点恢复闪退**：将 `NSApplication` 失活与先前前台应用的 `NSRunningApplication` 焦点恢复统一调度到 macOS 主线程同步执行，修复在通知模式或回落失活路径下点击 Antigravity 等审批按钮时因后台线程触发 `NSWMWindowCoordinator` 断言导致闪退的问题。
+
 ## [0.1.78] - 2026-12-02
 
 ### 改进
