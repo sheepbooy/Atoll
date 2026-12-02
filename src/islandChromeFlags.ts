@@ -149,10 +149,6 @@ export function deriveIslandChromeFlags({
     panelView.kind === "session" || panelView.kind === "subagent" || panelView.kind === "subagentList"
       ? sessions.find((session) => session.sessionId === panelView.sessionId)
       : undefined;
-  const subviewSubagent =
-    panelView.kind === "subagent"
-      ? subviewSession?.activeSubagents?.find((sub) => sub.agentId === panelView.agentId)
-      : undefined;
 
   return {
     showAgentTabs,
@@ -184,6 +180,5 @@ export function deriveIslandChromeFlags({
     panelGlow,
     menuBarLogoSize,
     subviewSession,
-    subviewSubagent,
   };
 }

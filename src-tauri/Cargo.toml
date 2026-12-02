@@ -29,6 +29,7 @@ uuid = { version = "1", features = ["v4"] }
 dirs = "6"
 dunce = "1"
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+zstd = { version = "0.13", default-features = false }
 iana-time-zone = "0.1"
 socket2 = "0.5"
 base64 = "0.22"

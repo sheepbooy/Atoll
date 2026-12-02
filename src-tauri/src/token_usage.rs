@@ -427,6 +427,9 @@ pub(crate) fn refresh_session_token_usage(
                 .unwrap_or(last_offset);
             (TokenUsage::default(), HashMap::new(), file_len, false)
         }
+        transcript::TranscriptFormat::Antigravity | transcript::TranscriptFormat::Dsh => {
+            return Ok(())
+        }
     };
 
     {

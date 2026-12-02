@@ -1071,7 +1071,6 @@ export function App() {
     panelGlow,
     menuBarLogoSize,
     subviewSession,
-    subviewSubagent,
   } = deriveIslandChromeFlags({
     hasReminders,
     phase,
@@ -1193,7 +1192,6 @@ export function App() {
     activeRequest={activeRequest}
     justResolved={justResolved}
     subviewSession={subviewSession}
-    subviewSubagent={subviewSubagent}
     navigateBack={navigateBack}
     navigateBackFromHooks={navigateBackFromHooks}
     navigateBackFromTokens={navigateBackFromTokens}

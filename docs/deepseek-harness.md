@@ -2,7 +2,7 @@
 
 Atoll 通过 **Cordis 进程内插件** 接管 DeepSeek Harness（DSH）的审批请求。DSH 没有 Claude Code 那种外部命令 hook 管线，因此 Atoll 不写命令 hook，而是把桥接插件部署到 DSH 的共享 profile 模块目录，并在 DSH 的 home patch 中登记一行受管理配置。
 
-> 当前为 M1：审批与会话在线。Token 统计、聊天记录、子 Agent 与问答/Plan 接管在后续阶段。
+> Atoll 支持审批、会话状态和已跟踪会话的本地聊天记录。
 
 ## 工作原理
 
@@ -38,9 +38,13 @@ Atoll 通过 **Cordis 进程内插件** 接管 DeepSeek Harness（DSH）的审�
 - Atoll 崩溃/退出后，正在等待的请求会以连接失败结束，同样回落到 DSH 原生审批。
 - 插件不把离线请求写入 `~/.atoll/hook-spool`，因为 DSH 原生审批已经接管，Atoll 无法得知最终决定。
 
-## 已知限制（M1）
+## 聊天记录
 
-- 不统计 DSH token，也不显示 DSH 会话聊天记录；会话列表只显示审批与在线状态。
+在 Atoll 点击一个已跟踪的 DeepSeek Harness 会话，即可查看最近 50 条用户和助手文本消息。Atoll 从 DeepSeek Harness 的本地会话日志读取，详情页打开时每 2 秒刷新。
+
+## 已知限制
+
+- Token 统计、子 Agent 与问答/Plan 接管暂未接入。
 - DSH 的 `rejected` outcome 不携带原因，Atoll 里填写的拒绝备注只进入审批历史，不会传给模型。
 - 插件只在带 `webServer` 的 Web/Desktop surface 工作；headless、CI 与无 Web 的 TUI 保持原行为。
 - 修改 home patch 后必须重启 DSH；安装/卸载 Atoll 不会自动重启 DSH。

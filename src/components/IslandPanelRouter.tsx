@@ -618,6 +618,7 @@ export function IslandPanelRouter(props: IslandPanelRouterProps) {
     const session = sessions.find((s) => s.sessionId === panelView.sessionId);
     return (
       <SessionChatView
+        key={panelView.sessionId}
         sessionId={panelView.sessionId}
         transcriptPath={session?.transcriptPath ?? null}
         requests={sessionRequests}

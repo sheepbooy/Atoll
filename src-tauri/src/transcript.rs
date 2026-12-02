@@ -14,6 +14,8 @@ pub enum TranscriptFormat {
     /// ZCode model-I/O rollouts (`~/.zcode/cli/rollout/model-io-sess_*.jsonl`)
     /// use one `{"type": "model_io"}` line per request+response round trip.
     Zcode,
+    Antigravity,
+    Dsh,
 }
 
 pub struct CodexTokenParseResult {

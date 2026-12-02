@@ -13,15 +13,6 @@ import {
   type AgentKind,
 } from "../appTypes";
 
-export interface SessionSubviewNavProps {
-  cwd: string;
-  agent?: AgentKind;
-  sessionId?: string;
-  sessionHost?: SessionHost;
-  onBack: () => void;
-  onOpenExternal: () => void;
-}
-
 export function sessionJumpLabel(agent?: AgentKind, sessionHost?: SessionHost): string {
   if (agent === "claude") {
     if (sessionHost === "claudeCli") return i18n.t("nav.terminal");
@@ -41,30 +32,34 @@ export function sessionJumpLabel(agent?: AgentKind, sessionHost?: SessionHost): 
   return i18n.t("nav.terminal");
 }
 
-export function SessionSubviewNav({
-  cwd,
-  agent,
-  sessionId,
-  sessionHost,
-  onBack,
-  onOpenExternal,
-}: SessionSubviewNavProps) {
+export function SessionSubviewBackButton({ onBack }: { onBack: () => void }) {
   const { t } = useTranslation();
-
   return (
-    <div className="session-detail-nav" data-no-drag>
-      <button type="button" className="back-button" onClick={onBack}>
-        <ArrowLeft size={13} />
-        <span>{t("nav.back")}</span>
-      </button>
-      <button
-        type="button"
-        className="open-terminal-button"
-        onClick={onOpenExternal}
-      >
-        <ExternalLink size={13} />
-        <span>{sessionJumpLabel(agent, sessionHost)}</span>
-      </button>
-    </div>
+    <button type="button" className="back-button" onClick={onBack} data-no-drag>
+      <ArrowLeft size={13} />
+      <span>{t("nav.back")}</span>
+    </button>
+  );
+}
+
+export function SessionSubviewOpenButton({
+  agent,
+  sessionHost,
+  onOpenExternal,
+}: {
+  agent?: AgentKind;
+  sessionHost?: SessionHost;
+  onOpenExternal: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      className="open-terminal-button session-detail-open-button"
+      onClick={onOpenExternal}
+      data-no-drag
+    >
+      <ExternalLink size={13} />
+      <span>{sessionJumpLabel(agent, sessionHost)}</span>
+    </button>
   );
 }

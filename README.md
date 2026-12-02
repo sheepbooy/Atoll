@@ -177,7 +177,7 @@ Atoll 通过应用内 **一键安装 Hook**，无需手动编辑配置文件。
 | **DeepSeek Harness**（Web + Desktop） | 同上 → Install DeepSeek Harness | DSH 没有命令 hook 管线——Atoll 在 `~/.dsh/profiles/node_modules/@atoll/dsh-bridge` 部署 Cordis 插件，并向 `~/.dsh/cordis.patch.yml` 写入受管理条目；安装后完全退出并重启 DSH，再触发一次沙箱升级或审批验证；Atoll 不在线时 DSH 自带审批自动兜底。[使用与验证说明](docs/deepseek-harness.md) |
 | **Pi** | 同上 → Install Pi | Pi 没有内置权限系统——Atoll 在 `~/.pi/agent/extensions` 部署全局扩展，通过 `tool_call` 事件拦截 bash / PowerShell / write / edit 并等待 Atoll 决定；安装后重启 Pi 才会加载。Atoll 不在线时 Pi 在自己的 TUI 中询问，print/JSON 模式默认失败关闭 |
 
-DeepSeek Harness 当前为首阶段接入：支持 Web / Desktop 审批与会话状态；Token 统计、聊天记录和子 Agent 暂不支持。
+DeepSeek Harness 支持 Web / Desktop 审批、会话状态和已跟踪会话的本地聊天记录。对话详情显示最近 50 条用户和助手文本消息。
 
 Hook 注册 `PermissionRequest`、`BeforeTool`、`PostToolUse`、`Stop` 等事件，写入 `~/.claude/settings.json`（CLI 与 Desktop 共用）、`~/.codex/hooks.json`、`~/.zcode/cli/config.json`、Cursor hooks 配置或 `~/.gemini/settings.json`；OpenCode、Pi 与 DeepSeek Harness 例外，见上表——部署的是进程内桥接插件而非 hooks 配置；Pi 扩展和 DSH 插件运行在各自 Agent 的 Node 运行时中，不需要写入 Node 路径。使用命令 Hook 的 Agent 安装时会写入 Node.js 的绝对路径，避免 Desktop 子进程找不到 `node`；系统没有 Node 时（如全新电脑）自动回退到 Atoll 自带的运行时，无需单独安装 Node.js。
 

@@ -1,14 +1,6 @@
 /* ─── chat.css — session chat view, messages, markdown, open-terminal button ───────────────────────────── */
 /* ─── Session Chat View ───────────────────────────────────────── */
 
-.session-detail-nav {
-  display: flex;
-  width: 100%;
-  min-width: 0;
-  align-items: center;
-  gap: 8px;
-}
-
 .settings-subview-nav {
   display: flex;
   width: 100%;
@@ -16,10 +8,6 @@
   align-items: center;
   gap: 10px;
   padding-right: var(--header-token-inset);
-}
-
-.is-session-subview .session-detail-nav .open-terminal-button {
-  margin-left: auto;
 }
 
 .is-expanded .header-main.has-subview-nav {
@@ -30,35 +18,31 @@
   overflow: hidden;
 }
 
-.is-session-subview .session-detail-nav {
-  height: 100%;
-  align-items: center;
+.session-detail-open-button {
+  grid-row: 1;
+  grid-column: -2 / -1;
+  justify-self: end;
+  min-width: 0;
+  max-width: 100%;
 }
 
-.is-session-subview .session-detail-nav .back-button,
-.is-session-subview .session-detail-nav .open-terminal-button {
+.session-detail-open-button > svg {
+  flex-shrink: 0;
+}
+
+.session-detail-open-button > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.is-session-subview .header-main > .back-button,
+.is-session-subview .session-detail-open-button {
   height: 28px;
   padding: 0 10px;
   font-size: 11px;
   font-weight: 650;
   line-height: 1;
-}
-
-.session-detail-nav .session-chat-title {
-  flex: 1;
-  min-width: 0;
-}
-
-.session-detail-nav .open-terminal-button {
-  flex-shrink: 0;
-}
-
-.session-detail-nav-actions {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  margin-left: auto;
-  flex-shrink: 0;
 }
 
 .settings-hook-desktop-note {

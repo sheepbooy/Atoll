@@ -29,69 +29,51 @@ export interface SessionChatViewProps {
 export function SessionChatView({ sessionId, transcriptPath, requests, agent }: SessionChatViewProps) {
   const { t } = useTranslation();
   const [messages, setMessages] = useState<ChatMessage[]>([]);
-  const [loadFailed, setLoadFailed] = useState(false);
+  const [status, setStatus] = useState<"loading" | "loaded" | "failed">("loading");
   const scrollRef = useRef<HTMLDivElement>(null);
-  const pollWhileActive = agent === "cursor" || agent === "zcode";
+  const usesLocalSessionLog = agent === "antigravity" || agent === "dsh";
+  const pollWhileActive = usesLocalSessionLog || agent === "cursor" || agent === "zcode";
+  const path = usesLocalSessionLog ? null : transcriptPath;
+  const canLoad = Boolean(path) || pollWhileActive;
 
   useEffect(() => {
+    if (!canLoad) return;
     let active = true;
     let loading = false;
-    setLoadFailed(false);
+    setStatus("loading");
 
-    function loadByPath(path: string) {
-      return getSessionTranscript(path)
-        .then((msgs) => {
-          if (!active) return;
-          setLoadFailed(false);
-          setMessages(msgs);
-        })
-        .catch(() => {
-          if (!active) return;
-          setLoadFailed(true);
-        });
-    }
-
-    function loadBySession() {
-      return getSessionChat(sessionId)
-        .then((msgs) => {
-          if (!active) return;
-          setLoadFailed(false);
-          setMessages(msgs);
-        })
-        .catch(() => {
-          if (!active) return;
-          setLoadFailed(true);
-        });
-    }
-
-    function load() {
-      if (loading) {
-        return Promise.resolve();
-      }
+    async function load() {
+      if (loading) return;
       loading = true;
-      const request = transcriptPath
-        ? loadByPath(transcriptPath)
-        : pollWhileActive
-          ? loadBySession()
-          : Promise.resolve();
-      return request.finally(() => {
+      try {
+        const next = await (path ? getSessionTranscript(path) : getSessionChat(sessionId));
+        if (!active) return;
+        setStatus("loaded");
+        setMessages((previous) => {
+          if (usesLocalSessionLog && previous.length === next.length
+            && previous.every((message, index) =>
+              message.role === next[index].role && message.content === next[index].content
+            )) {
+            return previous;
+          }
+          return next;
+        });
+      } catch {
+        if (active) setStatus("failed");
+      } finally {
         loading = false;
-      });
+      }
     }
 
-    function loadAndIgnore() {
-      void load();
-    }
-
-    loadAndIgnore();
-    const interval = pollWhileActive ? window.setInterval(loadAndIgnore, 2000) : undefined;
+    void load();
+    const interval = pollWhileActive ? window.setInterval(load, 2000) : undefined;
     return () => {
       active = false;
       if (interval !== undefined) {
         window.clearInterval(interval);
       }
     };
-  }, [sessionId, transcriptPath, pollWhileActive]);
+  }, [sessionId, path, canLoad, pollWhileActive, usesLocalSessionLog]);
 
   useEffect(() => {
     if (!scrollRef.current) {
@@ -103,11 +85,11 @@ export function SessionChatView({ sessionId, transcriptPath, requests, agent }: 
   return (
     <div className="session-chat">
       <div className="chat-messages" ref={scrollRef}>
-        {messages.length === 0 && requests.length === 0 ? (
+        {messages.length === 0 && (usesLocalSessionLog || requests.length === 0) ? (
           <div className="chat-empty">
-            {loadFailed
+            {status === "failed" && canLoad
               ? t("chat.transcriptUnavailable")
-              : pollWhileActive || transcriptPath
+              : status === "loading" && canLoad
                 ? t("chat.loading")
                 : t("chat.noHistory")}
           </div>

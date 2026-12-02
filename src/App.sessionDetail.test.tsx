@@ -99,6 +99,66 @@ describe("App", () => {
     expect(screen.getByText("hello cursor")).toBeInTheDocument();
   });
 
+  it.each(["antigravity", "dsh"] as const)(
+    "loads and refreshes %s session history and keeps its launch button in the header",
+    async (agent) => {
+      const session = makeSession([], { agent, cwd: "/tmp/agent-project" });
+      const secondSession = makeSession([], {
+        agent,
+        sessionId: "second-session",
+        cwd: "/tmp/other-project",
+      });
+      bridge.getSnapshot.mockResolvedValue({
+        ...emptySnapshot,
+        online: true,
+        sessions: [session, secondSession],
+        hookHealth: connectedHookHealth,
+      });
+      bridge.getSessionTranscript.mockClear();
+      let completeInitialLoad!: (messages: []) => void;
+      bridge.getSessionChat
+        .mockImplementationOnce(() => new Promise((resolve) => { completeInitialLoad = resolve; }))
+        .mockRejectedValueOnce(new Error("Log read failed"))
+        .mockResolvedValueOnce([
+          { role: "user", content: "hello from the user" },
+          { role: "assistant", content: "reply from the agent" },
+        ])
+        .mockResolvedValue([]);
+      const { container } = render(<App />);
+      await waitForExpandedPanel(container);
+
+      vi.useFakeTimers();
+      try {
+        fireEvent.click(screen.getByRole("button", { name: /agent-project/i }));
+        expect(bridge.getSessionChat).toHaveBeenCalledWith(session.sessionId);
+        expect(bridge.getSessionTranscript).not.toHaveBeenCalled();
+        expect(screen.getByText("Loading conversation...")).toBeInTheDocument();
+        await act(async () => completeInitialLoad([]));
+        expect(screen.getByText("No conversation history.")).toBeInTheDocument();
+
+        await act(async () => vi.advanceTimersByTimeAsync(2000));
+        expect(screen.getByText("Transcript unavailable.")).toBeInTheDocument();
+        await act(async () => vi.advanceTimersByTimeAsync(2000));
+        expect(screen.getByText("hello from the user")).toBeInTheDocument();
+        expect(screen.getByText("reply from the agent")).toBeInTheDocument();
+
+        const back = screen.getByRole("button", { name: "Back" });
+        const open = screen.getByRole("button", { name: "Terminal" });
+        expect(back.parentElement).toHaveClass("header-main");
+        expect(open.parentElement).toHaveClass("island-header");
+        fireEvent.click(back);
+        expect(container.querySelector(".header-actions")).not.toBeNull();
+        fireEvent.click(screen.getByRole("button", { name: /other-project/i }));
+        expect(screen.queryByText("reply from the agent")).toBeNull();
+        expect(bridge.getSessionChat).toHaveBeenLastCalledWith(secondSession.sessionId);
+        fireEvent.click(screen.getByRole("button", { name: "Terminal" }));
+        expect(bridge.openAgentApp).toHaveBeenCalledWith(agent, secondSession.cwd, secondSession.sessionId);
+      } finally {
+        vi.useRealTimers();
+      }
+    },
+  );
+
   it("opens the subagent list with counts, archive action, and detail navigation", async () => {
     const subagents = [
       makeSubagent(1, { agentType: "worker-alpha" }),

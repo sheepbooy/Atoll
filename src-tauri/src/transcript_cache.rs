@@ -15,6 +15,8 @@ use super::{
     PermissionRequest,
 };
 
+mod agent_logs;
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct ChatMessage {
@@ -50,6 +52,31 @@ pub(crate) struct TranscriptCacheEntry {
 pub(crate) struct TranscriptCache {
     pub(crate) entries: HashMap<PathBuf, TranscriptCacheEntry>,
     pub(crate) access_clock: u64,
+}
+
+impl TranscriptCache {
+    fn touch(&mut self, path: &Path) -> Option<TranscriptCacheEntry> {
+        let entry = self.entries.get_mut(path)?;
+        self.access_clock = self.access_clock.wrapping_add(1);
+        entry.last_access = self.access_clock;
+        Some(entry.clone())
+    }
+
+    fn insert(&mut self, path: &Path, mut entry: TranscriptCacheEntry) {
+        self.access_clock = self.access_clock.wrapping_add(1);
+        entry.last_access = self.access_clock;
+        self.entries.insert(path.to_path_buf(), entry);
+        if self.entries.len() > TRANSCRIPT_CACHE_MAX_ENTRIES {
+            if let Some(oldest) = self
+                .entries
+                .iter()
+                .min_by_key(|(_, entry)| entry.last_access)
+                .map(|(path, _)| path.clone())
+            {
+                self.entries.remove(&oldest);
+            }
+        }
+    }
 }
 
 pub(crate) fn has_parent_dir_component(path: &Path) -> bool {
@@ -173,6 +200,9 @@ pub(crate) fn parse_transcript_line(
     }
 
     let entry: Value = serde_json::from_str(line.trim()).ok()?;
+    if format == transcript::TranscriptFormat::Antigravity {
+        return agent_logs::parse_antigravity_message(&entry);
+    }
     let role = entry
         .get("type")
         .and_then(Value::as_str)
@@ -234,6 +264,14 @@ pub(crate) fn read_transcript_messages_cached(
     state: &AppState,
     transcript_path: &Path,
 ) -> Result<Vec<ChatMessage>, String> {
+    read_jsonl_messages_cached(state, transcript_path, None)
+}
+
+fn read_jsonl_messages_cached(
+    state: &AppState,
+    transcript_path: &Path,
+    format_hint: Option<transcript::TranscriptFormat>,
+) -> Result<Vec<ChatMessage>, String> {
     use std::io::{Read, Seek, SeekFrom};
 
     let metadata = std::fs::metadata(transcript_path)
@@ -244,7 +282,8 @@ pub(crate) fn read_transcript_messages_cached(
         .transcript_cache
         .lock()
         .ok()
-        .and_then(|cache| cache.entries.get(transcript_path).cloned());
+        .and_then(|mut cache| cache.touch(transcript_path))
+        .filter(|entry| format_hint.is_none_or(|format| entry.format == format));
 
     if let Some(entry) = cached.as_ref() {
         if entry.file_len == file_len && entry.read_offset >= file_len && entry.modified == modified
@@ -284,6 +323,7 @@ pub(crate) fn read_transcript_messages_cached(
         .as_ref()
         .filter(|_| append_only)
         .map(|entry| entry.format)
+        .or(format_hint)
         .unwrap_or_else(|| format_from_transcript_bytes(&bytes));
     let mut entry = if append_only {
         cached.unwrap()
@@ -312,19 +352,7 @@ pub(crate) fn read_transcript_messages_cached(
 
     let result: Vec<ChatMessage> = entry.messages.iter().cloned().collect();
     if let Ok(mut cache) = state.transcript_cache.lock() {
-        cache.access_clock = cache.access_clock.wrapping_add(1);
-        entry.last_access = cache.access_clock;
-        cache.entries.insert(transcript_path.to_path_buf(), entry);
-        if cache.entries.len() > TRANSCRIPT_CACHE_MAX_ENTRIES {
-            if let Some(oldest) = cache
-                .entries
-                .iter()
-                .min_by_key(|(_, entry)| entry.last_access)
-                .map(|(path, _)| path.clone())
-            {
-                cache.entries.remove(&oldest);
-            }
-        }
+        cache.insert(transcript_path, entry);
     }
     Ok(result)
 }
@@ -439,6 +467,22 @@ pub(crate) async fn get_session_chat(
 ) -> Result<Vec<ChatMessage>, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<AppState>();
+        let agent = lock_state(&state.known_sessions)
+            .get(&session_id)
+            .map(|session| session.agent.clone());
+        let agent = agent.or_else(|| {
+            lock_state(&state.requests)
+                .iter()
+                .find(|request| request.session == session_id)
+                .map(|request| request.agent.clone())
+        });
+        match agent {
+            Some(AgentKind::Antigravity) => {
+                return agent_logs::read_antigravity_chat(&state, &session_id)
+            }
+            Some(AgentKind::Dsh) => return agent_logs::read_dsh_chat(&state, &session_id),
+            _ => {}
+        }
         let requests = lock_state(&state.requests).clone();
         let path =
             resolve_session_transcript_path(&state, &session_id, &requests).ok_or_else(|| {

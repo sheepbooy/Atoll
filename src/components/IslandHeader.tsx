@@ -38,7 +38,7 @@ import type { AgentKind, PanelView } from "../appTypes";
 import { AgentTabBar } from "./AgentTabBar";
 import { CompactSessionStack } from "./CompactSessionStack";
 import { HeaderLogo } from "./HeaderLogo";
-import { SessionSubviewNav } from "./SessionSubviewNav";
+import { SessionSubviewBackButton, SessionSubviewOpenButton } from "./SessionSubviewNav";
 import { SettingsPageNav, SettingsSubviewNav } from "./SettingsNavs";
 import { LyricsMarquee, lyricsMatchTrack } from "../LyricsMarquee";
 import type { PlaybackPositionSample } from "../hooks/useLyrics";
@@ -117,12 +117,6 @@ interface IslandHeaderProps {
   justResolved: boolean;
 
   subviewSession: SessionSummary | undefined;
-  subviewSubagent:
-    | {
-        agentType: string;
-        agentId: string;
-      }
-    | undefined;
   navigateBack: () => void;
   navigateBackFromHooks: () => void;
   navigateBackFromTokens: () => void;
@@ -231,7 +225,6 @@ export function IslandHeader(props: IslandHeaderProps) {
     activeRequest,
     justResolved,
     subviewSession,
-    subviewSubagent,
     navigateBack,
     navigateBackFromHooks,
     navigateBackFromTokens,
@@ -281,6 +274,9 @@ export function IslandHeader(props: IslandHeaderProps) {
     sessionsCount,
   } = props;
   const showExpandedTokenCounter = true;
+  const isSessionSubview = panelView.kind === "session"
+    || panelView.kind === "subagent" || panelView.kind === "subagentList";
+  const showSessionNav = isSessionSubview && !showCollapsedActivityStrip && !isMicro;
 
   const edgeDrag = useWindowsEdgeDrag(props.isWindowsEdge === true && props.edgeDragEnabled !== false && !isPresentationTransition, props.onEdgeDragActiveChange);
 
@@ -355,54 +351,8 @@ export function IslandHeader(props: IslandHeaderProps) {
               />
             ) : null}
           </>
-        ) : panelView.kind === "subagent" ? (
-          <SessionSubviewNav
-            cwd={subviewSubagent?.agentType ?? ""}
-            agent={subviewSession?.agent}
-            sessionId={subviewSession?.sessionId}
-            sessionHost={subviewSession?.sessionHost}
-            onBack={navigateBack}
-            onOpenExternal={() => {
-              collapseIsland(true);
-              void openAgentApp(
-                subviewSession?.agent ?? "other",
-                subviewSession?.cwd ?? "",
-                subviewSession?.sessionId,
-              );
-            }}
-          />
-        ) : panelView.kind === "subagentList" ? (
-          <SessionSubviewNav
-            cwd="Subagents"
-            agent={subviewSession?.agent}
-            sessionId={subviewSession?.sessionId}
-            sessionHost={subviewSession?.sessionHost}
-            onBack={navigateBack}
-            onOpenExternal={() => {
-              collapseIsland(true);
-              void openAgentApp(
-                subviewSession?.agent ?? "other",
-                subviewSession?.cwd ?? "",
-                subviewSession?.sessionId,
-              );
-            }}
-          />
-        ) : panelView.kind === "session" ? (
-          <SessionSubviewNav
-            cwd={subviewSession?.cwd ?? ""}
-            agent={subviewSession?.agent}
-            sessionId={subviewSession?.sessionId}
-            sessionHost={subviewSession?.sessionHost}
-            onBack={navigateBack}
-            onOpenExternal={() => {
-              collapseIsland(true);
-              void openAgentApp(
-                subviewSession?.agent ?? "other",
-                subviewSession?.cwd ?? "",
-                subviewSession?.sessionId,
-              );
-            }}
-          />
+        ) : showSessionNav ? (
+          <SessionSubviewBackButton onBack={navigateBack} />
         ) : panelView.kind === "reminders" ? (
           <SettingsPageNav onBack={navigateBack} backLabel={t("nav.back")} icon={<Bell size={14}/>} title={t("reminders.title")} />
         ) : panelView.kind === "clipboard" ? (
@@ -594,10 +544,22 @@ export function IslandHeader(props: IslandHeaderProps) {
         </div>
       ) : null}
 
-      {isExpandedChrome &&
-      panelView.kind !== "session" &&
-      panelView.kind !== "subagent" &&
-      panelView.kind !== "subagentList" ? (
+      {showSessionNav ? (
+        <SessionSubviewOpenButton
+          agent={subviewSession?.agent}
+          sessionHost={subviewSession?.sessionHost}
+          onOpenExternal={() => {
+            collapseIsland(true);
+            void openAgentApp(
+              subviewSession?.agent ?? "other",
+              subviewSession?.cwd ?? "",
+              subviewSession?.sessionId,
+            );
+          }}
+        />
+      ) : null}
+
+      {isExpandedChrome && !isSessionSubview ? (
       <div
         className="header-actions"
         data-no-drag
