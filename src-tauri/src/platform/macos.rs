@@ -1123,7 +1123,51 @@ unsafe fn activate_app_by_pid(pid: i32) -> bool {
     ok.as_bool()
 }
 
-pub fn try_restore_previous_app_focus(state: &AppState) -> bool {
+/// Execute `f` synchronously on the macOS main thread, avoiding a deadlock
+/// if the caller is already running on the main thread.
+fn run_on_main_thread_sync_with<T, F, D>(
+    on_main_thread: bool,
+    label: &str,
+    f: F,
+    dispatch: D,
+) -> Result<T, String>
+where
+    T: Send + 'static,
+    F: FnOnce() -> T + Send + 'static,
+    D: FnOnce(Box<dyn FnOnce() + Send + 'static>) -> Result<(), String>,
+{
+    if on_main_thread {
+        return Ok(f());
+    }
+
+    let (tx, rx) = std::sync::mpsc::sync_channel(1);
+    dispatch(Box::new(move || {
+        let _ = tx.send(f());
+    }))?;
+
+    match rx.recv_timeout(std::time::Duration::from_secs(2)) {
+        Ok(result) => Ok(result),
+        Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
+            Err(format!("{label} dispatch timed out"))
+        }
+        Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => {
+            Err(format!("{label} dispatch channel closed"))
+        }
+    }
+}
+
+fn run_on_main_thread_sync<T, F>(app: &AppHandle, label: &str, f: F) -> Result<T, String>
+where
+    T: Send + 'static,
+    F: FnOnce() -> T + Send + 'static,
+{
+    run_on_main_thread_sync_with(is_main_thread(), label, f, |task| {
+        app.run_on_main_thread(task)
+            .map_err(|error| format!("Failed to dispatch {label}: {error}"))
+    })
+}
+
+pub fn try_restore_previous_app_focus(app: &AppHandle, state: &AppState) -> bool {
     let previous = state
         .previous_app_pid
         .lock()
@@ -1134,11 +1178,14 @@ pub fn try_restore_previous_app_focus(state: &AppState) -> bool {
         return false;
     };
 
-    unsafe { activate_app_by_pid(pid as i32) }
+    run_on_main_thread_sync(app, "previous app focus restore", move || unsafe {
+        activate_app_by_pid(pid as i32)
+    })
+    .unwrap_or(false)
 }
 
-pub fn deactivate_atoll_app() {
-    deactivate_own_application();
+pub fn deactivate_atoll_app(app: &AppHandle) {
+    let _ = run_on_main_thread_sync(app, "Atoll deactivation", deactivate_own_application);
 }
 
 pub fn activate_codex_app(app: &AppHandle) -> Result<(), String> {
@@ -1150,22 +1197,10 @@ pub fn focus_codex_app(app: &AppHandle) -> Result<(), String> {
 }
 
 fn focus_codex_app_impl(app: &AppHandle, launch_if_needed: bool) -> Result<(), String> {
-    let app = app.clone();
-    if is_main_thread() {
-        return focus_codex_app_on_main_thread(&app, launch_if_needed);
-    }
-
-    let window = app
-        .get_webview_window("main")
-        .ok_or_else(|| "main window not found".to_string())?;
-    let (tx, rx) = std::sync::mpsc::sync_channel(1);
-    window
-        .run_on_main_thread(move || {
-            let _ = tx.send(focus_codex_app_on_main_thread(&app, launch_if_needed));
-        })
-        .map_err(|error| format!("Failed to dispatch Codex focus: {error}"))?;
-    rx.recv_timeout(std::time::Duration::from_secs(2))
-        .map_err(|_| "Codex focus dispatch timed out".to_string())?
+    let app_for_main = app.clone();
+    run_on_main_thread_sync(app, "Codex focus", move || {
+        focus_codex_app_on_main_thread(&app_for_main, launch_if_needed)
+    })?
 }
 
 fn focus_codex_app_on_main_thread(_app: &AppHandle, launch_if_needed: bool) -> Result<(), String> {
@@ -1251,22 +1286,10 @@ pub fn focus_zcode_app(app: &AppHandle) -> Result<(), String> {
 }
 
 fn focus_zcode_app_impl(app: &AppHandle, launch_if_needed: bool) -> Result<(), String> {
-    let app = app.clone();
-    if is_main_thread() {
-        return focus_zcode_app_on_main_thread(&app, launch_if_needed);
-    }
-
-    let window = app
-        .get_webview_window("main")
-        .ok_or_else(|| "main window not found".to_string())?;
-    let (tx, rx) = std::sync::mpsc::sync_channel(1);
-    window
-        .run_on_main_thread(move || {
-            let _ = tx.send(focus_zcode_app_on_main_thread(&app, launch_if_needed));
-        })
-        .map_err(|error| format!("Failed to dispatch ZCode focus: {error}"))?;
-    rx.recv_timeout(std::time::Duration::from_secs(2))
-        .map_err(|_| "ZCode focus dispatch timed out".to_string())?
+    let app_for_main = app.clone();
+    run_on_main_thread_sync(app, "ZCode focus", move || {
+        focus_zcode_app_on_main_thread(&app_for_main, launch_if_needed)
+    })?
 }
 
 fn focus_zcode_app_on_main_thread(_app: &AppHandle, launch_if_needed: bool) -> Result<(), String> {
@@ -1344,22 +1367,10 @@ pub fn focus_claude_app(app: &AppHandle) -> Result<(), String> {
 }
 
 fn focus_claude_app_impl(app: &AppHandle, launch_if_needed: bool) -> Result<(), String> {
-    let app = app.clone();
-    if is_main_thread() {
-        return focus_claude_app_on_main_thread(&app, launch_if_needed);
-    }
-
-    let window = app
-        .get_webview_window("main")
-        .ok_or_else(|| "main window not found".to_string())?;
-    let (tx, rx) = std::sync::mpsc::sync_channel(1);
-    window
-        .run_on_main_thread(move || {
-            let _ = tx.send(focus_claude_app_on_main_thread(&app, launch_if_needed));
-        })
-        .map_err(|error| format!("Failed to dispatch Claude focus: {error}"))?;
-    rx.recv_timeout(std::time::Duration::from_secs(2))
-        .map_err(|_| "Claude focus dispatch timed out".to_string())?
+    let app_for_main = app.clone();
+    run_on_main_thread_sync(app, "Claude focus", move || {
+        focus_claude_app_on_main_thread(&app_for_main, launch_if_needed)
+    })?
 }
 
 fn focus_claude_app_on_main_thread(_app: &AppHandle, launch_if_needed: bool) -> Result<(), String> {
@@ -1380,22 +1391,10 @@ fn focus_claude_app_on_main_thread(_app: &AppHandle, launch_if_needed: bool) -> 
 }
 
 pub fn focus_cursor_app(app: &AppHandle) -> Result<(), String> {
-    let app = app.clone();
-    if is_main_thread() {
-        return focus_cursor_app_on_main_thread(&app, true);
-    }
-
-    let window = app
-        .get_webview_window("main")
-        .ok_or_else(|| "main window not found".to_string())?;
-    let (tx, rx) = std::sync::mpsc::sync_channel(1);
-    window
-        .run_on_main_thread(move || {
-            let _ = tx.send(focus_cursor_app_on_main_thread(&app, true));
-        })
-        .map_err(|error| format!("Failed to dispatch Cursor focus: {error}"))?;
-    rx.recv_timeout(std::time::Duration::from_secs(2))
-        .map_err(|_| "Cursor focus dispatch timed out".to_string())?
+    let app_for_main = app.clone();
+    run_on_main_thread_sync(app, "Cursor focus", move || {
+        focus_cursor_app_on_main_thread(&app_for_main, true)
+    })?
 }
 
 fn focus_cursor_app_on_main_thread(_app: &AppHandle, launch_if_needed: bool) -> Result<(), String> {
@@ -2327,6 +2326,82 @@ mod ime_overlay_tests {
     #[test]
     fn orders_island_front_only_when_ime_is_idle() {
         assert!(should_order_island_front());
+    }
+}
+
+#[cfg(test)]
+mod main_thread_dispatch_tests {
+    use super::{is_main_thread, run_on_main_thread_sync_with};
+
+    #[test]
+    fn runs_inline_without_dispatching_when_already_on_main_thread() {
+        let result = run_on_main_thread_sync_with(
+            true,
+            "Atoll deactivation",
+            || 42,
+            |_| panic!("must not enqueue dispatch when already on main thread"),
+        );
+        assert_eq!(result, Ok(42));
+    }
+
+    #[test]
+    fn dispatches_to_target_thread_when_called_from_background() {
+        let caller_thread = std::thread::current().id();
+        let result = run_on_main_thread_sync_with(
+            false,
+            "Atoll deactivation",
+            move || {
+                let ran_on_different_thread = std::thread::current().id() != caller_thread;
+                assert!(ran_on_different_thread);
+                "deactivated"
+            },
+            |task| {
+                std::thread::spawn(task);
+                Ok(())
+            },
+        );
+        assert_eq!(result, Ok("deactivated"));
+    }
+
+    #[test]
+    fn propagates_dispatch_error_without_waiting() {
+        let result = run_on_main_thread_sync_with(
+            false,
+            "Atoll deactivation",
+            || 1,
+            |_| Err("Failed to dispatch Atoll deactivation: unavailable".to_string()),
+        );
+        assert_eq!(
+            result,
+            Err("Failed to dispatch Atoll deactivation: unavailable".to_string())
+        );
+    }
+
+    #[test]
+    fn returns_immediately_when_dispatch_channel_closes() {
+        let started = std::time::Instant::now();
+        let result = run_on_main_thread_sync_with(
+            false,
+            "Atoll deactivation",
+            || 1,
+            |task| {
+                drop(task);
+                Ok(())
+            },
+        );
+        assert_eq!(
+            result,
+            Err("Atoll deactivation dispatch channel closed".to_string())
+        );
+        assert!(started.elapsed() < std::time::Duration::from_millis(500));
+    }
+
+    #[test]
+    fn background_thread_is_not_reported_as_main_thread() {
+        let spawned_is_main = std::thread::spawn(is_main_thread)
+            .join()
+            .expect("spawned thread should join");
+        assert!(!spawned_is_main);
     }
 }
 

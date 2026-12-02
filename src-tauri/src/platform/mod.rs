@@ -530,35 +530,36 @@ pub fn frontmost_is_terminal() -> bool {
     }
 }
 
-fn restore_remembered_app_focus(state: &AppState) -> bool {
+fn restore_remembered_app_focus(app: &AppHandle, state: &AppState) -> bool {
     #[cfg(target_os = "macos")]
     {
-        return macos::try_restore_previous_app_focus(state);
+        return macos::try_restore_previous_app_focus(app, state);
     }
     #[cfg(target_os = "windows")]
     {
+        let _ = app;
         return windows::try_restore_foreground_window(state);
     }
     #[cfg(not(any(target_os = "macos", target_os = "windows")))]
     {
-        let _ = state;
+        let _ = (app, state);
         false
     }
 }
 
-fn deactivate_atoll_app(state: &AppState) {
+fn deactivate_atoll_app(app: &AppHandle, state: &AppState) {
     #[cfg(target_os = "macos")]
     {
         let _ = state;
-        macos::deactivate_atoll_app();
+        macos::deactivate_atoll_app(app);
     }
     #[cfg(target_os = "windows")]
     {
-        let _ = state;
+        let _ = (app, state);
     }
     #[cfg(not(any(target_os = "macos", target_os = "windows")))]
     {
-        let _ = state;
+        let _ = (app, state);
     }
 }
 
@@ -605,7 +606,7 @@ pub fn restore_focus_after_approval(
     session_id: Option<&str>,
     cwd: Option<&str>,
 ) {
-    if restore_remembered_app_focus(state) {
+    if restore_remembered_app_focus(app, state) {
         return;
     }
 
@@ -672,7 +673,7 @@ pub fn restore_focus_after_approval(
         }
     }
 
-    deactivate_atoll_app(state);
+    deactivate_atoll_app(app, state);
 }
 
 pub fn open_agent_app(
