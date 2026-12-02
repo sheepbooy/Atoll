@@ -2,6 +2,15 @@
 
 本项目的所有重要变更均记录于此。格式基于 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.0.0/)，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [0.1.77] - 2026-12-02
+
+### 修复
+- **Antigravity 聊天记录**。在 Atoll 打开 Antigravity App 或 `agy` 的会话，可查看最近 50 条用户和助手文本消息。详情打开时会自动刷新。
+- **会话顶部按钮**。在刘海屏和普通屏上，将「打开终端／App」放到右侧，「返回」留在左侧。会话详情和子 Agent 页面均使用这一布局。
+
+### 新增
+- **DeepSeek Harness 聊天记录**。Web 和 Desktop 的已跟踪会话现在可以在 Atoll 查看最近 50 条本地文本消息，详情打开时会自动刷新。
+
 ## [0.1.76] - 2026-12-01
 
 ### 新增
