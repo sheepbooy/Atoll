@@ -4,7 +4,6 @@ import os from "node:os";
 import path from "node:path";
 import { postToBridge, readBridgeConfig, readStdin } from "./atoll-hook-bridge.mjs";
 
-const permissionTools = new Set(["run_command", "write_file", "edit_file"]);
 const observerEvents = new Set(["SessionStart", "PreInvocation", "Stop"]);
 
 function clientFromTranscript(transcriptPath) {
@@ -26,50 +25,36 @@ function bridgePayload(input, event) {
   if (typeof sessionId !== "string" || !sessionId.trim() || sessionId.length > 256 || !client) return null;
   const workspace = Array.isArray(input.workspacePaths) ? input.workspacePaths[0] : null;
   const cwd = [input.cwd, workspace].find((value) => typeof value === "string" && path.isAbsolute(value));
-  const payload = {
+  return {
     hook_event_name: event,
     session_id: sessionId,
     client,
     ...(cwd ? { cwd } : {}),
   };
-  if (event !== "PreToolUse") return payload;
-
-  const tool = input.toolCall;
-  if (!permissionTools.has(tool?.name)) return null;
-  const label = tool.name === "run_command" ? tool.args?.CommandLine : tool.args?.Path;
-  if (typeof label !== "string" || !label.trim()) return null;
-  return {
-    ...payload,
-    tool_name: tool.name,
-    tool_input: tool.name === "run_command" ? { command: label } : { file_path: label },
-    ...(typeof tool.id === "string" ? { tool_use_id: tool.id } : {}),
-  };
 }
 
 const configuredEvent = process.argv[2];
+// Already-running hosts may still invoke the old PreToolUse handler.
+// "allow" delegates to Antigravity's own permission policy.
 const fallback = (event) => event === "PreToolUse" || event === "Stop" ? { decision: "allow" } : {};
 let response = fallback(configuredEvent);
 try {
   const input = JSON.parse((await readStdin(5000)).replace(/^\uFEFF/, ""));
   const event = input?.hookEventName;
   if (configuredEvent && event !== configuredEvent) throw new Error("Unexpected hook event");
-  const permission = event === "PreToolUse";
   response = fallback(event);
-  if (permission || observerEvents.has(event)) {
+  if (observerEvents.has(event)) {
     const payload = bridgePayload(input, event);
     const config = readBridgeConfig();
     if (payload && config?.antigravityUrl && typeof config.token === "string" && config.token) {
       const url = new URL(config.antigravityUrl);
       if (url.protocol === "http:" && url.hostname === "127.0.0.1" && url.pathname === "/antigravity/hook") {
-        const result = JSON.parse(await postToBridge({
+        await postToBridge({
           hookUrl: url.href,
           token: config.token,
           payload: JSON.stringify(payload),
-          timeoutMs: permission ? 65_000 : 1_500,
-        }));
-        if (permission && result?.decision === "deny") {
-          response = { decision: "deny", reason: result.reason || "Denied in Atoll." };
-        }
+          timeoutMs: 1_500,
+        });
       }
     }
   }

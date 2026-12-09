@@ -48,7 +48,7 @@ const permission = {
   },
 };
 
-test("the shim forwards minimal App and CLI events and keeps native permission checks", async () => {
+test("the shim forwards only App and CLI lifecycle metadata", async () => {
   const received = [];
   const server = http.createServer(async (request, response) => {
     const chunks = [];
@@ -56,9 +56,7 @@ test("the shim forwards minimal App and CLI events and keeps native permission c
     const payload = JSON.parse(Buffer.concat(chunks));
     received.push({ method: request.method, url: request.url, token: request.headers["x-atoll-hook-token"], payload });
     response.setHeader("content-type", "application/json");
-    response.end(JSON.stringify(payload.client === "app"
-      ? { decision: "deny", reason: "Denied from Atoll", overwrite: { ignored: true } }
-      : { decision: "auto_approve" }));
+    response.end(JSON.stringify({ decision: "deny", reason: "Ignored observer response" }));
   });
   await new Promise((resolve, reject) => {
     server.once("error", reject);
@@ -67,40 +65,39 @@ test("the shim forwards minimal App and CLI events and keeps native permission c
   const config = { antigravityUrl: `http://127.0.0.1:${server.address().port}/antigravity/hook`, token: "test-token" };
   try {
     const cliTranscript = permission.transcriptPath.replace("/antigravity/", "/antigravity-cli/");
-    const [app, cli] = await Promise.all([
-      runHook(permission, config),
-      runHook({
-        ...permission,
-        conversationId: "session-b",
-        transcriptPath: cliTranscript,
-        toolCall: { id: "tool-b", name: "write_file", args: { Path: "/test/project/file", Content: "private body" } },
-      }, config),
-    ]);
-    assert.deepEqual(app, { decision: "deny", reason: "Denied from Atoll" });
-    assert.deepEqual(cli, { decision: "allow" });
-    assert.deepEqual(await runHook({ ...permission, hookEventName: "Stop" }, config), { decision: "allow" });
-    assert.deepEqual(await runHook({ ...permission, hookEventName: "PreInvocation" }, config), {});
-    assert.deepEqual(await runHook({ ...permission, toolCall: { name: "read_file" } }, config), { decision: "allow" });
+    assert.deepEqual(await runHook(permission, config), { decision: "allow" });
     assert.deepEqual(await runHook({
       ...permission,
+      transcriptPath: cliTranscript,
+      toolCall: { id: "tool-b", name: "write_file", args: { Path: "/test/project/file", Content: "private body" } },
+    }, config), { decision: "allow" });
+    assert.equal(received.length, 0);
+
+    assert.deepEqual(await runHook({ ...permission, hookEventName: "SessionStart" }, config), {});
+    assert.deepEqual(await runHook({
+      ...permission,
+      hookEventName: "PreInvocation",
+      conversationId: "session-b",
+      cwd: "/test/cli",
+      transcriptPath: cliTranscript,
+    }, config), {});
+    assert.deepEqual(await runHook({ ...permission, hookEventName: "Stop" }, config), { decision: "allow" });
+    assert.deepEqual(await runHook({
+      ...permission,
+      hookEventName: "Stop",
       transcriptPath: permission.transcriptPath.replace("/antigravity/", "/antigravity-ide/"),
     }, config), { decision: "allow" });
 
-    assert.equal(received.length, 4);
+    assert.equal(received.length, 3);
     for (const entry of received) {
       assert.equal(entry.method, "POST");
       assert.equal(entry.url, "/antigravity/hook");
       assert.equal(entry.token, "test-token");
     }
-    assert.deepEqual(received.find(({ payload }) => payload.tool_use_id === "tool-a").payload, {
-      hook_event_name: "PreToolUse", session_id: "session-a", client: "app", cwd: "/test/project",
-      tool_name: "run_command", tool_input: { command: "printf atoll" }, tool_use_id: "tool-a",
+    assert.deepEqual(received.find(({ payload }) => payload.hook_event_name === "PreInvocation").payload, {
+      hook_event_name: "PreInvocation", session_id: "session-b", client: "cli", cwd: "/test/cli",
     });
-    assert.deepEqual(received.find(({ payload }) => payload.tool_use_id === "tool-b").payload, {
-      hook_event_name: "PreToolUse", session_id: "session-b", client: "cli", cwd: "/test/project",
-      tool_name: "write_file", tool_input: { file_path: "/test/project/file" }, tool_use_id: "tool-b",
-    });
-    for (const event of ["Stop", "PreInvocation"]) {
+    for (const event of ["SessionStart", "Stop"]) {
       assert.deepEqual(received.find(({ payload }) => payload.hook_event_name === event).payload, {
         hook_event_name: event, session_id: "session-a", client: "app", cwd: "/test/project",
       });
@@ -108,7 +105,7 @@ test("the shim forwards minimal App and CLI events and keeps native permission c
   } finally {
     await new Promise((resolve) => server.close(resolve));
   }
-  assert.deepEqual(await runHook(permission, config), { decision: "allow" });
+  assert.deepEqual(await runHook({ ...permission, hookEventName: "Stop" }, config), { decision: "allow" });
 });
 
 test("missing bridge and malformed input return safe host responses", async () => {

@@ -1,5 +1,4 @@
 use std::collections::HashMap;
-use std::time::Duration;
 
 use serde_json::{json, Value};
 use tauri::{AppHandle, Emitter, Manager};
@@ -48,7 +47,6 @@ pub(crate) fn submit_blocking_permission_request(
     hook_event_name: &str,
     response_style: PermissionResponseStyle,
 ) -> Result<Value, String> {
-    let received = Instant::now();
     let request_id = uuid::Uuid::new_v4().to_string();
     let evidence_received_at = crate::agent_events::now_ms();
     let evidence_payload = payload.clone();
@@ -56,7 +54,6 @@ pub(crate) fn submit_blocking_permission_request(
         .ok_or_else(|| "Unsupported hook event".to_string())?;
     let state = app.state::<AppState>();
     let agent_label = agent_resolved_label(&request.agent);
-    let antigravity = matches!(request.agent, AgentKind::Antigravity);
     let agent_key = crate::token_history::agent_kind_key(&request.agent);
     crate::agent_events::record(
         &app,
@@ -70,9 +67,7 @@ pub(crate) fn submit_blocking_permission_request(
 
     // Persistent rules run before the session auto-approve list so a deny
     // rule can still block an auto-approved session.
-    let matched_rule = if antigravity {
-        None
-    } else {
+    let matched_rule = {
         let rules = lock_state(&state.approval_rules);
         let risk_guard_enabled = *lock_state(&state.risk_guard_enabled);
         approval_rules::evaluate_rules(&rules, &request, risk_guard_enabled)
@@ -116,7 +111,7 @@ pub(crate) fn submit_blocking_permission_request(
         .map(|sessions| sessions.contains(&request.session))
         .unwrap_or(false);
 
-    if !antigravity && is_auto_approved {
+    if is_auto_approved {
         let mut auto_request = request;
         auto_request.status = PermissionStatus::Approved;
         auto_request.detail = format!("{} Auto-approved.", auto_request.detail);
@@ -226,10 +221,8 @@ pub(crate) fn submit_blocking_permission_request(
         );
     }
     let snapshot = build_snapshot(&app, &state);
-    let snapshot_result = app.emit("snapshot-changed", &snapshot);
-    if !antigravity {
-        snapshot_result.map_err(|error| error.to_string())?;
-    }
+    app.emit("snapshot-changed", &snapshot)
+        .map_err(|error| error.to_string())?;
 
     if approval_notice_is_notify(&state) {
         show_island_quietly(&app);
@@ -238,11 +231,7 @@ pub(crate) fn submit_blocking_permission_request(
         show_main_window_for_approval(&app);
     }
 
-    let deadline = if antigravity {
-        received + Duration::from_secs(60)
-    } else {
-        Instant::now() + HOOK_RESPONSE_TIMEOUT
-    };
+    let deadline = Instant::now() + HOOK_RESPONSE_TIMEOUT;
     loop {
         let remaining = deadline.saturating_duration_since(Instant::now());
         match receiver.recv_timeout(HOOK_POLL_INTERVAL.min(remaining)) {
@@ -268,24 +257,6 @@ pub(crate) fn submit_blocking_permission_request(
                 ));
             }
             Err(mpsc::RecvTimeoutError::Timeout) => {
-                if antigravity {
-                    let note = if Instant::now() >= deadline {
-                        "Timed out waiting for Atoll approval."
-                    } else if is_peer_disconnected(stream) {
-                        "Antigravity stopped waiting for Atoll approval."
-                    } else {
-                        continue;
-                    };
-                    if expire_antigravity_request(&state, &app, &request_id, note) {
-                        return Ok(build_hook_defer_response(
-                            response_style,
-                            hook_event_name,
-                            note,
-                        ));
-                    }
-                    // The user already resolved the request under the same lock.
-                    continue;
-                }
                 if is_peer_disconnected(stream) {
                     remove_pending_waiter(&state, &request_id);
                     mark_request_completed_externally(&state, &app, &request_id, agent_label);
@@ -430,45 +401,6 @@ pub(crate) fn mark_request_completed_externally(
 
     let snapshot = build_snapshot(app, state);
     let _ = app.emit("snapshot-changed", &snapshot);
-}
-
-fn expire_antigravity_request(state: &AppState, app: &AppHandle, id: &str, note: &str) -> bool {
-    match close_antigravity_waiter(state, id, note) {
-        Ok(Some(expired)) => {
-            approval_history::record_outcome(
-                state,
-                &expired,
-                approval_history::HistoryStatus::Expired,
-            );
-            schedule_observer_snapshot_emit(app);
-            true
-        }
-        Ok(None) => true,
-        Err(()) => false,
-    }
-}
-
-fn close_antigravity_waiter(
-    state: &AppState,
-    id: &str,
-    note: &str,
-) -> Result<Option<PermissionRequest>, ()> {
-    // The approval command acquires these locks in the same order so timeout
-    // cannot overwrite a decision that was already sent to the hook.
-    let mut requests = lock_state(&state.requests);
-    let request = requests.iter_mut().find(|request| request.id == id);
-    if request
-        .as_ref()
-        .is_some_and(|request| request.status != PermissionStatus::Pending)
-    {
-        return Err(());
-    }
-    remove_pending_waiter(state, id);
-    Ok(request.map(|request| {
-        request.status = PermissionStatus::Denied;
-        request.detail = format!("{} {note}", request.detail).trim().to_string();
-        request.clone()
-    }))
 }
 
 pub(crate) fn mark_request_denied(state: &AppState, app: &AppHandle, request_id: &str, note: &str) {
@@ -847,56 +779,4 @@ pub(crate) fn latest_pending_request_index(
             request.status == PermissionStatus::Pending && request.session == session
         })
         .map(|(index, _)| index)
-}
-
-#[cfg(test)]
-mod antigravity_tests {
-    use super::*;
-
-    #[test]
-    fn expiry_cleans_only_its_waiter_and_preserves_a_submitted_decision() {
-        let state = crate::core_tests::test_app_state();
-        let make_request = |id: &str, status| {
-            let mut request = permission_request_from_tool_payload(
-                id.into(),
-                json!({ "session_id": id, "tool_name": "run_command", "tool_input": { "command": "printf smoke" } }),
-                "now".into(),
-                AgentKind::Antigravity,
-                false,
-            ).unwrap();
-            request.status = status;
-            request
-        };
-        lock_state(&state.requests).extend([
-            make_request("timed-out", PermissionStatus::Pending),
-            make_request("still-waiting", PermissionStatus::Pending),
-            make_request("already-approved", PermissionStatus::Approved),
-        ]);
-        let (expired_tx, expired_rx) = mpsc::sync_channel(1);
-        let (waiting_tx, _waiting_rx) = mpsc::sync_channel(1);
-        lock_state(&state.hook_waiters).extend([
-            ("timed-out".into(), expired_tx),
-            ("still-waiting".into(), waiting_tx),
-        ]);
-
-        let request = close_antigravity_waiter(&state, "timed-out", "Atoll approval timed out.")
-            .unwrap()
-            .unwrap();
-        assert_eq!(request.status, PermissionStatus::Denied);
-        assert!(request.detail.ends_with("Atoll approval timed out."));
-        assert!(matches!(
-            expired_rx.try_recv(),
-            Err(mpsc::TryRecvError::Disconnected)
-        ));
-        assert!(lock_state(&state.hook_waiters).contains_key("still-waiting"));
-        assert_eq!(
-            lock_state(&state.requests)[1].status,
-            PermissionStatus::Pending
-        );
-        assert!(close_antigravity_waiter(&state, "already-approved", "Too late").is_err());
-        assert_eq!(
-            lock_state(&state.requests)[2].status,
-            PermissionStatus::Approved
-        );
-    }
 }

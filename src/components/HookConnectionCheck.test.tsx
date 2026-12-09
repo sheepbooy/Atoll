@@ -27,11 +27,12 @@ it("requires a new real event and resets verification after reinstallation", asy
   act(() => mocks.listener?.({ agent: "codex", observation: evidence({ generation: 1, lastEventAt: null, lastPermissionAt: null }) }));
   expect(screen.getByText("Configuration installed")).toBeInTheDocument();
 });
-it("describes Cursor as an observer", async () => {
-  render(<HookConnectionCheck agent="cursor" installed />);
+it.each(["cursor", "antigravity"])("describes %s as an observer", async agent => {
+  render(<HookConnectionCheck agent={agent} installed />);
   await act(async () => {});
   fireEvent.click(screen.getByRole("button", { name: "Verify connection" }));
-  act(() => mocks.listener?.({ agent: "cursor", observation: evidence() }));
+  act(() => mocks.listener?.({ agent, observation: evidence({ lastPermissionAt: Date.now() }) }));
   expect(screen.getByText("Observer connection verified")).toBeInTheDocument();
   expect(screen.queryByText("Permission request received")).not.toBeInTheDocument();
+  expect(screen.queryByText(/Last permission request/)).not.toBeInTheDocument();
 });

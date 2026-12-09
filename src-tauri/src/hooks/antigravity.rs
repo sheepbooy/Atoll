@@ -10,8 +10,18 @@ use super::*;
 
 const KEY: &str = "atoll-antigravity";
 const SCRIPT: &str = "atoll-antigravity-hook.mjs";
-const TOOL_MATCHER: &str = "^(run_command|write_file|edit_file)$";
 static CONFIG_LOCK: Mutex<()> = Mutex::new(());
+
+struct ConfiguredHook {
+    node: String,
+    legacy: bool,
+}
+
+enum ConfigChange<'a> {
+    Install(&'a str),
+    Uninstall,
+    Migrate,
+}
 
 fn config_path() -> Option<PathBuf> {
     dirs::home_dir().map(|home| home.join(".gemini/config/hooks.json"))
@@ -25,17 +35,13 @@ fn hook_group(command: &str) -> Value {
     json!({
         "SessionStart": [{ "type": "command", "command": format!("{command} SessionStart"), "timeout": 5 }],
         "PreInvocation": [{ "type": "command", "command": format!("{command} PreInvocation"), "timeout": 5 }],
-        "Stop": [{ "type": "command", "command": format!("{command} Stop"), "timeout": 5 }],
-        "PreToolUse": [{
-            "matcher": TOOL_MATCHER,
-            "hooks": [{ "type": "command", "command": format!("{command} PreToolUse"), "timeout": 75 }]
-        }]
+        "Stop": [{ "type": "command", "command": format!("{command} Stop"), "timeout": 5 }]
     })
 }
 
 // Recognize commands targeting the deployed Atoll script, even when the
 // configured Node binary has moved. Extra user handlers make the key a conflict.
-fn owned_group_node(group: &Value, script: &str) -> Option<String> {
+fn owned_hook(group: &Value, script: &str) -> Option<ConfiguredHook> {
     let command = group
         .pointer("/SessionStart/0/command")?
         .as_str()?
@@ -53,7 +59,19 @@ fn owned_group_node(group: &Value, script: &str) -> Option<String> {
     if let Some(enabled) = shape.as_object_mut()?.remove("enabled") {
         enabled.as_bool()?;
     }
-    (shape == hook_group(command)).then_some(node)
+    let legacy_handler = shape.as_object_mut()?.remove("PreToolUse");
+    if legacy_handler.as_ref().is_some_and(|handler| {
+        *handler != json!([{
+            "matcher": "^(run_command|write_file|edit_file)$",
+            "hooks": [{ "type": "command", "command": format!("{command} PreToolUse"), "timeout": 75 }]
+        }])
+    }) {
+        return None;
+    }
+    (shape == hook_group(command)).then_some(ConfiguredHook {
+        node,
+        legacy: legacy_handler.is_some(),
+    })
 }
 
 fn read_config(path: &Path) -> Result<Option<Vec<u8>>, String> {
@@ -76,7 +94,7 @@ fn parse_config(original: Option<&[u8]>, path: &Path) -> Result<Value, String> {
     Ok(value)
 }
 
-fn update_config(path: &Path, script: &str, node: Option<&str>) -> Result<(), String> {
+fn update_config(path: &Path, script: &str, change: ConfigChange<'_>) -> Result<(), String> {
     let _guard = lock_state(&CONFIG_LOCK);
     // Follow an existing symlink so atomic replacement preserves the link.
     let path = match fs::symlink_metadata(path) {
@@ -87,22 +105,36 @@ fn update_config(path: &Path, script: &str, node: Option<&str>) -> Result<(), St
     let original = read_config(&path)?;
     let mut config = parse_config(original.as_deref(), &path)?;
     let groups = config.as_object_mut().expect("validated JSON object");
-    if let Some(group) = groups.get(KEY) {
-        if owned_group_node(group, script).is_none() {
+    let owned = groups.get(KEY).and_then(|group| owned_hook(group, script));
+    match change {
+        ConfigChange::Migrate => {
+            if !owned.is_some_and(|hook| hook.legacy) {
+                return Ok(());
+            }
+            if let Some(group) = groups.get_mut(KEY).and_then(Value::as_object_mut) {
+                group.remove("PreToolUse");
+            }
+        }
+        ConfigChange::Install(_) | ConfigChange::Uninstall
+            if owned.is_none() && groups.contains_key(KEY) =>
+        {
             return Err(format!(
                 "{} contains a conflicting {KEY} hook",
                 path.display()
             ));
         }
-    }
-    if let Some(node) = node {
-        let group = hook_group(&format!("{} {}", shell_quote(node), shell_quote(script)));
-        if groups.get(KEY) == Some(&group) {
-            return Ok(());
+        ConfigChange::Install(node) => {
+            let group = hook_group(&format!("{} {}", shell_quote(node), shell_quote(script)));
+            if groups.get(KEY) == Some(&group) {
+                return Ok(());
+            }
+            groups.insert(KEY.into(), group);
         }
-        groups.insert(KEY.into(), group);
-    } else if groups.remove(KEY).is_none() {
-        return Ok(());
+        ConfigChange::Uninstall => {
+            if groups.remove(KEY).is_none() {
+                return Ok(());
+            }
+        }
     }
 
     let parent = path.parent().ok_or("Missing hooks config directory")?;
@@ -153,8 +185,13 @@ pub(crate) fn antigravity_hook_status(app: &AppHandle) -> HookStatus {
     status.script_path = script.to_string_lossy().into_owned();
     let config = read_config(&path).and_then(|bytes| parse_config(bytes.as_deref(), &path));
     let group = config.as_ref().ok().and_then(|config| config.get(KEY));
-    let configured_node = group.and_then(|value| owned_group_node(value, &status.script_path));
-    status.installed = configured_node.is_some()
+    let configured = group.and_then(|value| owned_hook(value, &status.script_path));
+    if configured.as_ref().is_some_and(|hook| hook.legacy) {
+        if let Err(error) = update_config(&path, &status.script_path, ConfigChange::Migrate) {
+            eprintln!("Atoll could not migrate the Antigravity hook: {error}");
+        }
+    }
+    status.installed = configured.is_some()
         && group
             .and_then(|value| value.get("enabled"))
             .and_then(Value::as_bool)
@@ -162,7 +199,7 @@ pub(crate) fn antigravity_hook_status(app: &AppHandle) -> HookStatus {
     if status.installed {
         refresh_deployed_hook_assets_if_needed(app, SCRIPT);
     }
-    if configured_node.is_none() {
+    if configured.is_none() {
         if let Ok(source) = resolve_install_hook_script_path(app, SCRIPT) {
             status.script_path = source;
         }
@@ -170,9 +207,9 @@ pub(crate) fn antigravity_hook_status(app: &AppHandle) -> HookStatus {
     let script = Path::new(&status.script_path);
     status.script_found =
         script.is_file() && script.with_file_name("atoll-hook-bridge.mjs").is_file();
-    if let Some(node) = configured_node {
-        status.node_found = node_executable_ready(&node);
-        status.node_path = node;
+    if let Some(hook) = configured {
+        status.node_found = node_executable_ready(&hook.node);
+        status.node_path = hook.node;
     }
     status.with_observation(app, "antigravity")
 }
@@ -193,7 +230,10 @@ fn change_installation(app: &AppHandle, install: bool) -> Result<HookStatus, Str
     } else {
         None
     };
-    update_config(&path, &script.to_string_lossy(), node.as_deref())?;
+    let change = node
+        .as_deref()
+        .map_or(ConfigChange::Uninstall, ConfigChange::Install);
+    update_config(&path, &script.to_string_lossy(), change)?;
     if install {
         if let Err(error) = hook_bridge::refresh_bridge_config_file(app) {
             eprintln!("Atoll could not refresh Antigravity bridge config: {error}");
@@ -242,32 +282,69 @@ mod tests {
         });
         fs::write(&path, other_hooks.to_string()).unwrap();
 
-        update_config(&path, script, Some("/bin/old node")).unwrap();
+        update_config(&path, script, ConfigChange::Install("/bin/old node")).unwrap();
         let first = fs::read(&path).unwrap();
-        update_config(&path, script, Some("/bin/old node")).unwrap();
+        update_config(&path, script, ConfigChange::Install("/bin/old node")).unwrap();
         assert_eq!(fs::read(&path).unwrap(), first);
-        update_config(&path, script, Some("/bin/new node")).unwrap();
+        update_config(&path, script, ConfigChange::Install("/bin/new node")).unwrap();
 
         let result: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
         let group = &result[KEY];
-        assert_eq!(
-            owned_group_node(group, script).as_deref(),
-            Some("/bin/new node")
-        );
-        assert_eq!(group["PreToolUse"][0]["matcher"], TOOL_MATCHER);
-        assert_eq!(group["PreToolUse"][0]["hooks"][0]["timeout"], 75);
+        let hook = owned_hook(group, script).unwrap();
+        assert_eq!(hook.node, "/bin/new node");
+        assert!(!hook.legacy);
+        assert!(group.get("PreToolUse").is_none());
         assert!(group["Stop"][0]["command"]
             .as_str()
             .unwrap()
             .ends_with(" Stop"));
 
-        update_config(&path, script, None).unwrap();
-        update_config(&path, script, None).unwrap();
+        update_config(&path, script, ConfigChange::Uninstall).unwrap();
+        update_config(&path, script, ConfigChange::Uninstall).unwrap();
         assert_eq!(
             serde_json::from_slice::<Value>(&fs::read(&path).unwrap()).unwrap(),
             other_hooks
         );
         assert_eq!(fs::read(&gemini).unwrap(), gemini_settings);
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn migration_removes_only_the_owned_legacy_tool_handler() {
+        let (path, root) = temporary_config();
+        let script = "/Atoll's data/atoll-antigravity-hook.mjs";
+        let command = "'/bin/old node' '/Atoll'\\''s data/atoll-antigravity-hook.mjs'";
+        let mut current_group = hook_group(command);
+        current_group["enabled"] = json!(false);
+        let mut legacy_group = current_group.clone();
+        legacy_group["PreToolUse"] = json!([{
+            "matcher": "^(run_command|write_file|edit_file)$",
+            "hooks": [{ "type": "command", "command": format!("{command} PreToolUse"), "timeout": 75 }]
+        }]);
+        let hook = owned_hook(&legacy_group, script).unwrap();
+        assert!(hook.legacy);
+        assert_eq!(hook.node, "/bin/old node");
+        let mut config = json!({
+            "atoll-antigravity": legacy_group,
+            "personal": { "PreToolUse": [{ "hooks": [{ "command": "echo personal" }] }] }
+        });
+        let mut edited_config = config.clone();
+        edited_config[KEY]["PreToolUse"][0]["hooks"]
+            .as_array_mut()
+            .unwrap()
+            .push(json!({ "command": "echo personal" }));
+        let edited = edited_config.to_string();
+        fs::write(&path, &edited).unwrap();
+        update_config(&path, script, ConfigChange::Migrate).unwrap();
+        assert_eq!(fs::read_to_string(&path).unwrap(), edited);
+
+        fs::write(&path, config.to_string()).unwrap();
+        update_config(&path, script, ConfigChange::Migrate).unwrap();
+        let migrated = fs::read(&path).unwrap();
+        config[KEY] = current_group;
+        assert_eq!(serde_json::from_slice::<Value>(&migrated).unwrap(), config);
+        update_config(&path, script, ConfigChange::Migrate).unwrap();
+        assert_eq!(fs::read(&path).unwrap(), migrated);
         fs::remove_dir_all(root).unwrap();
     }
 
@@ -280,8 +357,8 @@ mod tests {
             br#"{"atoll-antigravity":{"SessionStart":[{"command": "echo foreign"}]}}"#,
         ] {
             fs::write(&path, original).unwrap();
-            for node in [Some("/bin/node"), None] {
-                assert!(update_config(&path, "/Atoll/atoll-antigravity-hook.mjs", node).is_err());
+            for change in [ConfigChange::Install("/bin/node"), ConfigChange::Uninstall] {
+                assert!(update_config(&path, "/Atoll/atoll-antigravity-hook.mjs", change).is_err());
                 assert_eq!(fs::read(&path).unwrap(), original);
             }
         }

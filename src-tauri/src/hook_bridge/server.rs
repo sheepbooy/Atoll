@@ -478,7 +478,7 @@ pub(crate) fn route_request(
         }
         "/antigravity/hook" if cfg!(target_os = "macos") => {
             require_hook_auth(&app, &request)?;
-            super::antigravity::route_antigravity_request(app, request, stream)
+            super::antigravity::route_antigravity_request(app, request)
         }
         "/gemini/hook" => {
             require_hook_auth(&app, &request)?;

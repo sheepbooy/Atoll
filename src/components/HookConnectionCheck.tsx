@@ -39,6 +39,7 @@ export function HookConnectionCheck({ agent, agentLabel, installed }: { agent: s
     return () => window.clearTimeout(timer);
   }, [attempt, verified]);
 
+  const observerOnly = agent === "cursor" || agent === "antigravity";
   const permissionSeen = verified && (observation?.lastPermissionAt ?? 0) >= (attempt?.at ?? Infinity);
   return (
     <div className="hook-connection-check" data-no-drag>
@@ -48,17 +49,17 @@ export function HookConnectionCheck({ agent, agentLabel, installed }: { agent: s
           {t(attempt ? "verify.retry" : "verify.start")}
         </button>
         <span className="settings-card-desc" role="status">
-          {t(verified ? (agent === "cursor" ? "verify.observerConnected" : "verify.connected") : expired ? "verify.timeout" : attempt ? "verify.waiting" : installed ? "verify.installed" : "verify.notInstalled")}
+          {t(verified ? (observerOnly ? "verify.observerConnected" : "verify.connected") : expired ? "verify.timeout" : attempt ? "verify.waiting" : installed ? "verify.installed" : "verify.notInstalled")}
         </span>
       </div>
       {observation?.lastEventAt ? <span className="settings-card-desc">{t("verify.lastEvent", {
         event: observation.lastEventName,
         time: new Date(observation.lastEventAt).toLocaleString(i18n.language),
       })}</span> : null}
-      {observation?.lastPermissionAt && agent !== "cursor" ? <span className="settings-card-desc">{t("verify.lastPermission", {
+      {observation?.lastPermissionAt && !observerOnly ? <span className="settings-card-desc">{t("verify.lastPermission", {
         time: new Date(observation.lastPermissionAt).toLocaleString(i18n.language),
       })}</span> : null}
-      {permissionSeen && agent !== "cursor" ? <span className="settings-card-desc">{t("verify.permissionSeen")}</span> : null}
+      {permissionSeen && !observerOnly ? <span className="settings-card-desc">{t("verify.permissionSeen")}</span> : null}
       {attempt && !verified ? <span className="settings-card-desc">{t("verify.steps", { agent: agentLabel ?? agent })}</span> : null}
     </div>
   );

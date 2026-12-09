@@ -6,30 +6,14 @@ use super::*;
 pub(super) fn route_antigravity_request(
     app: AppHandle,
     request: HttpRequest,
-    stream: &TcpStream,
 ) -> Result<Value, String> {
     let payload: Value = serde_json::from_slice(strip_utf8_bom(&request.body))
         .map_err(|error| format!("Invalid Antigravity hook payload: {error}"))?;
     let event = payload["hook_event_name"].as_str().unwrap_or_default();
-    let fallback = antigravity_defer_response(event);
-    let Some(payload) = normalize_payload(&payload) else {
-        return Ok(fallback);
+    let response = observer_response(event);
+    let Some(payload) = normalize_observer_payload(&payload) else {
+        return Ok(response);
     };
-
-    if event == "PreToolUse" {
-        let state = app.state::<AppState>();
-        remember_session(&state, &payload);
-        drop(state);
-        return submit_blocking_permission_request(
-            app,
-            payload,
-            stream,
-            permission_request,
-            event,
-            PermissionResponseStyle::Antigravity,
-        )
-        .or(Ok(fallback));
-    }
 
     enqueue_observer(ObserverJob {
         app,
@@ -39,10 +23,14 @@ pub(super) fn route_antigravity_request(
         generation: 0,
         received_at: 0,
     })?;
-    Ok(fallback)
+    Ok(response)
 }
 
-fn normalize_payload(payload: &Value) -> Option<Value> {
+fn normalize_observer_payload(payload: &Value) -> Option<Value> {
+    let event = payload.get("hook_event_name")?.as_str()?;
+    if !matches!(event, "SessionStart" | "PreInvocation" | "Stop") {
+        return None;
+    }
     let client = payload.get("client")?.as_str()?;
     if !matches!(client, "app" | "cli") {
         return None;
@@ -51,59 +39,17 @@ fn normalize_payload(payload: &Value) -> Option<Value> {
     if session.is_empty() || session.len() > 256 {
         return None;
     }
-    let event = payload.get("hook_event_name")?.as_str()?;
     let cwd = payload["cwd"]
         .as_str()
         .filter(|path| std::path::Path::new(path).is_absolute())
         .unwrap_or(".");
     // Existing session bookkeeping keys by ID across all providers.
-    let mut normalized = json!({
+    Some(json!({
         "hook_event_name": event,
         "session_id": format!("antigravity:{session}"),
         "client": client,
         "cwd": cwd,
-    });
-    match event {
-        "SessionStart" | "PreInvocation" | "Stop" => {}
-        "PreToolUse" => {
-            let tool = payload.get("tool_name")?.as_str()?;
-            let key = match tool {
-                "run_command" => "command",
-                "write_file" | "edit_file" => "file_path",
-                _ => return None,
-            };
-            let label = payload["tool_input"][key].as_str()?;
-            if label.trim().is_empty() || label.len() > MAX_PERMISSION_LABEL_CHARS {
-                return None;
-            }
-            normalized["tool_name"] = json!(tool);
-            normalized["tool_input"] = json!({ key: label });
-            if let Some(id) = payload["tool_use_id"].as_str().filter(|id| id.len() <= 256) {
-                normalized["tool_use_id"] = json!(id);
-            }
-        }
-        _ => return None,
-    }
-    Some(normalized)
-}
-
-fn permission_request(
-    id: String,
-    payload: Value,
-    requested_at: String,
-) -> Option<PermissionRequest> {
-    let mut request = permission_request_from_tool_payload(
-        id,
-        payload,
-        requested_at,
-        AgentKind::Antigravity,
-        false,
-    )?;
-    // The command itself already occupies the card's main line.
-    if request.tool_name == "run_command" {
-        request.detail.clear();
-    }
-    Some(request)
+    }))
 }
 
 fn remember_session(state: &AppState, payload: &Value) {
@@ -118,28 +64,21 @@ pub(super) fn process_antigravity_observer_event(app: &AppHandle, payload: &Valu
     let state = app.state::<AppState>();
     remember_session(&state, payload);
     if let Some(session) = payload_session_id(payload) {
-        if let Err(error) = refresh_session_token_usage(&state, session, None, Some(&AgentKind::Antigravity)) {
+        if let Err(error) =
+            refresh_session_token_usage(&state, session, None, Some(&AgentKind::Antigravity))
+        {
             eprintln!("Atoll Antigravity token refresh failed: {error}");
         }
     }
     schedule_observer_snapshot_emit(app);
 }
 
-pub(super) fn antigravity_defer_response(event: &str) -> Value {
+fn observer_response(event: &str) -> Value {
+    // Older shims can still send PreToolUse. Delegate straight to native policy.
     if matches!(event, "PreToolUse" | "Stop") {
         json!({ "decision": "allow" })
     } else {
         json!({})
-    }
-}
-
-pub(super) fn antigravity_permission_response(decision: Decision, note: &str) -> Value {
-    match decision {
-        Decision::Approved => antigravity_defer_response("PreToolUse"),
-        Decision::Denied => json!({
-            "decision": "deny",
-            "reason": if note.trim().is_empty() { "Denied in Atoll." } else { note.trim() },
-        }),
     }
 }
 
@@ -148,65 +87,50 @@ mod tests {
     use super::*;
 
     #[test]
-    fn normalized_permission_keeps_only_the_command_or_path() {
-        for (client, tool, key, label) in [
-            ("app", "run_command", "command", "printf atoll"),
-            ("cli", "write_file", "file_path", "/project/file.txt"),
-            ("cli", "edit_file", "file_path", "/project/file.txt"),
-        ] {
-            let payload = json!({
-                "hook_event_name": "PreToolUse",
-                "client": client,
-                "session_id": "123",
-                "cwd": "/project",
-                "tool_name": tool,
-                "tool_use_id": "tool-123",
-                "tool_input": { key: label, "Content": "private content" },
-                "lastUserInput": "private prompt",
-                "transcript_path": "/internal/log",
-            });
-            let normalized = normalize_payload(&payload).unwrap();
-            assert_eq!(normalized["tool_input"], json!({ key: label }));
-            let request = permission_request("id".into(), normalized, "now".into()).unwrap();
-            assert_eq!(request.session, "antigravity:123");
-            assert_eq!(request.cwd, "/project");
-            assert_eq!(request.tool_use_id.as_deref(), Some("tool-123"));
-            assert!(request.command.contains(label));
-            assert!(!request.supports_always);
-            assert!(request.transcript_path.is_none());
+    fn lifecycle_events_keep_only_the_session_metadata() {
+        for client in ["app", "cli"] {
+            for event in ["SessionStart", "PreInvocation", "Stop"] {
+                let payload = json!({
+                    "hook_event_name": event,
+                    "client": client,
+                    "session_id": " 123 ",
+                    "cwd": "/project",
+                    "lastUserInput": "private prompt",
+                    "transcript_path": "/internal/log",
+                });
+                assert_eq!(
+                    normalize_observer_payload(&payload),
+                    Some(json!({
+                        "hook_event_name": event,
+                        "client": client,
+                        "session_id": "antigravity:123",
+                        "cwd": "/project",
+                    }))
+                );
+            }
         }
     }
 
     #[test]
-    fn ignored_payloads_and_native_permission_responses() {
+    fn legacy_tool_calls_defer_to_native_permissions_without_an_observer_event() {
         let mut input = json!({
             "hook_event_name": "PreToolUse",
             "client": "cli",
             "session_id": "session",
-            "tool_name": "read_file",
+            "tool_name": "run_command",
+            "tool_input": { "command": "printf atoll" },
         });
-        assert!(normalize_payload(&input).is_none());
-        input["hook_event_name"] = json!("SessionStart");
-        assert!(normalize_payload(&input).is_some());
-        input["client"] = json!("ide");
-        assert!(normalize_payload(&input).is_none());
+        assert!(normalize_observer_payload(&input).is_none());
+        assert_eq!(
+            observer_response("PreToolUse"),
+            json!({ "decision": "allow" })
+        );
 
-        assert_eq!(
-            antigravity_permission_response(Decision::Approved, ""),
-            json!({"decision": "allow"})
-        );
-        assert_eq!(
-            antigravity_permission_response(Decision::Denied, " stop "),
-            json!({"decision": "deny", "reason": "stop"})
-        );
-        assert_eq!(
-            antigravity_defer_response("PreToolUse"),
-            json!({"decision": "allow"})
-        );
-        assert_eq!(
-            antigravity_defer_response("Stop"),
-            json!({"decision": "allow"})
-        );
-        assert_eq!(antigravity_defer_response("PreInvocation"), json!({}));
+        input["hook_event_name"] = json!("Stop");
+        assert!(normalize_observer_payload(&input).is_some());
+        assert_eq!(observer_response("Stop"), json!({ "decision": "allow" }));
+        input["client"] = json!("ide");
+        assert!(normalize_observer_payload(&input).is_none());
+        assert_eq!(observer_response("PreInvocation"), json!({}));
     }
 }
