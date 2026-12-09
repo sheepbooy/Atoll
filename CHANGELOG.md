@@ -2,6 +2,11 @@
 
 本项目的所有重要变更均记录于此。格式基于 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.0.0/)，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [0.1.80] - 2026-12-09
+
+### 修复
+- **Antigravity 重复审批**。Antigravity App 和 CLI 按自身权限设置处理审批，Auto 模式下获准的命令可以直接运行。升级时自动移除 Atoll 安装的旧审批 Hook，Atoll 继续显示会话状态、聊天记录和 Token 用量。
+
 ## [0.1.79] - 2026-12-02
 
 ### 修复
