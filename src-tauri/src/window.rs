@@ -252,6 +252,7 @@ pub(crate) async fn set_island_presentation(
             if presentation_generation.load(Ordering::SeqCst) != generation {
                 return Ok(());
             }
+            lock_state(&state.island_motion_state).reset();
             if let Some(home) = home {
                 if let Ok(mut home_bounds) = state.home_bounds.lock() {
                     *home_bounds = Some(home);
@@ -321,12 +322,18 @@ pub(crate) async fn set_island_presentation(
     let expanded_plan = expanded_plan.unwrap_or(false);
     let expanded_settings = expanded_settings.unwrap_or(false);
 
+    let motion_state = Arc::clone(&state.island_motion_state);
+    let duration_override = duration_ms
+        .filter(|&ms| ms > 0)
+        .map(|ms| resolve_animation_duration(Some(ms)));
+
     tauri::async_runtime::spawn_blocking(move || {
         animate_island_window_mode(
             &window,
             mode,
             generation,
             &presentation_generation,
+            &motion_state,
             home_bounds,
             notch_metrics,
             presentation_width,
@@ -335,7 +342,7 @@ pub(crate) async fn set_island_presentation(
             expanded_idle,
             expanded_plan,
             expanded_settings,
-            resolve_animation_duration(duration_ms),
+            duration_override,
             transition_id,
         )
         .map_err(|error| error.to_string())
@@ -550,12 +557,23 @@ fn animate_island_shape_pulse(
         .unwrap_or(target_position);
     let animation_frame = platform::display_animation_frame_interval(window);
     let notch = home_bounds.map(|home| home.notch).unwrap_or_default();
-    let corner_ref = Some(animation_corner_reference_height(
-        start_size.height,
-        start_size.height,
-        collapsed_band_height(&notch),
-    ));
-    let total = out + back;
+    let collapsed_height = collapsed_band_height(&notch);
+    let corner_ref = Some(if start_size.height <= collapsed_height + 1.0 {
+        EXPANDED_WINDOW_HEIGHT
+    } else {
+        start_size.height
+    });
+    let (pulse_params, vel_per_unit) =
+        crate::spring::pulse_impulse_params(out.as_secs_f64(), 0.76);
+    let w_axis = crate::spring::SpringAxis {
+        value: start_size.width,
+        velocity: (target_size.width - start_size.width) * vel_per_unit,
+    };
+    let h_axis = crate::spring::SpringAxis {
+        value: start_size.height,
+        velocity: (target_size.height - start_size.height) * vel_per_unit,
+    };
+    let max_secs = ((out + back).as_secs_f64() * 1.6).clamp(0.45, 2.0);
     let started_at = Instant::now();
     let mut next_frame_at = started_at;
     let mut reduced_motion = platform::prefers_reduced_motion();
@@ -571,38 +589,24 @@ fn animate_island_shape_pulse(
             reduced_motion = platform::prefers_reduced_motion();
         }
         frame_index = frame_index.wrapping_add(1);
-        let elapsed = if reduced_motion {
-            total
+        let dt = started_at.elapsed().as_secs_f64();
+        let cur_w = w_axis.evaluate(start_size.width, pulse_params, dt);
+        let cur_h = h_axis.evaluate(start_size.height, pulse_params, dt);
+        let settled = reduced_motion
+            || dt >= max_secs
+            || (frame_index > 2
+                && cur_w.is_settled(start_size.width, 0.2, 1.0)
+                && cur_h.is_settled(start_size.height, 0.2, 1.0));
+        let (position, size) = if settled {
+            (start_position, start_size)
         } else {
-            started_at.elapsed()
+            let size = LogicalSize::new(cur_w.value.max(80.0), cur_h.value.max(20.0));
+            let pos = home_bounds
+                .and_then(|home| home.edge_anchor)
+                .map(|edge| edge.position(size))
+                .unwrap_or_else(|| pulse_target_position(start_position, start_size, size, notch));
+            (pos, size)
         };
-        // Out 阶段 spring 从基帧到峰值帧；back 阶段 cubic 从峰值帧回基帧。
-        // 两段各自插值，手点处连续（spring(1)==1 且 cubic(0)==0 都落在峰值帧）。
-        let (from_size, to_size, from_position, to_position, eased) = if elapsed < out {
-            (
-                start_size,
-                target_size,
-                start_position,
-                target_position,
-                ease_out_spring(elapsed.as_secs_f64() / out.as_secs_f64()),
-            )
-        } else {
-            (
-                target_size,
-                start_size,
-                target_position,
-                start_position,
-                ease_out_cubic(((elapsed - out).as_secs_f64() / back.as_secs_f64()).min(1.0)),
-            )
-        };
-        let size = LogicalSize::new(
-            interpolate_f64(from_size.width, to_size.width, eased),
-            interpolate_f64(from_size.height, to_size.height, eased),
-        );
-        let position = LogicalPosition::new(
-            interpolate_f64(from_position.x, to_position.x, eased),
-            interpolate_f64(from_position.y, to_position.y, eased),
-        );
 
         let frame_rx = queue_animation_frame(
             window,
@@ -623,7 +627,7 @@ fn animate_island_shape_pulse(
             result?;
         }
 
-        if elapsed >= total {
+        if settled {
             break;
         }
         next_frame_at += animation_frame;
@@ -1094,11 +1098,62 @@ pub(crate) fn apply_island_window_mode(
     platform::ensure_island_on_top(window);
     Ok(Some(home))
 }
+pub(crate) fn select_axis_spring_params(
+    from_collapsed: bool,
+    to_collapsed: bool,
+    _expanding: bool,
+    duration_override: Option<Duration>,
+) -> (crate::spring::SpringParams, crate::spring::SpringParams) {
+    use crate::spring::SpringPreset;
+    if from_collapsed && !to_collapsed {
+        let mut w = SpringPreset::ExpandWidth.params();
+        let mut h = SpringPreset::ExpandHeight.params();
+        if let Some(d) = duration_override {
+            let scale = (d.as_secs_f64() / 0.36).clamp(0.35, 1.5);
+            w = w.scaled(scale);
+            h = h.scaled(scale);
+        }
+        (w, h)
+    } else if !from_collapsed && to_collapsed {
+        let mut w = SpringPreset::CollapseWidth.params();
+        let mut h = SpringPreset::CollapseHeight.params();
+        if let Some(d) = duration_override {
+            if d < Duration::from_millis(240) {
+                let scale = (d.as_secs_f64() / 0.28).clamp(0.35, 1.2);
+                w = w.scaled(scale);
+                h = h.scaled(scale);
+            }
+        }
+        (w, h)
+    } else if from_collapsed && to_collapsed {
+        let p = SpringPreset::CompactMorph.params();
+        (p, p)
+    } else {
+        let p = SpringPreset::ExpandedResize.params();
+        (p, p)
+    }
+}
+
+pub(crate) fn should_emit_presentation_reveal(
+    from_collapsed: bool,
+    expanding: bool,
+    start_height: f64,
+    target_height: f64,
+    current_height: f64,
+) -> bool {
+    from_collapsed
+        && expanding
+        && target_height > start_height + 1.0
+        && (current_height - start_height) / (target_height - start_height) >= 0.60
+}
+
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn animate_island_window_mode(
     window: &tauri::WebviewWindow,
     mode: IslandWindowMode,
     generation: u64,
     presentation_generation: &Arc<AtomicU64>,
+    motion_state: &Arc<Mutex<crate::spring::IslandMotionState>>,
     home_bounds: Option<HomeWindowBounds>,
     notch: NotchMetrics,
     compact_width: f64,
@@ -1107,7 +1162,7 @@ pub(crate) fn animate_island_window_mode(
     expanded_idle: bool,
     expanded_plan: bool,
     expanded_settings: bool,
-    duration: Duration,
+    duration_override: Option<Duration>,
     transition_id: u64,
 ) -> tauri::Result<()> {
     let _ = window.set_background_color(Some(Color(0, 0, 0, 0)));
@@ -1194,14 +1249,39 @@ pub(crate) fn animate_island_window_mode(
     // never has to grow past the target and shrink back — that path felt
     // stuttery under heavy WebView content.
     let from_collapsed = start_logical_size.height <= collapsed_height + 1.0;
+    let to_collapsed = is_collapsed_pass_through_mode(mode);
     let expanding = target_logical_size.width > start_logical_size.width
         || target_logical_size.height > start_logical_size.height;
+    let (w_params, h_params) =
+        select_axis_spring_params(from_collapsed, to_collapsed, expanding, duration_override);
     let corner_ref = Some(animation_corner_reference_height(
         start_logical_size.height,
         target_logical_size.height,
         collapsed_height,
     ));
     let started_at = Instant::now();
+    let (vx0, vy0, vw0, vh0) = lock_state(motion_state).inherited_velocities(started_at);
+    let start_x_axis = crate::spring::SpringAxis {
+        value: start_position.x,
+        velocity: vx0,
+    };
+    let start_y_axis = crate::spring::SpringAxis {
+        value: start_position.y,
+        velocity: vy0,
+    };
+    let start_w_axis = crate::spring::SpringAxis {
+        value: start_logical_size.width,
+        velocity: vw0,
+    };
+    let start_h_axis = crate::spring::SpringAxis {
+        value: start_logical_size.height,
+        velocity: vh0,
+    };
+    let max_secs = match duration_override {
+        Some(d) => d.as_secs_f64().max(0.55).min(2.0),
+        None => (w_params.response.max(h_params.response) * 2.6).clamp(0.45, 1.4),
+    };
+    let mut reveal_emitted = false;
     let mut next_frame_at = started_at;
     let mut reduced_motion = platform::prefers_reduced_motion();
     let mut frame_index: u32 = 0;
@@ -1215,28 +1295,67 @@ pub(crate) fn animate_island_window_mode(
         }
         frame_index = frame_index.wrapping_add(1);
 
-        let progress = if reduced_motion {
-            1.0
+        let dt = started_at.elapsed().as_secs_f64();
+        let cur_w = start_w_axis.evaluate(target_logical_size.width, w_params, dt);
+        let cur_h = start_h_axis.evaluate(target_logical_size.height, h_params, dt);
+        let cur_x = start_x_axis.evaluate(target_x, w_params, dt);
+        let cur_y = start_y_axis.evaluate(target_y, h_params, dt);
+
+        let settled = reduced_motion
+            || dt >= max_secs
+            || (cur_w.is_settled(target_logical_size.width, 0.25, 1.5)
+                && cur_h.is_settled(target_logical_size.height, 0.25, 1.5)
+                && cur_x.is_settled(target_x, 0.25, 1.5));
+
+        let (position, size) = if settled {
+            lock_state(motion_state).reset();
+            (LogicalPosition::new(target_x, target_y), target_logical_size)
         } else {
-            (started_at.elapsed().as_secs_f64() / duration.as_secs_f64()).min(1.0)
+            let size = LogicalSize::new(cur_w.value.max(72.0), cur_h.value.max(20.0));
+            let pos = home_bounds
+                .and_then(|home| home.edge_anchor)
+                .map(|edge| edge.position(size))
+                .unwrap_or_else(|| LogicalPosition::new(cur_x.value, cur_y.value));
+            *lock_state(motion_state) = crate::spring::IslandMotionState {
+                x: crate::spring::SpringAxis {
+                    value: pos.x,
+                    velocity: cur_x.velocity,
+                },
+                y: crate::spring::SpringAxis {
+                    value: pos.y,
+                    velocity: cur_y.velocity,
+                },
+                width: crate::spring::SpringAxis {
+                    value: size.width,
+                    velocity: cur_w.velocity,
+                },
+                height: crate::spring::SpringAxis {
+                    value: size.height,
+                    velocity: cur_h.velocity,
+                },
+                updated_at: Some(Instant::now()),
+            };
+            (pos, size)
         };
-        let eased = if expanding && from_collapsed {
-            ease_out_spring(progress)
-        } else {
-            ease_out_cubic(progress)
-        };
-        // Interpolate in logical points so 2× Retina displays move in
-        // fractional 0.5 pt steps instead of quantized whole physical pixels.
-        // Symmetric wings keep both endpoints centered on the screen, so a
-        // single eased progress grows both edges outward evenly — no drift.
-        let size = LogicalSize::new(
-            interpolate_f64(start_logical_size.width, target_logical_size.width, eased),
-            interpolate_f64(start_logical_size.height, target_logical_size.height, eased),
-        );
-        let position = LogicalPosition::new(
-            interpolate_f64(start_position.x, target_x, eased),
-            interpolate_f64(start_position.y, target_y, eased),
-        );
+
+        if !reveal_emitted
+            && (settled
+                || should_emit_presentation_reveal(
+                    from_collapsed,
+                    expanding,
+                    start_logical_size.height,
+                    target_logical_size.height,
+                    size.height,
+                ))
+        {
+            if from_collapsed && expanding && !to_collapsed {
+                reveal_emitted = true;
+                let _ = window.emit(
+                    "island-presentation-reveal",
+                    json!({ "mode": mode, "transitionId": transition_id }),
+                );
+            }
+        }
 
         let frame_rx = queue_animation_frame(
             window,
@@ -1255,12 +1374,12 @@ pub(crate) fn animate_island_window_mode(
                 result?;
                 break;
             }
-            if started_at.elapsed() >= duration {
+            if started_at.elapsed().as_secs_f64() >= max_secs {
                 break;
             }
         }
 
-        if progress >= 1.0 {
+        if settled {
             // #region agent log
             #[cfg(target_os = "windows")]
             if matches!(mode, IslandWindowMode::Expanded) {
@@ -1304,6 +1423,7 @@ pub(crate) fn animate_island_window_mode(
     if presentation_generation.load(Ordering::SeqCst) != generation {
         return Ok(());
     }
+    platform::refresh_island_window_shadow(window, matches!(mode, IslandWindowMode::Expanded));
     platform::set_island_cursor_events_ignored_if_current(
         window,
         is_collapsed_pass_through_mode(mode),
@@ -1316,6 +1436,7 @@ pub(crate) fn animate_island_window_mode(
     );
     Ok(())
 }
+#[cfg_attr(not(test), allow(dead_code))]
 pub(crate) fn interpolate_f64(start: f64, end: f64, progress: f64) -> f64 {
     start + (end - start) * progress
 }
@@ -1643,6 +1764,7 @@ pub(crate) fn is_collapsed_pass_through_mode(mode: IslandWindowMode) -> bool {
     )
 }
 
+#[cfg_attr(not(test), allow(dead_code))]
 pub(crate) fn ease_out_cubic(progress: f64) -> f64 {
     1.0 - (1.0 - progress).powi(3)
 }
@@ -1652,6 +1774,7 @@ pub(crate) fn ease_out_cubic(progress: f64) -> f64 {
 /// decelerates, overshoots ~2%, peaks around 70–80% of the duration, then
 /// settles without dipping — the Dynamic-Island expand feel.
 /// ζ = 0.72, ω = 5.5, v₀ = 2.2.
+#[cfg_attr(not(test), allow(dead_code))]
 pub(crate) fn ease_out_spring(progress: f64) -> f64 {
     let zeta: f64 = 0.72;
     let omega: f64 = 5.5;

@@ -67,7 +67,7 @@
 .session-item.is-hovered::before {
   border-color: var(--border-medium);
   background: var(--surface-overlay);
-  box-shadow: var(--shadow-card);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), var(--shadow-card);
 }
 
 .session-item:active {

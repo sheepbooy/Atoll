@@ -51,12 +51,12 @@
 }
 
 @keyframes slide-in-right {
-  from { opacity: 0; transform: translate3d(12px, 0, 0) scale(0.992); }
+  from { opacity: 0; transform: translate3d(16px, 0, 0) scale(0.986); }
   to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
 }
 
 @keyframes slide-in-left {
-  from { opacity: 0; transform: translate3d(-12px, 0, 0) scale(0.992); }
+  from { opacity: 0; transform: translate3d(-16px, 0, 0) scale(0.986); }
   to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
 }
 
@@ -73,8 +73,60 @@
 }
 
 @keyframes approval-resolve-out {
-  from { opacity: 1; transform: translate3d(0, 0, 0); }
-  to { opacity: 0; transform: translate3d(0, -10px, 0); }
+  from { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+  to { opacity: 0; transform: translate3d(0, -10px, 0) scale(0.96); }
+}
+
+@keyframes apple-panel-bloom {
+  from {
+    opacity: 0;
+    transform: translate3d(var(--panel-offset-x, 0px), -10px, 0) scale(0.925);
+    filter: blur(5px);
+  }
+  65% {
+    opacity: 1;
+    filter: blur(0px);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(var(--panel-offset-x, 0px), 0, 0) scale(1);
+    filter: blur(0px);
+  }
+}
+
+@keyframes apple-panel-bloom-crisp {
+  from {
+    opacity: 0;
+    transform: translate3d(var(--panel-offset-x, 0px), -8px, 0) scale(0.95);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(var(--panel-offset-x, 0px), 0, 0) scale(1);
+  }
+}
+
+@keyframes apple-panel-tuck {
+  from {
+    opacity: 1;
+    transform: translate3d(var(--panel-offset-x, 0px), 0, 0) scale(1);
+    filter: blur(0px);
+  }
+  to {
+    opacity: 0;
+    transform: translate3d(var(--panel-offset-x, 0px), -8px, 0) scale(0.935);
+    filter: blur(4px);
+  }
+}
+
+@keyframes apple-panel-tuck-crisp {
+  from {
+    opacity: 1;
+    transform: translate3d(var(--panel-offset-x, 0px), 0, 0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translate3d(var(--panel-offset-x, 0px), -6px, 0) scale(0.96);
+  }
 }
 
 @keyframes panel-exit {
@@ -122,12 +174,12 @@
 }
 
 @keyframes header-actions-in {
-  from { opacity: 0; transform: translate3d(6px, 0, 0); }
-  to { opacity: 1; transform: translate3d(0, 0, 0); }
+  from { opacity: 0; transform: translate3d(6px, 0, 0) scale(0.96); }
+  to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
 }
 
 @keyframes header-tabs-in {
-  from { opacity: 0; transform: translate3d(-4px, 0, 0) scale(0.98); }
+  from { opacity: 0; transform: translate3d(-6px, 0, 0) scale(0.96); }
   to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
 }
 

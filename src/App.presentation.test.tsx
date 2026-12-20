@@ -19,6 +19,7 @@ import {
   emitIslandHover,
   emitIslandOpen,
   emitPresentationSettled,
+  emitRevealPhase,
   emitSnapshot,
   emitSettledPhase,
   flushCollapseAnimation,
@@ -712,5 +713,97 @@ describe("App", () => {
     await waitFor(() =>
       expect(container.querySelector(".compact-session-dot")).not.toBeNull(),
     );
+  });
+
+  it("reveals panel content mid-flight before settled and clears on collapse", async () => {
+    bridge.getSnapshot.mockResolvedValue({
+      ...emptySnapshot,
+      online: true,
+      sessions: [makeSession([])],
+      hookHealth: connectedHookHealth,
+    });
+    const { container } = render(<App />);
+    const island = screen.getByLabelText("Atoll");
+
+    fireEvent.pointerEnter(island);
+    await waitFor(() => expect(container.querySelector(".is-opening")).not.toBeNull());
+    expect(container.querySelector(".is-reveal-ready")).toBeNull();
+    expect(container.querySelector(".island-panel:not(.reminder-panel-host)")).toBeNull();
+
+    await emitRevealPhase("expanded");
+    expect(container.querySelector(".is-opening")).not.toBeNull();
+    expect(container.querySelector(".is-reveal-ready")).not.toBeNull();
+    expect(container.querySelector(".island-panel:not(.reminder-panel-host)")).not.toBeNull();
+
+    await emitSettledPhase("expanded");
+    expect(container.querySelector(".is-expanded")).not.toBeNull();
+    expect(container.querySelector(".island-panel:not(.reminder-panel-host)")).not.toBeNull();
+
+    vi.useFakeTimers();
+    try {
+      fireEvent.click(screen.getByRole("button", { name: "Collapse Atoll" }));
+      await flushPanelExit();
+      expect(container.querySelector(".is-closing")).not.toBeNull();
+      expect(container.querySelector(".is-reveal-ready")).toBeNull();
+      await emitSettledPhase("compact");
+      expect(container.querySelector(".is-compact")).not.toBeNull();
+      expect(container.querySelector(".is-reveal-ready")).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("pulses compact island on new pending approval in notify mode and skips under reduced motion", async () => {
+    window.localStorage.setItem("atoll:folded-island-size", "regular");
+    bridge.usesMicroIsland.mockResolvedValue(true);
+    bridge.getApprovalNoticeMode.mockResolvedValue("notify");
+    const baseSnapshot = {
+      ...emptySnapshot,
+      online: true,
+      sessions: [makeSession([])],
+      hookHealth: connectedHookHealth,
+    };
+    bridge.getSnapshot.mockResolvedValue(baseSnapshot);
+
+    const { container, unmount } = render(<App />);
+    await waitFor(() => expect(container.querySelector(".is-compact")).not.toBeNull());
+    bridge.pulseIslandShape.mockClear();
+
+    await act(async () => {
+      emitSnapshot?.({
+        ...baseSnapshot,
+        pendingCount: 1,
+        activeRequest: request,
+        recent: [request],
+      });
+    });
+
+    await waitFor(() =>
+      expect(bridge.pulseIslandShape).toHaveBeenCalledWith({
+        widthDelta: 14,
+        heightDelta: 3,
+        outMs: 130,
+        backMs: 240,
+      }),
+    );
+    unmount();
+
+    mockMotionPreference(true);
+    try {
+      bridge.pulseIslandShape.mockClear();
+      const reduced = render(<App />);
+      await waitFor(() => expect(reduced.container.querySelector(".is-compact")).not.toBeNull());
+      await act(async () => {
+        emitSnapshot?.({
+          ...baseSnapshot,
+          pendingCount: 1,
+          activeRequest: { ...request, id: "request-reduced-motion" },
+          recent: [{ ...request, id: "request-reduced-motion" }],
+        });
+      });
+      expect(bridge.pulseIslandShape).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });

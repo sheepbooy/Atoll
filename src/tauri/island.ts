@@ -67,6 +67,8 @@ export interface IslandPresentationSettled {
   transitionId: number;
 }
 
+export type IslandPresentationReveal = IslandPresentationSettled;
+
 let transitionSequence = 0;
 export function nextIslandTransitionId(): number {
   return ++transitionSequence;
@@ -203,6 +205,20 @@ export async function onNotchMetricsChanged(
   }
 
   return listen<NotchMetrics>("notch-metrics-changed", (event) =>
+    callback(event.payload),
+  );
+}
+
+/** Fires mid-flight when an expanding island clears the reveal threshold so
+ *  panel content can materialize smoothly while the native spring settles. */
+export async function onIslandPresentationReveal(
+  callback: (event: IslandPresentationReveal) => void | Promise<void>,
+) {
+  if (!isTauriRuntime()) {
+    return () => undefined;
+  }
+
+  return listen<IslandPresentationReveal>("island-presentation-reveal", (event) =>
     callback(event.payload),
   );
 }

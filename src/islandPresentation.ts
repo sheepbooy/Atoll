@@ -16,7 +16,7 @@ export const DRAG_EXPAND_ANIMATION_MS = 140;
 export const PRESENTATION_SETTLE_FALLBACK_MS = 2000;
 export const IDLE_COLLAPSE_DELAY_MS = 500;
 /** Fade panel content before native window shrink begins. */
-export const PANEL_EXIT_MS = 85;
+export const PANEL_EXIT_MS = 70;
 /** Hold resolve UI feedback before applying the next snapshot. */
 export const RESOLVE_FEEDBACK_MS = 210;
 export const MICRO_SHRINK_DELAY_MS = 500;

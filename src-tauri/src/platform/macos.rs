@@ -577,6 +577,38 @@ fn apply_island_cursor_events(
     let _ = window.set_ignore_cursor_events(ignore);
 }
 
+static LAST_HAS_SHADOW: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+unsafe fn invalidate_window_shadow(window: &objc2_app_kit::NSWindow) {
+    let ptr: *const objc2_app_kit::NSWindow = window;
+    let _: () = objc2::msg_send![ptr, invalidateShadow];
+}
+
+pub fn refresh_island_window_shadow(window: &WebviewWindow, expanded: bool) {
+    let probe = window.clone();
+    let _ = window.run_on_main_thread(move || unsafe {
+        use objc2_app_kit::NSWindow;
+        let panel_ptr = panel_store::get_raw();
+        let target: *const NSWindow = if !panel_ptr.is_null() {
+            panel_ptr as *const NSWindow
+        } else {
+            let Ok(ns_ptr) = probe.ns_window() else {
+                return;
+            };
+            if ns_ptr.is_null() {
+                return;
+            }
+            ns_ptr.cast::<NSWindow>()
+        };
+        let target = &*target;
+        LAST_HAS_SHADOW.store(expanded, std::sync::atomic::Ordering::Relaxed);
+        target.setHasShadow(expanded);
+        if expanded {
+            invalidate_window_shadow(target);
+        }
+    });
+}
+
 pub fn set_island_window_frame_now(
     window: &tauri::WebviewWindow,
     position: LogicalPosition<f64>,
@@ -622,6 +654,11 @@ pub fn set_island_window_frame_now(
             collapsed_corner_radius(&home.notch),
         );
 
+        let should_have_shadow = logical_size.height > collapsed_height + 24.0;
+        let shadow_changed = LAST_HAS_SHADOW
+            .swap(should_have_shadow, std::sync::atomic::Ordering::Relaxed)
+            != should_have_shadow;
+
         let panel_ptr = panel_store::get_raw();
         with_disabled_ca_actions(|| {
             if !panel_ptr.is_null() {
@@ -631,9 +668,21 @@ pub fn set_island_window_frame_now(
                 let panel = &*(panel_ptr as *const NSWindow);
                 panel.setFrame_display(frame, true);
                 apply_content_view_corner_mask(panel, corner_radius);
+                if shadow_changed {
+                    panel.setHasShadow(should_have_shadow);
+                    if should_have_shadow {
+                        invalidate_window_shadow(panel);
+                    }
+                }
             } else {
                 ns_window.setFrame_display(frame, true);
                 apply_content_view_corner_mask(ns_window, corner_radius);
+                if shadow_changed {
+                    ns_window.setHasShadow(should_have_shadow);
+                    if should_have_shadow {
+                        invalidate_window_shadow(ns_window);
+                    }
+                }
             }
         });
     }
@@ -772,11 +821,11 @@ pub fn apply_island_window_style(window: &tauri::WebviewWindow) {
         // placeholder radius is replaced with the notch-calibrated value as
         // soon as the first frame application runs.
         let panel_ptr = panel_store::get_raw();
+        LAST_HAS_SHADOW.store(false, std::sync::atomic::Ordering::Relaxed);
         if !panel_ptr.is_null() {
-            apply_content_view_corner_mask(
-                &*(panel_ptr as *const NSWindow),
-                FALLBACK_NOTCH_CORNER_RADIUS,
-            );
+            let panel = &*(panel_ptr as *const NSWindow);
+            panel.setHasShadow(false);
+            apply_content_view_corner_mask(panel, FALLBACK_NOTCH_CORNER_RADIUS);
         } else {
             apply_content_view_corner_mask(ns_window, FALLBACK_NOTCH_CORNER_RADIUS);
         }

@@ -347,6 +347,9 @@ pub(crate) struct AppState {
     /// Bumped to abort an in-flight cosmetic shape pulse (new pulse or any
     /// presentation change wins over a running one).
     pub(crate) shape_pulse_generation: Arc<AtomicU64>,
+    /// Live window position/size and spring velocities shared across
+    /// presentation transitions so interruptions carry momentum naturally.
+    pub(crate) island_motion_state: Arc<Mutex<crate::spring::IslandMotionState>>,
     pub(crate) home_bounds: Mutex<Option<HomeWindowBounds>>,
     pub(crate) windows_edge_position: Mutex<f64>,
     pub(crate) notch_metrics: Mutex<NotchMetrics>,

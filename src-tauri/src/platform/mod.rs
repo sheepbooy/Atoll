@@ -342,6 +342,21 @@ pub fn set_island_window_frame_now(
     }
 }
 
+pub fn refresh_island_window_shadow(window: &WebviewWindow, expanded: bool) {
+    #[cfg(target_os = "macos")]
+    {
+        macos::refresh_island_window_shadow(window, expanded);
+    }
+    #[cfg(target_os = "windows")]
+    {
+        windows::refresh_island_window_shadow(window, expanded);
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    {
+        let _ = (window, expanded);
+    }
+}
+
 pub fn set_island_window_frame(
     window: &WebviewWindow,
     position: LogicalPosition<f64>,

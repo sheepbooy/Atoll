@@ -606,3 +606,31 @@ fn adaptive_hover_polling_accelerates_near_island() {
     assert_eq!(adaptive_hover_poll_interval(false, Some(120.0)), Duration::from_millis(80));
     assert_eq!(adaptive_hover_poll_interval(false, None), Duration::from_millis(80));
 }
+
+#[test]
+fn dual_axis_spring_presets_stagger_expand_and_collapse() {
+    // Expand: width leads cleanly while height carries slightly longer droplet overshoot.
+    let (ew, eh) = select_axis_spring_params(true, false, true, None);
+    assert!(ew.response < eh.response);
+    assert!(eh.damping_ratio < ew.damping_ratio);
+
+    // Collapse: height tucks first with near-critical damping, width follows right behind.
+    let (cw, ch) = select_axis_spring_params(false, true, false, None);
+    assert!(ch.response < cw.response);
+    assert!(ch.damping_ratio >= 0.9);
+
+    // Expanded <-> Expanded: locked critical-like response avoids heavy WebView overshoot.
+    let (rw, rh) = select_axis_spring_params(false, false, true, None);
+    assert_eq!(rw, rh);
+    assert!(rw.damping_ratio >= 0.95);
+}
+
+#[test]
+fn presentation_reveal_triggers_at_sixty_percent_expand_only() {
+    assert!(!should_emit_presentation_reveal(true, true, 38.0, 338.0, 200.0));
+    assert!(should_emit_presentation_reveal(true, true, 38.0, 338.0, 218.0));
+    assert!(should_emit_presentation_reveal(true, true, 38.0, 338.0, 338.0));
+    // Never fires on collapse or already-expanded panel resize.
+    assert!(!should_emit_presentation_reveal(true, false, 38.0, 338.0, 338.0));
+    assert!(!should_emit_presentation_reveal(false, true, 240.0, 680.0, 600.0));
+}

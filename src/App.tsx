@@ -22,6 +22,7 @@ import {
   sendMediaCommand,
   getClipboardHistory,
   copyStagedPathsToClipboard,
+  pulseIslandShape,
   setIslandPresentation,
   updateIslandLayoutMetrics,
   setPreferredMonitor,
@@ -295,6 +296,7 @@ export function App() {
 
   const {
     presentationReady,
+    openingRevealReady,
     phase,
     phaseRef,
     supportsMicroIsland,
@@ -1105,6 +1107,76 @@ export function App() {
   // Keep Rust-side compact metrics current while expanded so collapse targets
   // the latest width without a follow-up resize animation.
 
+  // Arrival elastic pulse on new pending approvals while resting compact (e.g., notify mode).
+  const prevPendingIdsRef = useRef<Set<string> | null>(null);
+  useEffect(() => {
+    const currentIds = new Set(
+      snapshot.recent
+        .filter((req) => req.status === "pending")
+        .map((req) => req.id),
+    );
+    const prevIds = prevPendingIdsRef.current;
+    prevPendingIdsRef.current = currentIds;
+    if (!prevIds) return;
+    let hasNew = false;
+    for (const id of currentIds) {
+      if (!prevIds.has(id)) {
+        hasNew = true;
+        break;
+      }
+    }
+    if (
+      hasNew &&
+      phaseRef.current === "compact" &&
+      !energySaving &&
+      !prefersReducedMotion() &&
+      !isDormant &&
+      !isMicro
+    ) {
+      void pulseIslandShape({
+        widthDelta: 14,
+        heightDelta: 3,
+        outMs: 130,
+        backMs: 240,
+      });
+    }
+  }, [snapshot.recent, energySaving, isDormant, isMicro]);
+
+  // Subtle arrival elastic pulse when a new playing track starts while collapsed.
+  const prevTrackKeyRef = useRef<string | null | undefined>(undefined);
+  useEffect(() => {
+    const nextKey =
+      nowPlayingTrack?.playing && (nowPlayingTrack.title || nowPlayingTrack.artist)
+        ? `${nowPlayingTrack.title ?? ""}|${nowPlayingTrack.artist ?? ""}`
+        : null;
+    const prevKey = prevTrackKeyRef.current;
+    prevTrackKeyRef.current = nextKey;
+    if (prevKey === undefined || !nextKey || prevKey === nextKey) return;
+    if (
+      phaseRef.current === "compact" &&
+      showCompactMediaIndicator &&
+      !energySaving &&
+      !prefersReducedMotion() &&
+      !isDormant &&
+      !isMicro
+    ) {
+      void pulseIslandShape({
+        widthDelta: 10,
+        heightDelta: 2,
+        outMs: 120,
+        backMs: 220,
+      });
+    }
+  }, [
+    nowPlayingTrack?.playing,
+    nowPlayingTrack?.title,
+    nowPlayingTrack?.artist,
+    showCompactMediaIndicator,
+    energySaving,
+    isDormant,
+    isMicro,
+  ]);
+
   useNativePresentationSync({
     phase,
     phaseRef,
@@ -1128,7 +1200,7 @@ export function App() {
     <main className="stage">
       <section
         ref={islandRef}
-        className={`island${supportsMicroIsland ? " is-windows-edge" : ""}${energySaving ? " is-energy-saving" : ""} is-${phase} ${isExpanded ? "is-expanded" : ""} ${isIdleExpanded ? "is-idle" : ""} ${isPlanExpanded ? "is-plan" : ""} ${isSettingsExpanded ? "is-settings" : ""} ${isMicro ? "is-micro" : ""} ${isDormant ? "is-dormant" : ""} ${snapshot.pendingCount > 0 ? "has-pending" : ""} ${logoStashLevel > 0 ? `is-stash-${Math.min(Math.round(logoStashLevel), 3)}` : ""} ${isExpandedChrome && panelView.kind !== "home" ? "is-subview" : ""} ${panelView.kind === "session" || panelView.kind === "subagent" || panelView.kind === "subagentList" ? "is-session-subview" : ""}${panelExiting ? " is-panel-exiting" : ""}`}
+        className={`island${supportsMicroIsland ? " is-windows-edge" : ""}${energySaving ? " is-energy-saving" : ""} is-${phase}${openingRevealReady ? " is-reveal-ready" : ""} ${isExpanded ? "is-expanded" : ""} ${isIdleExpanded ? "is-idle" : ""} ${isPlanExpanded ? "is-plan" : ""} ${isSettingsExpanded ? "is-settings" : ""} ${isMicro ? "is-micro" : ""} ${isDormant ? "is-dormant" : ""} ${snapshot.pendingCount > 0 ? "has-pending" : ""} ${logoStashLevel > 0 ? `is-stash-${Math.min(Math.round(logoStashLevel), 3)}` : ""} ${isExpandedChrome && panelView.kind !== "home" ? "is-subview" : ""} ${panelView.kind === "session" || panelView.kind === "subagent" || panelView.kind === "subagentList" ? "is-session-subview" : ""}${panelExiting ? " is-panel-exiting" : ""}`}
         style={{ "--panel-glow": panelGlow } as CSSProperties}
         aria-label={t("app.name")}
         tabIndex={0}
@@ -1254,7 +1326,7 @@ export function App() {
     sessionsCount={sessions.length}
         />
 
-        {!isPresentationTransition && panelView.kind !== "reminders" ? (
+        {(!isPresentationTransition || (phase === "opening" && openingRevealReady)) && panelView.kind !== "reminders" ? (
           <div
             className="island-panel"
             data-nav={navDirection ?? undefined}

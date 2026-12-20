@@ -14,6 +14,7 @@ import {
   onIslandHoverChanged,
   onNotchMetricsChanged,
   onIslandOpenRequested,
+  onIslandPresentationReveal,
   onIslandPresentationSettled,
   nextIslandTransitionId,
   type IslandSnapshot,
@@ -47,6 +48,7 @@ import { EMPTY_NOTCH_METRICS } from "../snapshotDefaults";
 import { isPlanModeCommand, snapshotHasPlanPending } from "../planMode";
 import { isTextEntryActive } from "../imeHelpers";
 import { manageAsyncUnlisten } from "../asyncUnlisten";
+import { getDemoMode } from "../demoSnapshot";
 import { motionDelay, useReducedMotion } from "../animationTiming";
 import type { ArtworkBackdropOrigin, FoldedIslandSize, PanelView } from "../appTypes";
 
@@ -121,6 +123,8 @@ export function useIslandPresentation({
   );
   const [notchMetricsHydrated, setNotchMetricsHydrated] = useState(false);
   const [presentationReady, setPresentationReady] = useState(true);
+  const [openingRevealReady, setOpeningRevealReady] = useState(false);
+  const revealFallbackTimerRef = useRef<number | null>(null);
   const expandedResizeSeqRef = useRef(0);
   const initialNativePresentationSyncedRef = useRef(false);
   const hoveringRef = useRef(false);
@@ -343,6 +347,19 @@ export function useIslandPresentation({
       scheduleIdleCollapse();
     }),
   );
+  const unsubscribeReveal = manageAsyncUnlisten(
+    onIslandPresentationReveal(({ mode, transitionId }) => {
+      if (transitionId !== activeTransitionIdRef.current) return Promise.resolve();
+      if (phaseRef.current === "opening" && mode === "expanded") {
+        if (revealFallbackTimerRef.current !== null) {
+          window.clearTimeout(revealFallbackTimerRef.current);
+          revealFallbackTimerRef.current = null;
+        }
+        setOpeningRevealReady(true);
+      }
+      return Promise.resolve();
+    }),
+  );
   const unsubscribeSettled = manageAsyncUnlisten(
     onIslandPresentationSettled(({ mode, transitionId }) => {
       if (transitionId !== activeTransitionIdRef.current) return Promise.resolve();
@@ -389,6 +406,7 @@ export function useIslandPresentation({
   return () => {
     unsubscribeHover();
     unsubscribeOpen();
+    unsubscribeReveal();
     unsubscribeSettled();
     unsubscribeNotch();
     clearTransitionWork();
@@ -399,6 +417,11 @@ export function useIslandPresentation({
   function setPresentationPhase(next: PresentationPhase) {
     expandedResizeSeqRef.current++;
     setPresentationReady(next === "expanded");
+    if (next === "expanded") {
+      setOpeningRevealReady(true);
+    } else if (next !== "opening") {
+      setOpeningRevealReady(false);
+    }
     phaseRef.current = next;
     setPhase(next);
     if (next === "expanded" || next === "compact") {
@@ -447,6 +470,10 @@ export function useIslandPresentation({
     if (transitionTimerRef.current !== null) {
       window.clearTimeout(transitionTimerRef.current);
       transitionTimerRef.current = null;
+    }
+    if (revealFallbackTimerRef.current !== null) {
+      window.clearTimeout(revealFallbackTimerRef.current);
+      revealFallbackTimerRef.current = null;
     }
     clearPanelExitTimer();
     // Drop any closures waiting on a settled event so a superseded transition
@@ -634,7 +661,16 @@ export function useIslandPresentation({
       planExpanded && !settingsExpanded,
       settingsExpanded,
     );
+    setOpeningRevealReady(reducedMotion);
     setPresentationPhase("opening");
+    if (!reducedMotion && getDemoMode() !== null) {
+      revealFallbackTimerRef.current = window.setTimeout(() => {
+        revealFallbackTimerRef.current = null;
+        if (phaseRef.current === "opening") {
+          setOpeningRevealReady(true);
+        }
+      }, motionDelay(145));
+    }
     const transitionId = activeTransitionIdRef.current;
     const nativeTransition = setIslandPresentation({
       mode: "expanded",
@@ -969,6 +1005,7 @@ export function useIslandPresentation({
 
   return {
     presentationReady,
+    openingRevealReady,
     phase,
     phaseRef,
     supportsMicroIsland,

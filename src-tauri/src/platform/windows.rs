@@ -217,6 +217,8 @@ pub fn set_island_window_frame_now(
     Ok(())
 }
 
+pub fn refresh_island_window_shadow(_window: &WebviewWindow, _expanded: bool) {}
+
 pub fn set_island_window_frame(
     window: &WebviewWindow,
     position: LogicalPosition<f64>,

@@ -14,6 +14,7 @@ pub(crate) fn test_app_state() -> AppState {
         expanded_wing_right: Mutex::new(0.0),
         presentation_generation: Arc::new(AtomicU64::new(0)),
         shape_pulse_generation: Arc::new(AtomicU64::new(0)),
+        island_motion_state: Arc::new(Mutex::new(crate::spring::IslandMotionState::default())),
         home_bounds: Mutex::new(None),
         windows_edge_position: Mutex::new(crate::windows_edge::DEFAULT_EDGE_POSITION),
         notch_metrics: Mutex::new(NotchMetrics::default()),

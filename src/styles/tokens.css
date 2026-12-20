@@ -68,6 +68,10 @@
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
   --ease-out-quint: cubic-bezier(0.22, 1, 0.36, 1);
   --ease-pop: cubic-bezier(0.34, 1.56, 0.64, 1);
+  /* Apple-aligned physical spring tokens (cubic fallback overridden by linear() below). */
+  --ease-apple-spring: var(--ease-spring);
+  --ease-apple-pop: var(--ease-pop);
+  --ease-apple-snappy: var(--ease-out);
   /* Expand mirrors Rust ease_out_spring (damped harmonic oscillator, ~2%
      overshoot). Collapse stays cubic. This bezier is a visual approximation
      of the spring step; native Tauri resize uses the real oscillator. */
@@ -279,5 +283,48 @@ kbd {
 
 :where(.island *)::-webkit-scrollbar-thumb:hover {
   background: rgba(255, 255, 255, 0.26);
+}
+
+/* Analytical damped harmonic oscillator samples matching SwiftUI / Dynamic Island springs. */
+@supports (transition-timing-function: linear(0, 1)) {
+  :root {
+    --ease-apple-spring: linear(
+      0,
+      0.095 6%,
+      0.312 13%,
+      0.568 21%,
+      0.787 30%,
+      0.935 40%,
+      1.001 50%,
+      1.015 58%,
+      1.011 68%,
+      1.003 80%,
+      1
+    );
+    --ease-apple-pop: linear(
+      0,
+      0.118 5%,
+      0.382 12%,
+      0.684 20%,
+      0.918 29%,
+      1.036 39%,
+      1.054 46%,
+      1.032 58%,
+      1.006 72%,
+      0.998 85%,
+      1
+    );
+    --ease-apple-snappy: linear(
+      0,
+      0.165 6%,
+      0.432 14%,
+      0.682 24%,
+      0.854 36%,
+      0.948 50%,
+      0.986 66%,
+      0.997 82%,
+      1
+    );
+  }
 }
 

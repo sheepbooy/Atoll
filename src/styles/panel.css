@@ -76,16 +76,20 @@
 }
 
 .island-panel[data-nav="forward"] .island-panel-content {
-  animation: slide-in-right var(--duration-snappy) var(--ease-out) both;
+  animation: slide-in-right 240ms var(--ease-apple-snappy) both;
 }
 
 .island-panel[data-nav="back"] .island-panel-content {
-  animation: slide-in-left var(--duration-snappy) var(--ease-out) both;
+  animation: slide-in-left 240ms var(--ease-apple-snappy) both;
 }
 
 .island.is-panel-exiting .island-panel {
-  animation: panel-exit var(--panel-exit-ms) var(--ease-out) forwards;
+  animation: apple-panel-tuck var(--panel-exit-ms) var(--ease-apple-snappy) forwards;
   pointer-events: none;
+}
+
+.island.is-energy-saving.is-panel-exiting .island-panel {
+  animation-name: apple-panel-tuck-crisp;
 }
 
 /* Staggered cascade for direct panel children / marked blocks */
@@ -105,23 +109,41 @@
   transform: translate3d(-50%, -8px, 0);
 }
 
+/* In-flight blur-scale materialization: share the exact bloom keyframe across
+   opening.is-reveal-ready and expanded so settling never replays or flickers. */
+.island.is-opening.is-reveal-ready .island-panel,
 .is-expanded .island-panel {
+  display: flex;
   opacity: 1;
-  pointer-events: auto;
   transform: translate3d(0, 0, 0);
-  animation: panel-enter var(--duration-normal) var(--ease-out) both;
+  animation: apple-panel-bloom 260ms var(--ease-apple-spring) both;
 }
 
+.island.is-opening.is-reveal-ready .island-panel {
+  pointer-events: none;
+}
+
+.is-expanded .island-panel {
+  pointer-events: auto;
+}
+
+.island.is-energy-saving.is-opening.is-reveal-ready .island-panel,
+.island.is-energy-saving.is-expanded .island-panel {
+  animation-name: apple-panel-bloom-crisp;
+}
+
+.tauri-runtime .island.is-opening.is-reveal-ready .island-panel,
 .tauri-runtime .is-expanded .island-panel {
   transform: translate3d(-50%, 0, 0);
 }
 
+.tauri-runtime .island.is-opening.is-reveal-ready.is-settings .island-panel,
 .tauri-runtime .is-expanded.is-settings .island-panel {
   width: var(--expanded-settings-width);
 }
 
-/* Keep panel out of layout while the native window width animates. */
-.island.is-opening .island-panel,
+/* Keep panel out of layout until the expanding spring clears its reveal threshold. */
+.island.is-opening:not(.is-reveal-ready) .island-panel,
 .island.is-closing .island-panel {
   display: none;
   opacity: 0;
@@ -220,6 +242,7 @@
   width: max-content;
 }
 
+.tauri-runtime.has-notch .island.is-opening.is-reveal-ready .island-panel,
 .tauri-runtime.has-notch .is-expanded .island-panel {
   width: 100%;
 }

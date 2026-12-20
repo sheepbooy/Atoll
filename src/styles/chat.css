@@ -8,6 +8,7 @@
   align-items: center;
   gap: 10px;
   padding-right: var(--header-token-inset);
+  animation: header-tabs-in 220ms var(--ease-apple-spring) both;
 }
 
 .is-expanded .header-main.has-subview-nav {
@@ -77,13 +78,28 @@
   font-size: 11px;
   font-weight: 650;
   cursor: pointer;
-  transition: color var(--duration-fast) ease, background var(--duration-fast) ease, transform var(--duration-fast) ease;
+  transition:
+    color var(--duration-fast) ease,
+    background var(--duration-fast) ease,
+    transform var(--duration-fast) var(--ease-apple-snappy);
+}
+
+.back-button > svg {
+  transition: transform var(--duration-fast) var(--ease-apple-snappy);
 }
 
 .back-button:hover {
   color: var(--text-primary);
   background: var(--surface-overlay);
   transform: translateX(-2px);
+}
+
+.back-button:hover > svg {
+  transform: translateX(-2px);
+}
+
+.back-button:active {
+  transform: translateX(-1px) scale(0.95);
 }
 
 .session-chat {

@@ -1025,7 +1025,7 @@
 }
 
 .is-expanded:not(.is-opening):not(.is-closing) .header-agent-tabs {
-  animation: header-tabs-in var(--duration-normal) var(--ease-out) 40ms both;
+  animation: header-tabs-in 240ms var(--ease-apple-spring) both;
 }
 
 @keyframes header-content-in {
@@ -1210,9 +1210,9 @@
   pointer-events: none;
   z-index: 0;
   transition:
-    transform var(--duration-snappy) var(--ease-spring),
-    width var(--duration-snappy) var(--ease-spring),
-    height var(--duration-snappy) var(--ease-spring),
+    transform 320ms var(--ease-apple-pop),
+    width 320ms var(--ease-apple-pop),
+    height 320ms var(--ease-apple-pop),
     background-color var(--duration-quick) ease;
   will-change: transform, width;
 }

@@ -44,6 +44,7 @@ mod reminders;
 mod risk_patterns;
 mod salary_history;
 mod shortcuts;
+mod spring;
 mod token_history;
 mod transcript;
 
@@ -158,6 +159,7 @@ pub fn run() {
             expanded_wing_right: Mutex::new(0.0),
             presentation_generation: Arc::new(AtomicU64::new(0)),
             shape_pulse_generation: Arc::new(AtomicU64::new(0)),
+            island_motion_state: Arc::new(Mutex::new(spring::IslandMotionState::default())),
             home_bounds: Mutex::new(None),
             windows_edge_position: Mutex::new(load_windows_edge_position()),
             notch_metrics: Mutex::new(NotchMetrics::default()),

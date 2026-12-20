@@ -25,6 +25,12 @@ export async function emitSettledPhase(mode: string) {
   });
 }
 
+export async function emitRevealPhase(mode: string) {
+  await act(async () => {
+    await emitPresentationReveal?.(mode);
+  });
+}
+
 export async function flushCollapseAnimation(mode: string = "compact") {
   await flushPanelExit();
   await emitSettledPhase(mode);
@@ -264,7 +270,9 @@ export const bridge = {
   onSnapshotChanged: vi.fn(),
   onIslandHoverChanged: vi.fn(),
   onIslandOpenRequested: vi.fn(),
+  onIslandPresentationReveal: vi.fn(),
   onIslandPresentationSettled: vi.fn(),
+  pulseIslandShape: vi.fn(),
   onCaptureCollapseRequested: vi.fn(),
   onCaptureOpenHooksRequested: vi.fn(),
   onCaptureScreenshotRequested: vi.fn(),
@@ -331,7 +339,9 @@ export let emitIslandHover:
   | null = null;
 export let emitIslandOpen: ((source: "summon" | "focus") => void) | null = null;
 export let emitSnapshot: ((snapshot: IslandSnapshot) => void) | null = null;
+export let emitPresentationReveal: ((mode: string, transitionId?: number) => void) | null = null;
 export let emitPresentationSettled: ((mode: string, transitionId?: number) => void) | null = null;
+let presentationRevealListeners: Array<(event: { mode: string; transitionId: number }) => void> = [];
 let presentationSettledListeners: Array<(event: { mode: string; transitionId: number }) => void> = [];
 
 /** The shared `beforeEach` body for every App test file: real timers, clean
@@ -343,7 +353,9 @@ export function resetAppTestBridge() {
   emitIslandHover = null;
   emitIslandOpen = null;
   emitSnapshot = null;
+  emitPresentationReveal = null;
   emitPresentationSettled = null;
+  presentationRevealListeners = [];
   presentationSettledListeners = [];
   bridge.getSnapshot.mockResolvedValue({
     online: true,
@@ -364,6 +376,20 @@ export function resetAppTestBridge() {
   bridge.onIslandOpenRequested.mockImplementation(async (callback) => {
     emitIslandOpen = callback;
     return () => undefined;
+  });
+  bridge.onIslandPresentationReveal.mockImplementation(async (callback) => {
+    presentationRevealListeners.push(callback);
+    emitPresentationReveal = (mode, transitionId) => {
+      for (const listener of [...presentationRevealListeners]) {
+        const calls = bridge.setIslandPresentation.mock.calls;
+        listener({ mode, transitionId: transitionId ?? calls[calls.length - 1]?.[0]?.transitionId ?? 0 });
+      }
+    };
+    return () => {
+      presentationRevealListeners = presentationRevealListeners.filter(
+        (listener) => listener !== callback,
+      );
+    };
   });
   bridge.onIslandPresentationSettled.mockImplementation(async (callback) => {
     // Tauri's listen() fans out to every registered listener (the FSM's
@@ -386,6 +412,7 @@ export function resetAppTestBridge() {
   bridge.onCaptureOpenHooksRequested.mockResolvedValue(() => undefined);
   bridge.onCaptureScreenshotRequested.mockResolvedValue(() => undefined);
   bridge.setIslandPresentation.mockResolvedValue(undefined);
+  bridge.pulseIslandShape.mockResolvedValue(undefined);
   bridge.getWindowsEdgePosition.mockResolvedValue({ ratio: 1 / 3, dragRatio: 1 / 3, cursorY: 300 });
   bridge.moveWindowsEdgeIsland.mockResolvedValue(1 / 3);
   bridge.updateIslandLayoutMetrics.mockResolvedValue(undefined);

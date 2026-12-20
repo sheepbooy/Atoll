@@ -8,12 +8,12 @@
   min-height: 0;
   grid-template-rows: minmax(0, 1fr) auto;
   gap: 14px;
-  animation: scale-in var(--duration-snappy) var(--ease-pop) both;
+  animation: scale-in 260ms var(--ease-apple-pop) both;
   border-radius: var(--radius-md);
 }
 
 .approval-view.is-arrive {
-  animation: scale-in var(--duration-snappy) var(--ease-pop) both;
+  animation: scale-in 260ms var(--ease-apple-pop) both;
 }
 
 .approval-view.is-arrive::after {
