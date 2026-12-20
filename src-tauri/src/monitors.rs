@@ -234,8 +234,10 @@ pub(crate) fn start_clipboard_monitor(app: AppHandle) {
                 _ => Vec::new(),
             };
             let limit = *lock_state(&state.clipboard_history_limit);
+            let filter_sensitive = *lock_state(&state.clipboard_sensitive_filter);
             let mut entries = lock_state(&state.clipboard_history);
-            if clipboard_history::add_entry(&mut entries, payload, limit) {
+            if clipboard_history::add_entry_filtered(&mut entries, payload, limit, filter_sensitive)
+            {
                 clipboard_history::save_history(&entries);
                 let snapshot = entries.clone();
                 drop(entries);
@@ -306,9 +308,8 @@ pub(crate) fn start_auto_archive_timer(app: AppHandle) {
 
         let state = app.state::<AppState>();
         let (changed, expired, stale_pending_requests) = {
-            let Ok(mut requests) = state.requests.lock() else {
-                continue;
-            };
+            // Read small config/set snapshots first so requests -> known_sessions
+            // lock ordering is never inverted against pinned_sessions.
             let retention_secs = *state
                 .session_retention_secs
                 .lock()
@@ -316,7 +317,11 @@ pub(crate) fn start_auto_archive_timer(app: AppHandle) {
             let pinned = state
                 .pinned_sessions
                 .lock()
-                .unwrap_or_else(|e| e.into_inner());
+                .unwrap_or_else(|e| e.into_inner())
+                .clone();
+            let Ok(mut requests) = state.requests.lock() else {
+                continue;
+            };
             let last_seen_map = state
                 .session_last_seen
                 .lock()
@@ -450,9 +455,205 @@ pub(crate) fn maybe_reassert_island_on_top(app: &AppHandle) {
     });
 }
 
+#[derive(Debug, Clone, serde::Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct BudgetAlertEvent {
+    pub(crate) level: &'static str,
+    pub(crate) current_usd: f64,
+    pub(crate) budget_usd: f64,
+    pub(crate) day: String,
+}
+
+#[derive(Debug, Clone, serde::Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct SessionSpikeAlertEvent {
+    pub(crate) session_id: String,
+    pub(crate) tokens_per_min: u64,
+    pub(crate) threshold: u64,
+}
+
+#[derive(Default)]
+pub(crate) struct BudgetAndSpikeMonitor {
+    alert_day: String,
+    warned_80: bool,
+    warned_100: bool,
+    samples: std::collections::HashMap<String, std::collections::VecDeque<(Instant, u64)>>,
+    last_spike_alert: std::collections::HashMap<String, Instant>,
+}
+
+impl BudgetAndSpikeMonitor {
+    pub(crate) fn check(
+        &mut self,
+        day: &str,
+        current_usd: f64,
+        budget_usd: Option<f64>,
+        session_totals: &std::collections::HashMap<String, u64>,
+        spike_threshold: Option<u64>,
+        now: Instant,
+    ) -> (Option<BudgetAlertEvent>, Vec<SessionSpikeAlertEvent>) {
+        if self.alert_day != day {
+            self.alert_day = day.to_string();
+            self.warned_80 = false;
+            self.warned_100 = false;
+        }
+
+        let mut budget_alert = None;
+        if let Some(budget) = budget_usd.filter(|v| v.is_finite() && *v > 0.0) {
+            if current_usd >= budget && !self.warned_100 {
+                self.warned_100 = true;
+                self.warned_80 = true;
+                budget_alert = Some(BudgetAlertEvent {
+                    level: "exceeded",
+                    current_usd,
+                    budget_usd: budget,
+                    day: day.to_string(),
+                });
+            } else if current_usd >= budget * 0.8 && !self.warned_80 {
+                self.warned_80 = true;
+                budget_alert = Some(BudgetAlertEvent {
+                    level: "warning",
+                    current_usd,
+                    budget_usd: budget,
+                    day: day.to_string(),
+                });
+            }
+        }
+
+        let mut spikes = Vec::new();
+        let window = Duration::from_secs(60);
+        let cooldown = Duration::from_secs(300);
+        self.samples
+            .retain(|sid, _| session_totals.contains_key(sid));
+        for (session_id, &total) in session_totals {
+            let queue = self.samples.entry(session_id.clone()).or_default();
+            queue.push_back((now, total));
+            while let Some(&(ts, _)) = queue.front() {
+                if now.saturating_duration_since(ts) > window {
+                    queue.pop_front();
+                } else {
+                    break;
+                }
+            }
+            let Some(threshold) = spike_threshold.filter(|v| *v > 0) else {
+                continue;
+            };
+            if let Some(&(oldest_ts, oldest_total)) = queue.front() {
+                let elapsed = now.saturating_duration_since(oldest_ts).as_secs_f64();
+                if elapsed >= 5.0 {
+                    let delta = total.saturating_sub(oldest_total);
+                    let rate = (delta as f64 * 60.0 / elapsed).round() as u64;
+                    if rate >= threshold {
+                        let cooled_down = self
+                            .last_spike_alert
+                            .get(session_id)
+                            .is_none_or(|last| now.saturating_duration_since(*last) >= cooldown);
+                        if cooled_down {
+                            self.last_spike_alert.insert(session_id.clone(), now);
+                            spikes.push(SessionSpikeAlertEvent {
+                                session_id: session_id.clone(),
+                                tokens_per_min: rate,
+                                threshold,
+                            });
+                        }
+                    }
+                }
+            }
+        }
+
+        (budget_alert, spikes)
+    }
+}
+
+pub(crate) fn check_budget_and_spike(
+    app: &AppHandle,
+    state: &AppState,
+    monitor: &mut BudgetAndSpikeMonitor,
+) {
+    let day = current_local_day_key();
+    let by_model = lock_state(&state.session_token_usage_by_model).clone();
+    let startup_floor_by_model = lock_state(&state.startup_daily_floor_by_model).clone();
+    let absolute_sessions = lock_state(&state.absolute_token_sessions).clone();
+    let daily_by_model =
+        effective_daily_tokens_by_model(&by_model, &startup_floor_by_model, &absolute_sessions);
+    let current_usd = pricing::by_model_cost_usd(&daily_by_model);
+    let session_totals: std::collections::HashMap<String, u64> =
+        lock_state(&state.session_token_usage)
+            .iter()
+            .map(|(sid, usage)| {
+                let total = usage
+                    .input_tokens
+                    .saturating_add(usage.output_tokens)
+                    .saturating_add(usage.cache_read_tokens)
+                    .saturating_add(usage.cache_creation_tokens);
+                (sid.clone(), total)
+            })
+            .collect();
+    let budget_usd = load_daily_cost_budget_usd();
+    let spike_threshold = load_session_spike_tokens_per_min();
+    let (budget_alert, spikes) = monitor.check(
+        &day,
+        current_usd,
+        budget_usd,
+        &session_totals,
+        spike_threshold,
+        Instant::now(),
+    );
+    let zh = lock_state(&state.notification_language).starts_with("zh");
+    if let Some(alert) = budget_alert {
+        let _ = app.emit("budget-alert", &alert);
+        use tauri_plugin_notification::NotificationExt;
+        let (title, body) = if zh {
+            (
+                if alert.level == "exceeded" {
+                    "今日费用已超预算"
+                } else {
+                    "今日费用接近预算"
+                },
+                format!(
+                    "已使用 ${:.2} / ${:.2}",
+                    alert.current_usd, alert.budget_usd
+                ),
+            )
+        } else {
+            (
+                if alert.level == "exceeded" {
+                    "Daily cost budget exceeded"
+                } else {
+                    "Daily cost budget warning"
+                },
+                format!("Spent ${:.2} / ${:.2}", alert.current_usd, alert.budget_usd),
+            )
+        };
+        let _ = app.notification().builder().title(title).body(body).show();
+    }
+    for spike in spikes {
+        let _ = app.emit("session-spike-alert", &spike);
+        use tauri_plugin_notification::NotificationExt;
+        let (title, body) = if zh {
+            (
+                "会话 Token 消耗异常偏高",
+                format!(
+                    "{} tokens/min（阈值 {}）",
+                    spike.tokens_per_min, spike.threshold
+                ),
+            )
+        } else {
+            (
+                "High session token burn rate",
+                format!(
+                    "{} tokens/min (threshold {})",
+                    spike.tokens_per_min, spike.threshold
+                ),
+            )
+        };
+        let _ = app.notification().builder().title(title).body(body).show();
+    }
+}
+
 pub(crate) fn start_token_refresh_timer(app: AppHandle) {
     thread::spawn(move || {
         let mut last_snapshot_emit = Instant::now() - TOKEN_SNAPSHOT_MIN_INTERVAL;
+        let mut alert_monitor = BudgetAndSpikeMonitor::default();
 
         loop {
             let state = app.state::<AppState>();
@@ -521,6 +722,7 @@ pub(crate) fn start_token_refresh_timer(app: AppHandle) {
             }
 
             roll_over_token_usage_if_needed(&state);
+            check_budget_and_spike(&app, &state, &mut alert_monitor);
             let now = Instant::now();
             if now.duration_since(last_snapshot_emit) < TOKEN_SNAPSHOT_MIN_INTERVAL {
                 continue;

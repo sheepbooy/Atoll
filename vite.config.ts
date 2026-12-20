@@ -4,6 +4,24 @@ import { defineConfig } from "vitest/config";
 export default defineConfig({
   plugins: [react()],
   clearScreen: false,
+  build: {
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          if (id.includes("node_modules/react-markdown") || id.includes("node_modules/remark-")) {
+            return "markdown";
+          }
+          if (id.includes("node_modules/lucide-react")) {
+            return "lucide";
+          }
+          if (id.includes("node_modules/html-to-image")) {
+            return "capture";
+          }
+          return undefined;
+        },
+      },
+    },
+  },
   test: {
     include: ["src/**/*.{test,spec}.{ts,tsx}"],
     environment: "jsdom",

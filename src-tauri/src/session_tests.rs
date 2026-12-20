@@ -19,6 +19,7 @@ fn archived_requests_still_appear_in_session_list_until_retention_expires() {
         supports_always: false,
         transcript_path: None,
         tool_input: None,
+        risk_level: None,
     }];
 
     let snapshot = snapshot_from(
@@ -357,6 +358,7 @@ fn codex_session_summary_exposes_known_or_request_transcript_path() {
         supports_always: false,
         transcript_path: Some(request_path.clone()),
         tool_input: None,
+        risk_level: None,
     }];
     let known_sessions = HashMap::from([(
         "codex-known-session".into(),

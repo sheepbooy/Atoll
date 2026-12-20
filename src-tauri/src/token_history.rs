@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 use crate::local_time::{current_local_day_key, format_local_day_key};
 use crate::{AgentKind, AppState, TokenUsage};
 
-const HISTORY_VERSION: u32 = 2;
+const HISTORY_VERSION: u32 = 3;
 const RETENTION_DAYS: i64 = 365;
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, Default, PartialEq, Eq)]
@@ -72,6 +72,10 @@ struct TokenDayRecord {
     by_agent: HashMap<String, TokenUsageRecord>,
     #[serde(default)]
     by_model: HashMap<String, TokenUsageRecord>,
+    #[serde(default)]
+    by_project: HashMap<String, TokenUsageRecord>,
+    #[serde(default)]
+    by_project_model: HashMap<String, HashMap<String, TokenUsageRecord>>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
@@ -91,6 +95,10 @@ pub struct TokenHistoryDay {
     pub by_agent: HashMap<String, TokenUsageRecord>,
     #[serde(default)]
     pub by_model: HashMap<String, TokenUsageRecord>,
+    #[serde(default)]
+    pub by_project: HashMap<String, TokenUsageRecord>,
+    #[serde(default)]
+    pub by_project_model: HashMap<String, HashMap<String, TokenUsageRecord>>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -197,6 +205,23 @@ pub(crate) fn build_agent_by_session(state: &AppState) -> HashMap<String, String
         .unwrap_or_default()
 }
 
+pub(crate) fn build_project_by_session(state: &AppState) -> HashMap<String, String> {
+    state
+        .known_sessions
+        .lock()
+        .map(|sessions| {
+            sessions
+                .iter()
+                .filter_map(|(sid, info)| {
+                    let trimmed = info.cwd.trim().trim_end_matches(['/', '\\']);
+                    (!trimmed.is_empty() && trimmed != ".")
+                        .then(|| (sid.clone(), trimmed.to_string()))
+                })
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
 fn sum_by_agent_usage(by_agent: &HashMap<String, TokenUsageRecord>) -> TokenUsageRecord {
     let mut total = TokenUsageRecord::default();
     for usage in by_agent.values() {
@@ -227,6 +252,7 @@ fn aggregate_day_record(
     session_usage: &HashMap<String, TokenUsage>,
     session_usage_by_model: &HashMap<String, HashMap<String, TokenUsage>>,
     agent_by_session: &HashMap<String, String>,
+    project_by_session: &HashMap<String, String>,
 ) -> TokenDayRecord {
     let mut record = TokenDayRecord::default();
 
@@ -242,16 +268,35 @@ fn aggregate_day_record(
             .by_agent
             .entry(agent_key)
             .or_default()
-            .add_assign(TokenUsageRecord::from(*usage));
+            .add_assign(usage_record);
+
+        if let Some(project) = project_by_session.get(session_id) {
+            record
+                .by_project
+                .entry(project.clone())
+                .or_default()
+                .add_assign(usage_record);
+        }
     }
 
-    for usage_by_model in session_usage_by_model.values() {
+    for (session_id, usage_by_model) in session_usage_by_model {
+        let project = project_by_session.get(session_id);
         for (model_id, usage) in usage_by_model {
+            let rec = TokenUsageRecord::from(*usage);
             record
                 .by_model
                 .entry(model_id.clone())
                 .or_default()
-                .add_assign(TokenUsageRecord::from(*usage));
+                .add_assign(rec);
+            if let Some(project) = project {
+                record
+                    .by_project_model
+                    .entry(project.clone())
+                    .or_default()
+                    .entry(model_id.clone())
+                    .or_default()
+                    .add_assign(rec);
+            }
         }
     }
 
@@ -273,10 +318,27 @@ fn merge_day_records(existing: &TokenDayRecord, incoming: &TokenDayRecord) -> To
         *entry = entry.component_wise_max(*incoming_usage);
     }
 
+    let mut by_project = existing.by_project.clone();
+    for (project, incoming_usage) in &incoming.by_project {
+        let entry = by_project.entry(project.clone()).or_default();
+        *entry = entry.component_wise_max(*incoming_usage);
+    }
+
+    let mut by_project_model = existing.by_project_model.clone();
+    for (project, models) in &incoming.by_project_model {
+        let project_entry = by_project_model.entry(project.clone()).or_default();
+        for (model_id, incoming_usage) in models {
+            let model_entry = project_entry.entry(model_id.clone()).or_default();
+            *model_entry = model_entry.component_wise_max(*incoming_usage);
+        }
+    }
+
     TokenDayRecord {
         usage,
         by_agent,
         by_model,
+        by_project,
+        by_project_model,
     }
 }
 
@@ -312,8 +374,13 @@ pub(crate) fn sync_today_to_history(state: &AppState) -> Result<(), String> {
         .map_err(|error| error.to_string())?
         .clone();
     let agent_by_session = build_agent_by_session(state);
-    let mut record =
-        aggregate_day_record(&session_usage, &session_usage_by_model, &agent_by_session);
+    let project_by_session = build_project_by_session(state);
+    let mut record = aggregate_day_record(
+        &session_usage,
+        &session_usage_by_model,
+        &agent_by_session,
+        &project_by_session,
+    );
     let startup_floor = *state
         .startup_daily_floor
         .lock()
@@ -364,7 +431,13 @@ pub(crate) fn flush_day_to_history(state: &AppState, day_key: &str) -> Result<()
         return Ok(());
     }
     let agent_by_session = build_agent_by_session(state);
-    let record = aggregate_day_record(&session_usage, &session_usage_by_model, &agent_by_session);
+    let project_by_session = build_project_by_session(state);
+    let record = aggregate_day_record(
+        &session_usage,
+        &session_usage_by_model,
+        &agent_by_session,
+        &project_by_session,
+    );
     let mut file = load_history_file();
     if let Some(existing) = file.days.get(day_key) {
         let merged = merge_day_records(existing, &record);
@@ -430,6 +503,8 @@ pub fn get_token_history(days: u32) -> Result<TokenHistoryResponse, String> {
                 usage: repaired.usage,
                 by_agent: repaired.by_agent.clone(),
                 by_model: repaired.by_model.clone(),
+                by_project: repaired.by_project.clone(),
+                by_project_model: repaired.by_project_model.clone(),
             });
         } else {
             result.push(TokenHistoryDay {
@@ -437,6 +512,8 @@ pub fn get_token_history(days: u32) -> Result<TokenHistoryResponse, String> {
                 usage: TokenUsageRecord::default(),
                 by_agent: HashMap::new(),
                 by_model: HashMap::new(),
+                by_project: HashMap::new(),
+                by_project_model: HashMap::new(),
             });
         }
     }
@@ -496,8 +573,12 @@ mod tests {
             ("s2".into(), "codex".into()),
         ]);
 
-        let record =
-            aggregate_day_record(&session_usage, &session_usage_by_model, &agent_by_session);
+        let record = aggregate_day_record(
+            &session_usage,
+            &session_usage_by_model,
+            &agent_by_session,
+            &HashMap::new(),
+        );
         assert_eq!(record.usage.input_tokens, 300);
         assert_eq!(
             record.by_model.get("claude-sonnet").unwrap().input_tokens,
@@ -517,7 +598,12 @@ mod tests {
             ("s2".into(), "codex".into()),
         ]);
 
-        let record = aggregate_day_record(&session_usage, &HashMap::new(), &agent_by_session);
+        let record = aggregate_day_record(
+            &session_usage,
+            &HashMap::new(),
+            &agent_by_session,
+            &HashMap::new(),
+        );
         assert_eq!(record.usage.input_tokens, 300);
         assert_eq!(record.usage.output_tokens, 130);
         assert_eq!(record.by_agent.get("claude").unwrap().input_tokens, 100);
@@ -540,6 +626,8 @@ mod tests {
                     },
                     by_agent: HashMap::new(),
                     by_model: HashMap::new(),
+                    by_project: HashMap::new(),
+                    by_project_model: HashMap::new(),
                 },
             ),
             (format_local_day_key(today), TokenDayRecord::default()),
@@ -613,6 +701,8 @@ mod tests {
                 ),
             ]),
             by_model: HashMap::new(),
+            by_project: HashMap::new(),
+            by_project_model: HashMap::new(),
         };
         let expected = sum_by_agent_usage(&record.by_agent);
 
@@ -650,6 +740,8 @@ mod tests {
                 ),
             ]),
             by_model: HashMap::new(),
+            by_project: HashMap::new(),
+            by_project_model: HashMap::new(),
         };
 
         // Simulate post-restart with only partial data recovered
@@ -670,6 +762,8 @@ mod tests {
                 },
             )]),
             by_model: HashMap::new(),
+            by_project: HashMap::new(),
+            by_project_model: HashMap::new(),
         };
 
         let merged = merge_day_records(&existing, &incoming);
@@ -706,6 +800,8 @@ mod tests {
             },
             by_agent: HashMap::new(),
             by_model: HashMap::new(),
+            by_project: HashMap::new(),
+            by_project_model: HashMap::new(),
         }
     }
 
@@ -856,6 +952,8 @@ mod tests {
                             },
                         ),
                     ]),
+                    by_project: HashMap::new(),
+                    by_project_model: HashMap::new(),
                 },
             )]),
         };
@@ -866,5 +964,44 @@ mod tests {
         assert!(!ids.contains(crate::pricing::UNKNOWN_MODEL));
 
         cleanup_history_paths(&history_path);
+    }
+
+    #[test]
+    fn v2_history_deserializes_and_aggregates_by_project() {
+        let v2_json = r#"{
+            "version": 2,
+            "timezone": "UTC",
+            "days": {
+                "2026-10-01": {
+                    "inputTokens": 100,
+                    "outputTokens": 50,
+                    "byAgent": { "claude": { "inputTokens": 100, "outputTokens": 50 } },
+                    "byModel": { "claude-sonnet": { "inputTokens": 100, "outputTokens": 50 } }
+                }
+            }
+        }"#;
+        let parsed: TokenHistoryFile = serde_json::from_str(v2_json).expect("v2 parses");
+        let day = parsed.days.get("2026-10-01").unwrap();
+        assert!(day.by_project.is_empty());
+        assert!(day.by_project_model.is_empty());
+
+        let usage = HashMap::from([("s1".into(), sample_usage(300, 100))]);
+        let by_model = HashMap::from([(
+            "s1".into(),
+            HashMap::from([("claude-sonnet".into(), sample_usage(300, 100))]),
+        )]);
+        let agents = HashMap::from([("s1".into(), "claude".into())]);
+        let projects = HashMap::from([("s1".into(), "/work/atoll".into())]);
+        let agg = aggregate_day_record(&usage, &by_model, &agents, &projects);
+        assert_eq!(agg.by_project.get("/work/atoll").unwrap().input_tokens, 300);
+        assert_eq!(
+            agg.by_project_model
+                .get("/work/atoll")
+                .unwrap()
+                .get("claude-sonnet")
+                .unwrap()
+                .output_tokens,
+            100
+        );
     }
 }

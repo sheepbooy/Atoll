@@ -74,6 +74,23 @@ impl Default for ReminderSettings {
         }
     }
 }
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct FocusSession {
+    pub active: bool,
+    pub ends_at: Option<i64>,
+    pub duration_secs: i64,
+    pub allow_danger_interrupt: bool,
+    pub deferred_approvals: u32,
+    pub completed_turns: u32,
+}
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FocusSessionEnded {
+    pub duration_secs: i64,
+    pub deferred_approvals: u32,
+    pub completed_turns: u32,
+}
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ReminderSnapshot {
@@ -81,6 +98,8 @@ pub struct ReminderSnapshot {
     pub occurrences: Vec<ReminderOccurrence>,
     pub settings: ReminderSettings,
     pub revision: i64,
+    #[serde(default)]
+    pub focus: FocusSession,
 }
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -438,6 +457,7 @@ fn load(conn: &Connection) -> Result<ReminderSnapshot, String> {
             .optional()
             .map_err(|e| e.to_string())?
             .unwrap_or(0),
+        focus: FocusSession::default(),
     })
 }
 fn save(conn: &mut Connection, snapshot: &ReminderSnapshot) -> Result<(), String> {
@@ -476,8 +496,17 @@ pub struct ReminderService {
     epoch: Mutex<u64>,
     wake: Condvar,
     ready: AtomicBool,
+    focus: Mutex<FocusSession>,
 }
 impl ReminderService {
+    pub(crate) fn current_focus(&self) -> FocusSession {
+        self.focus.lock().unwrap_or_else(|e| e.into_inner()).clone()
+    }
+    fn notify_scheduler(&self) {
+        let mut epoch = self.epoch.lock().unwrap_or_else(|e| e.into_inner());
+        *epoch = epoch.wrapping_add(1);
+        self.wake.notify_one();
+    }
     fn access<R>(&self, f: impl FnOnce(&mut Connection) -> Result<R, String>) -> Result<R, String> {
         let mut connection = self.gate.lock().map_err(|e| e.to_string())?;
         if connection.is_none() {
@@ -486,23 +515,101 @@ impl ReminderService {
         f(connection.as_mut().unwrap())
     }
     pub fn snapshot(&self) -> Result<ReminderSnapshot, String> {
-        self.access(|conn| load(conn))
+        let mut snap = self.access(|conn| load(conn))?;
+        snap.focus = self.current_focus();
+        Ok(snap)
     }
     fn mutate(
         &self,
         f: impl FnOnce(&mut ReminderSnapshot) -> Result<(), String>,
     ) -> Result<ReminderSnapshot, String> {
-        let snapshot = self.access(|conn| {
+        let mut snapshot = self.access(|conn| {
             let mut s = load(conn)?;
             f(&mut s)?;
             s.revision = s.revision.saturating_add(1);
             save(conn, &s)?;
             Ok(s)
         })?;
-        let mut epoch = self.epoch.lock().unwrap_or_else(|e| e.into_inner());
-        *epoch = epoch.wrapping_add(1);
-        self.wake.notify_one();
+        snapshot.focus = self.current_focus();
+        self.notify_scheduler();
         Ok(snapshot)
+    }
+}
+pub(crate) fn focus_silences_request(
+    focus: &FocusSession,
+    risk: Option<crate::risk_patterns::RiskLevel>,
+    now: i64,
+) -> bool {
+    if !focus.active {
+        return false;
+    }
+    if focus.ends_at.is_none_or(|end| end <= now) {
+        return false;
+    }
+    if focus.allow_danger_interrupt && matches!(risk, Some(crate::risk_patterns::RiskLevel::Danger))
+    {
+        return false;
+    }
+    true
+}
+pub(crate) fn expire_focus_if_due(focus: &mut FocusSession, now: i64) -> Option<FocusSessionEnded> {
+    if focus.active && focus.ends_at.is_some_and(|end| end <= now) {
+        let ended = FocusSessionEnded {
+            duration_secs: focus.duration_secs,
+            deferred_approvals: focus.deferred_approvals,
+            completed_turns: focus.completed_turns,
+        };
+        *focus = FocusSession::default();
+        return Some(ended);
+    }
+    None
+}
+pub(crate) fn should_silence_approval(
+    app: &AppHandle,
+    risk: Option<crate::risk_patterns::RiskLevel>,
+) -> bool {
+    let service = app.state::<ReminderService>();
+    let now = Utc::now().timestamp();
+    let (silence, expired) = {
+        let mut focus = service.focus.lock().unwrap_or_else(|e| e.into_inner());
+        let expired = expire_focus_if_due(&mut focus, now);
+        if expired.is_some() {
+            (false, expired)
+        } else if focus_silences_request(&focus, risk, now) {
+            focus.deferred_approvals = focus.deferred_approvals.saturating_add(1);
+            (true, None)
+        } else {
+            (false, None)
+        }
+    };
+    if let Some(ended) = expired {
+        if let Ok(snap) = service.snapshot() {
+            let _ = app.emit("reminders-changed", &snap);
+        }
+        let _ = app.emit("focus-session-ended", &ended);
+    } else if silence {
+        if let Ok(snap) = service.snapshot() {
+            let _ = app.emit("reminders-changed", &snap);
+        }
+    }
+    silence
+}
+pub(crate) fn record_focus_turn_completed(app: &AppHandle) {
+    let service = app.state::<ReminderService>();
+    let now = Utc::now().timestamp();
+    let updated = {
+        let mut focus = service.focus.lock().unwrap_or_else(|e| e.into_inner());
+        if focus.active && focus.ends_at.is_some_and(|end| end > now) {
+            focus.completed_turns = focus.completed_turns.saturating_add(1);
+            true
+        } else {
+            false
+        }
+    };
+    if updated {
+        if let Ok(snap) = service.snapshot() {
+            let _ = app.emit("reminders-changed", &snap);
+        }
     }
 }
 fn tick<T: TimeZone>(
@@ -570,6 +677,11 @@ fn tick<T: TimeZone>(
 }
 /// None means wait indefinitely for a mutation: pending already-alerted items do not poll.
 fn scheduler_wait(snapshot: &ReminderSnapshot, now: i64) -> Option<Duration> {
+    let focus_end = snapshot
+        .focus
+        .active
+        .then_some(snapshot.focus.ends_at)
+        .flatten();
     snapshot
         .reminders
         .iter()
@@ -582,6 +694,7 @@ fn scheduler_wait(snapshot: &ReminderSnapshot, now: i64) -> Option<Duration> {
                 .filter(|o| o.completed_at.is_none() && !o.alerted)
                 .map(|o| o.snoozed_until.unwrap_or(o.due_at)),
         )
+        .chain(focus_end)
         .min()
         .map(|at| Duration::from_secs((at - now).clamp(1, 30) as u64))
 }
@@ -602,17 +715,28 @@ pub fn start(app: AppHandle) {
             continue;
         }
         let now = Utc::now().timestamp();
+        let focus_ended = {
+            let mut focus = service.focus.lock().unwrap_or_else(|e| e.into_inner());
+            expire_focus_if_due(&mut focus, now)
+        };
         let result = service.access(|conn| {
             let mut snapshot = load(conn)?;
             let before = serde_json::to_string(&snapshot).map_err(|e| e.to_string())?;
             let due = tick(&mut snapshot, now, &Local)?;
-            if serde_json::to_string(&snapshot).map_err(|e| e.to_string())? != before {
+            let changed = serde_json::to_string(&snapshot).map_err(|e| e.to_string())? != before;
+            if changed {
                 snapshot.revision = snapshot.revision.saturating_add(1);
                 save(conn, &snapshot)?;
+            }
+            snapshot.focus = service.current_focus();
+            if changed || focus_ended.is_some() {
                 let _ = app.emit("reminders-changed", &snapshot);
             }
             Ok((snapshot, due))
         });
+        if let Some(ended) = focus_ended {
+            let _ = app.emit("focus-session-ended", &ended);
+        }
         let delay = match result {
             Ok((snapshot, due)) => {
                 if !due.is_empty() {
@@ -829,6 +953,60 @@ pub fn set_reminder_settings(
         Ok(())
     })?;
     let _ = app.emit("reminders-changed", &s);
+    Ok(s)
+}
+#[tauri::command]
+pub fn start_focus_session(
+    app: AppHandle,
+    service: tauri::State<'_, ReminderService>,
+    minutes: u32,
+    allow_danger_interrupt: bool,
+) -> Result<ReminderSnapshot, String> {
+    let clamped = minutes.clamp(1, 240);
+    let duration_secs = i64::from(clamped) * 60;
+    let now = Utc::now().timestamp();
+    {
+        let mut focus = service.focus.lock().unwrap_or_else(|e| e.into_inner());
+        *focus = FocusSession {
+            active: true,
+            ends_at: Some(now + duration_secs),
+            duration_secs,
+            allow_danger_interrupt,
+            deferred_approvals: 0,
+            completed_turns: 0,
+        };
+    }
+    service.ready.store(true, Ordering::Release);
+    service.notify_scheduler();
+    let s = service.snapshot()?;
+    let _ = app.emit("reminders-changed", &s);
+    Ok(s)
+}
+#[tauri::command]
+pub fn stop_focus_session(
+    app: AppHandle,
+    service: tauri::State<'_, ReminderService>,
+) -> Result<ReminderSnapshot, String> {
+    let ended = {
+        let mut focus = service.focus.lock().unwrap_or_else(|e| e.into_inner());
+        if focus.active {
+            let summary = FocusSessionEnded {
+                duration_secs: focus.duration_secs,
+                deferred_approvals: focus.deferred_approvals,
+                completed_turns: focus.completed_turns,
+            };
+            *focus = FocusSession::default();
+            Some(summary)
+        } else {
+            None
+        }
+    };
+    service.notify_scheduler();
+    let s = service.snapshot()?;
+    let _ = app.emit("reminders-changed", &s);
+    if let Some(summary) = ended {
+        let _ = app.emit("focus-session-ended", &summary);
+    }
     Ok(s)
 }
 
@@ -1110,5 +1288,40 @@ mod tests {
                 .unwrap()
                 .timestamp()
         );
+    }
+
+    #[test]
+    fn focus_mode_respects_risk_policy_and_expires_with_summary() {
+        let mut focus = FocusSession {
+            active: true,
+            ends_at: Some(1_000),
+            duration_secs: 1_500,
+            allow_danger_interrupt: true,
+            deferred_approvals: 2,
+            completed_turns: 3,
+        };
+        assert!(focus_silences_request(&focus, None, 900));
+        assert!(focus_silences_request(
+            &focus,
+            Some(crate::risk_patterns::RiskLevel::Caution),
+            900,
+        ));
+        assert!(!focus_silences_request(
+            &focus,
+            Some(crate::risk_patterns::RiskLevel::Danger),
+            900,
+        ));
+        focus.allow_danger_interrupt = false;
+        assert!(focus_silences_request(
+            &focus,
+            Some(crate::risk_patterns::RiskLevel::Danger),
+            900,
+        ));
+        assert!(expire_focus_if_due(&mut focus, 999).is_none());
+        let ended = expire_focus_if_due(&mut focus, 1_000).expect("should expire at ends_at");
+        assert_eq!(ended.duration_secs, 1_500);
+        assert_eq!(ended.deferred_approvals, 2);
+        assert_eq!(ended.completed_turns, 3);
+        assert!(!focus.active);
     }
 }

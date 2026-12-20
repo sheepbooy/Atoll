@@ -39,7 +39,12 @@ pub(crate) fn antigravity_logs() -> Vec<(String, PathBuf)> {
         }
     }
     ids.into_iter()
-        .filter_map(|id| find_antigravity_log(&root, &id).ok().flatten().map(|path| (id, path)))
+        .filter_map(|id| {
+            find_antigravity_log(&root, &id)
+                .ok()
+                .flatten()
+                .map(|path| (id, path))
+        })
         .collect()
 }
 
@@ -106,7 +111,8 @@ pub(crate) fn dsh_logs() -> Vec<(String, PathBuf)> {
         for entry in sessions.flatten() {
             let name = entry.file_name();
             let Some(id) = name.to_str().filter(|name| {
-                name.strip_prefix("session-").is_some_and(is_conversation_uuid)
+                name.strip_prefix("session-")
+                    .is_some_and(is_conversation_uuid)
             }) else {
                 continue;
             };
@@ -117,7 +123,9 @@ pub(crate) fn dsh_logs() -> Vec<(String, PathBuf)> {
             }
         }
     }
-    logs.into_iter().filter_map(|(id, path)| Some((id, path?))).collect()
+    logs.into_iter()
+        .filter_map(|(id, path)| Some((id, path?)))
+        .collect()
 }
 
 fn find_dsh_log(root: &Path, session_id: &str) -> Result<Option<PathBuf>, String> {

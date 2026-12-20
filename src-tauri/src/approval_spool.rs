@@ -11,14 +11,14 @@
 //! id (and decided rows never regress). Spool files older than the history
 //! retention window are dropped instead of imported.
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::approval_history::{self, ApprovalHistoryEntry, HistoryStatus};
 use crate::hook_bridge;
-use crate::{AgentKind, PermissionRequest};
+use crate::PermissionRequest;
 
 #[derive(Debug, Deserialize, Serialize)]
 struct SpoolRecord {
@@ -136,6 +136,7 @@ fn spool_record_to_entry(record: &SpoolRecord, file_stem: &str) -> Option<Approv
 mod tests {
     use super::*;
     use crate::approval_history::{query_history, ApprovalHistoryQuery};
+    use std::path::Path;
 
     fn with_temp_dirs(test_name: &str) -> (std::sync::MutexGuard<'static, ()>, PathBuf, PathBuf) {
         let guard = crate::approval_history::approval_history_env_lock();

@@ -14,3 +14,4 @@ export * from "./clipboard";
 export * from "./fileStation";
 export * from "./settings";
 export * from "./capture";
+export * from "./sessions";

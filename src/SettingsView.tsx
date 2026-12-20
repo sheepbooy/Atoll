@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { AppLanguage } from "./i18n";
 import type { UsageDisplayMode } from "./displayPrefs";
@@ -45,6 +46,9 @@ export interface SettingsViewProps {
   clipboardHistoryEnabled: boolean;
   noticeModeLabel: string;
   shortcutsEnabled: boolean;
+  offlineMode?: boolean;
+  onChangeOfflineMode?: (enabled: boolean) => void;
+  onExportDiagnostics?: () => Promise<string | null>;
 }
 
 export function SettingsView({
@@ -79,8 +83,12 @@ export function SettingsView({
   clipboardHistoryEnabled,
   noticeModeLabel,
   shortcutsEnabled,
+  offlineMode = false,
+  onChangeOfflineMode,
+  onExportDiagnostics,
 }: SettingsViewProps) {
   const { t } = useTranslation("settings");
+  const [diagExported, setDiagExported] = useState(false);
 
   return (
     <div className="settings-view" data-no-drag>
@@ -95,6 +103,39 @@ export function SettingsView({
             disabled={launchAtLoginBusy}
             onChange={onChangeLaunchAtLogin}
           />
+          {onChangeOfflineMode ? (
+            <SettingsToggle
+              label={t("general.offlineModeLabel")}
+              desc={t("general.offlineModeDesc")}
+              checked={offlineMode}
+              onChange={onChangeOfflineMode}
+            />
+          ) : null}
+          {onExportDiagnostics ? (
+            <div className="settings-card">
+              <div className="settings-card-head">
+                <span className="settings-card-title">{t("general.diagnosticsLabel")}</span>
+                <button
+                  type="button"
+                  className="settings-segment is-active"
+                  onClick={() => {
+                    onExportDiagnostics()
+                      .then((path) => {
+                        if (path) {
+                          setDiagExported(true);
+                          window.setTimeout(() => setDiagExported(false), 2500);
+                        }
+                      })
+                      .catch(() => undefined);
+                  }}
+                  data-no-drag
+                >
+                  {diagExported ? t("general.diagnosticsExported") : t("general.diagnosticsExport")}
+                </button>
+              </div>
+              <span className="settings-card-desc">{t("general.diagnosticsDesc")}</span>
+            </div>
+          ) : null}
         </div>
 
         <div className="settings-section">

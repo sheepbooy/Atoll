@@ -56,6 +56,7 @@ fn active_session_tokens_only_sum_visible_sessions() {
         supports_always: false,
         transcript_path: None,
         tool_input: None,
+        risk_level: None,
     }];
     let token_usage = HashMap::from([
         (

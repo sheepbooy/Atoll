@@ -43,6 +43,7 @@ pub fn seed_approval_demo(app: &AppHandle, state: &AppState) {
         supports_always: true,
         transcript_path: None,
         tool_input: None,
+        risk_level: None,
     };
 
     let history = [
@@ -82,6 +83,7 @@ pub fn seed_approval_demo(app: &AppHandle, state: &AppState) {
                 supports_always: false,
                 transcript_path: None,
                 tool_input: None,
+                risk_level: None,
             });
         }
     }
@@ -163,6 +165,7 @@ pub fn seed_plan_question_demo(app: &AppHandle, state: &AppState) {
         supports_always: false,
         transcript_path: None,
         tool_input: Some(plan_question_tool_input()),
+        risk_level: None,
     };
 
     {
@@ -202,6 +205,7 @@ pub fn seed_plan_approval_demo(app: &AppHandle, state: &AppState) {
         supports_always: false,
         transcript_path: None,
         tool_input: Some(plan_approval_tool_input()),
+        risk_level: None,
     };
 
     {

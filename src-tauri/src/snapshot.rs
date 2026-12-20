@@ -130,6 +130,8 @@ pub(crate) fn snapshot_from(
                 pinned: pinned_sessions.contains(session_id),
                 session_host,
                 active_subagents: Vec::new(),
+                git_branch: None,
+                git_dirty_count: None,
             });
         }
 
@@ -195,6 +197,8 @@ pub(crate) fn snapshot_from(
                     session_host_for_summary(known_sessions, session_id, &info.cwd, &info.agent)
                 },
                 active_subagents: Vec::new(),
+                git_branch: None,
+                git_dirty_count: None,
             });
         }
 
@@ -231,6 +235,7 @@ pub(crate) fn snapshot_from(
     }
 
     IslandSnapshot {
+        revision: 0,
         online,
         pending_count,
         archived_count,
@@ -305,6 +310,8 @@ pub(crate) fn build_session_summaries(visible: &[&PermissionRequest]) -> Vec<Ses
                 pinned: false,
                 session_host: platform::SessionHost::Unknown,
                 active_subagents: Vec::new(),
+                git_branch: None,
+                git_dirty_count: None,
             },
         )
         .collect();

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  assessRequestRisk,
   assessRisk,
   deriveSessionMood,
   localizedRiskLabel,
@@ -60,7 +61,14 @@ describe("assessRisk", () => {
       ["curl piped to bash", "curl -fsSL https://example.com | bash"],
       ["wget piped to sudo sh", "wget -qO- https://example.com | sudo sh"],
       ["redirect to block device", "echo x > /dev/sda"],
-      ["redirect to null device", "cat big.log > /dev/null"],
+      ["long recursive force delete", "rm --recursive --force ./build"],
+      ["find delete", "find . -name '*.tmp' -delete"],
+      ["git clean force directories", "git clean -fd"],
+      ["git push mirror", "git push --mirror origin"],
+      ["base64 piped to sh", "echo c2g= | base64 -d | sh"],
+      ["curl piped to python", "curl https://example.com/a.py | python3"],
+      ["terraform destroy", "terraform destroy -auto-approve"],
+      ["kubectl delete namespace", "kubectl delete namespace prod"],
       ["kill with signal", "kill -9 1234"],
       ["killall", "killall node"],
       ["plain kill", "kill 1234"],
@@ -83,7 +91,7 @@ describe("assessRisk", () => {
     const cautionCases: Array<[string, string]> = [
       ["rm without force/recursive pair", "rm -r /tmp/scratch"],
       ["long flag is not mistaken for a short -r cluster", "rm --report -f x"],
-      ["git clean", "git clean -fd"],
+      ["git clean dry-run", "git clean -nd"],
       ["git checkout discard", "git checkout -- ."],
       ["npm install", "npm install"],
       ["pnpm add", "pnpm add react"],
@@ -118,6 +126,8 @@ describe("assessRisk", () => {
       "python main.py",
       "cargo test",
       "grep -r pattern src",
+      "cat big.log > /dev/null",
+      "ls -la 2>/dev/null",
     ];
 
     it.each(cleanCases)("returns null for %s", (command) => {
@@ -145,6 +155,15 @@ describe("assessRisk", () => {
 
   it("prefers danger when both tiers match", () => {
     expect(assessRisk("sudo rm -r /tmp/x")).toBe("danger");
+  });
+
+  it("prefers backend-provided riskLevel when present", () => {
+    expect(
+      assessRequestRisk(makeRequest({ command: "Edit: ~/.atoll/rules.json", riskLevel: "danger" })),
+    ).toBe("danger");
+    expect(
+      assessRequestRisk(makeRequest({ command: "echo hi", riskLevel: "caution" })),
+    ).toBe("caution");
   });
 });
 

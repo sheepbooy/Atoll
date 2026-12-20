@@ -1,5 +1,5 @@
 use serde_json::{json, Value};
-use tauri::{AppHandle, Emitter, Manager};
+use tauri::{AppHandle, Manager};
 
 use super::*;
 
@@ -17,7 +17,7 @@ pub(crate) fn route_claude_request(
         .unwrap_or("PreToolUse")
         .to_string();
 
-    crate::debug_agent::log(
+    crate::diagnostics::debug_log(
         "H-C",
         "hook_bridge.rs:route_claude_request",
         "claude hook received",
@@ -115,7 +115,7 @@ pub(crate) fn route_codex_request(
         .unwrap_or("PermissionRequest")
         .to_string();
 
-    crate::debug_agent::log(
+    crate::diagnostics::debug_log(
         "H-C",
         "hook_bridge.rs:route_codex_request",
         "codex hook received",
@@ -210,7 +210,7 @@ pub(crate) fn route_zcode_request(
         .unwrap_or("PermissionRequest")
         .to_string();
 
-    crate::debug_agent::log(
+    crate::diagnostics::debug_log(
         "H-C",
         "hook_bridge.rs:route_zcode_request",
         "zcode hook received",
@@ -297,7 +297,7 @@ pub(crate) fn route_gemini_request(
         .unwrap_or("BeforeTool")
         .to_string();
 
-    crate::debug_agent::log(
+    crate::diagnostics::debug_log(
         "H-C",
         "hook_bridge.rs:route_gemini_request",
         "gemini hook received",
@@ -391,7 +391,7 @@ pub(crate) fn route_opencode_request(
         .unwrap_or("PermissionRequest")
         .to_string();
 
-    crate::debug_agent::log(
+    crate::diagnostics::debug_log(
         "H-C",
         "hook_bridge.rs:route_opencode_request",
         "opencode hook received",
@@ -441,7 +441,7 @@ pub(crate) fn route_dsh_request(
         .unwrap_or("PermissionRequest")
         .to_string();
 
-    crate::debug_agent::log(
+    crate::diagnostics::debug_log(
         "H-C",
         "hook_bridge.rs:route_dsh_request",
         "dsh hook received",
@@ -535,7 +535,7 @@ pub(crate) fn route_pi_request(
         .unwrap_or("PermissionRequest")
         .to_string();
 
-    crate::debug_agent::log(
+    crate::diagnostics::debug_log(
         "H-C",
         "hook_bridge.rs:route_pi_request",
         "pi hook received",
@@ -756,7 +756,7 @@ pub(crate) fn observe_cursor_session(
         }
     }
     // #region agent log
-    crate::debug_agent::log(
+    crate::diagnostics::debug_log(
         "H-E",
         "hook_bridge.rs:observe_cursor_session",
         "cursor session observed",
@@ -808,7 +808,7 @@ pub(crate) fn route_cursor_request(
         .to_string();
 
     // #region agent log
-    crate::debug_agent::log(
+    crate::diagnostics::debug_log(
         "H-D",
         "hook_bridge.rs:route_cursor_request",
         "cursor hook received",

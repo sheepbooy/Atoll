@@ -61,6 +61,9 @@ pub(crate) fn fetch_cached_lyrics(
             return Some(lines);
         }
     }
+    if crate::load_offline_mode() {
+        return None;
+    }
     let artist = track.artist.as_deref().unwrap_or("");
     let title = track.title.as_deref().unwrap_or("");
     if title.is_empty() && artist.is_empty() {

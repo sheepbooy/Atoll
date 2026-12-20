@@ -690,6 +690,7 @@ pub fn set_island_window_frame_now(
     Ok(())
 }
 
+#[allow(dead_code)]
 pub fn set_island_window_frame(
     window: &tauri::WebviewWindow,
     position: LogicalPosition<f64>,
@@ -704,14 +705,8 @@ pub fn set_island_window_frame(
 
     let frame_window = window.clone();
     window.run_on_main_thread(move || {
-        let _ = set_island_window_frame_now(
-            &frame_window,
-            position,
-            size,
-            scale_factor,
-            home,
-            None,
-        );
+        let _ =
+            set_island_window_frame_now(&frame_window, position, size, scale_factor, home, None);
     })?;
 
     Ok(())
@@ -1309,285 +1304,50 @@ pub fn deactivate_atoll_app(app: &AppHandle) {
 }
 
 pub fn activate_codex_app(app: &AppHandle) -> Result<(), String> {
-    focus_codex_app_impl(app, false)
+    focus_macos_app(app, "Codex", CODEX_DESKTOP_BUNDLE_IDS, false)
 }
 
 pub fn focus_codex_app(app: &AppHandle) -> Result<(), String> {
-    focus_codex_app_impl(app, true)
-}
-
-fn focus_codex_app_impl(app: &AppHandle, launch_if_needed: bool) -> Result<(), String> {
-    let app_for_main = app.clone();
-    run_on_main_thread_sync(app, "Codex focus", move || {
-        focus_codex_app_on_main_thread(&app_for_main, launch_if_needed)
-    })?
-}
-
-fn focus_codex_app_on_main_thread(_app: &AppHandle, launch_if_needed: bool) -> Result<(), String> {
-    deactivate_own_application();
-
-    let focused = if launch_if_needed {
-        run_open_codex() || activate_codex_by_bundle_id() || activate_codex_via_applescript()
-    } else {
-        activate_codex_by_bundle_id() || activate_codex_via_applescript()
-    };
-    if !focused {
-        return Err("Failed to focus Codex".to_string());
-    }
-
-    ensure_island_panel_visible();
-    Ok(())
-}
-
-fn run_open_codex() -> bool {
-    Command::new("/usr/bin/open")
-        .args(["-a", "Codex"])
-        .status()
-        .map(|status| status.success())
-        .unwrap_or(false)
-}
-
-fn activate_codex_via_applescript() -> bool {
-    Command::new("/usr/bin/osascript")
-        .args(["-e", r#"tell application "Codex" to activate"#])
-        .status()
-        .map(|status| status.success())
-        .unwrap_or(false)
-}
-
-fn activate_codex_by_bundle_id() -> bool {
-    const ACTIVATE_ALL_WINDOWS: usize = 1;
-    const ACTIVATE_IGNORING_OTHER_APPS: usize = 1 << 1;
-    let options = ACTIVATE_ALL_WINDOWS | ACTIVATE_IGNORING_OTHER_APPS;
-
-    unsafe {
-        let Some(running_app_class) = objc2::runtime::AnyClass::get(c"NSRunningApplication") else {
-            return false;
-        };
-
-        for bundle_id in CODEX_DESKTOP_BUNDLE_IDS {
-            let bundle = objc2_foundation::NSString::from_str(bundle_id);
-            let apps: *mut objc2::runtime::AnyObject = objc2::msg_send![
-                running_app_class,
-                runningApplicationsWithBundleIdentifier: &*bundle
-            ];
-            if apps.is_null() {
-                continue;
-            }
-
-            let count: usize = objc2::msg_send![apps, count];
-            for index in 0..count {
-                let app: *mut objc2::runtime::AnyObject =
-                    objc2::msg_send![apps, objectAtIndex: index];
-                if app.is_null() {
-                    continue;
-                }
-
-                let ok: objc2::runtime::Bool = objc2::msg_send![app, activateWithOptions: options];
-                if ok.as_bool() {
-                    return true;
-                }
-            }
-        }
-        false
-    }
+    focus_macos_app(app, "Codex", CODEX_DESKTOP_BUNDLE_IDS, true)
 }
 
 pub fn activate_claude_app(app: &AppHandle) -> Result<(), String> {
-    focus_claude_app_impl(app, false)
-}
-
-pub fn activate_zcode_app(app: &AppHandle) -> Result<(), String> {
-    focus_zcode_app_impl(app, false)
-}
-
-pub fn focus_zcode_app(app: &AppHandle) -> Result<(), String> {
-    focus_zcode_app_impl(app, true)
-}
-
-fn focus_zcode_app_impl(app: &AppHandle, launch_if_needed: bool) -> Result<(), String> {
-    let app_for_main = app.clone();
-    run_on_main_thread_sync(app, "ZCode focus", move || {
-        focus_zcode_app_on_main_thread(&app_for_main, launch_if_needed)
-    })?
-}
-
-fn focus_zcode_app_on_main_thread(_app: &AppHandle, launch_if_needed: bool) -> Result<(), String> {
-    deactivate_own_application();
-
-    let focused = if launch_if_needed {
-        run_open_zcode() || activate_zcode_by_bundle_id() || activate_zcode_via_applescript()
-    } else {
-        activate_zcode_by_bundle_id() || activate_zcode_via_applescript()
-    };
-    if !focused {
-        return Err("Failed to focus ZCode".to_string());
-    }
-
-    ensure_island_panel_visible();
-    Ok(())
-}
-
-fn run_open_zcode() -> bool {
-    Command::new("/usr/bin/open")
-        .args(["-a", "ZCode"])
-        .status()
-        .map(|status| status.success())
-        .unwrap_or(false)
-}
-
-fn activate_zcode_via_applescript() -> bool {
-    Command::new("/usr/bin/osascript")
-        .args(["-e", r#"tell application "ZCode" to activate"#])
-        .status()
-        .map(|status| status.success())
-        .unwrap_or(false)
-}
-
-fn activate_zcode_by_bundle_id() -> bool {
-    const ACTIVATE_ALL_WINDOWS: usize = 1;
-    const ACTIVATE_IGNORING_OTHER_APPS: usize = 1 << 1;
-    let options = ACTIVATE_ALL_WINDOWS | ACTIVATE_IGNORING_OTHER_APPS;
-
-    unsafe {
-        let Some(running_app_class) = objc2::runtime::AnyClass::get(c"NSRunningApplication") else {
-            return false;
-        };
-
-        for bundle_id in ZCODE_DESKTOP_BUNDLE_IDS {
-            let bundle = objc2_foundation::NSString::from_str(bundle_id);
-            let apps: *mut objc2::runtime::AnyObject = objc2::msg_send![
-                running_app_class,
-                runningApplicationsWithBundleIdentifier: &*bundle
-            ];
-            if apps.is_null() {
-                continue;
-            }
-
-            let count: usize = objc2::msg_send![apps, count];
-            for index in 0..count {
-                let app: *mut objc2::runtime::AnyObject =
-                    objc2::msg_send![apps, objectAtIndex: index];
-                if app.is_null() {
-                    continue;
-                }
-
-                let ok: objc2::runtime::Bool = objc2::msg_send![app, activateWithOptions: options];
-                if ok.as_bool() {
-                    return true;
-                }
-            }
-        }
-        false
-    }
+    focus_macos_app(app, "Claude", CLAUDE_DESKTOP_BUNDLE_IDS, false)
 }
 
 pub fn focus_claude_app(app: &AppHandle) -> Result<(), String> {
-    focus_claude_app_impl(app, true)
+    focus_macos_app(app, "Claude", CLAUDE_DESKTOP_BUNDLE_IDS, true)
 }
 
-fn focus_claude_app_impl(app: &AppHandle, launch_if_needed: bool) -> Result<(), String> {
-    let app_for_main = app.clone();
-    run_on_main_thread_sync(app, "Claude focus", move || {
-        focus_claude_app_on_main_thread(&app_for_main, launch_if_needed)
-    })?
+pub fn activate_zcode_app(app: &AppHandle) -> Result<(), String> {
+    focus_macos_app(app, "ZCode", ZCODE_DESKTOP_BUNDLE_IDS, false)
 }
 
-fn focus_claude_app_on_main_thread(_app: &AppHandle, launch_if_needed: bool) -> Result<(), String> {
-    deactivate_own_application();
-
-    let focused = if launch_if_needed {
-        run_open_claude() || activate_claude_by_bundle_id() || activate_claude_via_applescript()
-    } else {
-        activate_claude_by_bundle_id() || activate_claude_via_applescript()
-    };
-    if !focused {
-        return Err("Failed to focus Claude".to_string());
-    }
-
-    // Keep the compact island visible in the menu bar after handing off focus.
-    ensure_island_panel_visible();
-    Ok(())
+pub fn focus_zcode_app(app: &AppHandle) -> Result<(), String> {
+    focus_macos_app(app, "ZCode", ZCODE_DESKTOP_BUNDLE_IDS, true)
 }
 
 pub fn focus_cursor_app(app: &AppHandle) -> Result<(), String> {
-    let app_for_main = app.clone();
-    run_on_main_thread_sync(app, "Cursor focus", move || {
-        focus_cursor_app_on_main_thread(&app_for_main, true)
-    })?
+    focus_macos_app(app, "Cursor", CURSOR_BUNDLE_IDS, true)
 }
 
-fn focus_cursor_app_on_main_thread(_app: &AppHandle, launch_if_needed: bool) -> Result<(), String> {
-    deactivate_own_application();
-
-    let focused = if launch_if_needed {
-        run_open_cursor() || activate_cursor_by_bundle_id()
-    } else {
-        activate_cursor_by_bundle_id()
-    };
-    if !focused {
-        return Err("Failed to focus Cursor".to_string());
-    }
-
-    ensure_island_panel_visible();
-    Ok(())
+pub fn focus_antigravity_app(app: &AppHandle) -> Result<(), String> {
+    focus_macos_app(app, "Antigravity", ANTIGRAVITY_BUNDLE_IDS, true)
 }
 
-fn run_open_cursor() -> bool {
-    Command::new("/usr/bin/open")
-        .args(["-a", "Cursor"])
-        .status()
-        .map(|status| status.success())
-        .unwrap_or(false)
+const ANTIGRAVITY_BUNDLE_IDS: &[&str] = &["com.google.antigravity"];
+
+#[allow(dead_code)]
+pub(crate) fn is_antigravity_app_running() -> bool {
+    is_any_bundle_running(ANTIGRAVITY_BUNDLE_IDS)
 }
 
-fn activate_cursor_by_bundle_id() -> bool {
+fn is_any_bundle_running(bundle_ids: &[&str]) -> bool {
     unsafe {
         let Some(cls) = objc2::runtime::AnyClass::get(c"NSRunningApplication") else {
             return false;
         };
-        let options: u64 = 1 << 1;
-        for bundle_id in CURSOR_BUNDLE_IDS {
-            let bundle = objc2_foundation::NSString::from_str(bundle_id);
-            let apps: *mut objc2::runtime::AnyObject = objc2::msg_send![
-                cls,
-                runningApplicationsWithBundleIdentifier: &*bundle
-            ];
-            if apps.is_null() {
-                continue;
-            }
-
-            let count: usize = objc2::msg_send![apps, count];
-            for index in 0..count {
-                let app: *mut objc2::runtime::AnyObject =
-                    objc2::msg_send![apps, objectAtIndex: index];
-                if app.is_null() {
-                    continue;
-                }
-
-                let ok: objc2::runtime::Bool = objc2::msg_send![app, activateWithOptions: options];
-                if ok.as_bool() {
-                    return true;
-                }
-            }
-        }
-        false
-    }
-}
-
-pub fn detect_cursor_session_host_from_peer_pid(pid: u32) -> SessionHost {
-    if is_in_cursor_tree(pid) {
-        return SessionHost::CursorIde;
-    }
-    SessionHost::Unknown
-}
-
-pub(crate) fn is_cursor_app_running() -> bool {
-    unsafe {
-        let Some(cls) = objc2::runtime::AnyClass::get(c"NSRunningApplication") else {
-            return false;
-        };
-        for bundle_id in CURSOR_BUNDLE_IDS {
+        for bundle_id in bundle_ids {
             let bundle = objc2_foundation::NSString::from_str(bundle_id);
             let apps: *mut objc2::runtime::AnyObject = objc2::msg_send![
                 cls,
@@ -1605,6 +1365,166 @@ pub(crate) fn is_cursor_app_running() -> bool {
     }
 }
 
+fn activate_running_app_by_bundle_or_name(bundle_ids: &[&str], app_name: &str) -> bool {
+    const ACTIVATE_ALL_WINDOWS: usize = 1;
+    const ACTIVATE_IGNORING_OTHER_APPS: usize = 1 << 1;
+    let options = ACTIVATE_ALL_WINDOWS | ACTIVATE_IGNORING_OTHER_APPS;
+    let target_name = app_name.to_lowercase();
+
+    unsafe {
+        let Some(ws_class) = objc2::runtime::AnyClass::get(c"NSWorkspace") else {
+            return false;
+        };
+        let workspace: *mut objc2::runtime::AnyObject = objc2::msg_send![ws_class, sharedWorkspace];
+        if workspace.is_null() {
+            return false;
+        }
+        let apps: *mut objc2::runtime::AnyObject = objc2::msg_send![workspace, runningApplications];
+        if apps.is_null() {
+            return false;
+        }
+        let count: usize = objc2::msg_send![apps, count];
+        for pass in 0..2 {
+            for index in 0..count {
+                let running: *mut objc2::runtime::AnyObject =
+                    objc2::msg_send![apps, objectAtIndex: index];
+                if running.is_null() {
+                    continue;
+                }
+                let matched = if pass == 0 {
+                    let bundle: *mut objc2_foundation::NSString =
+                        objc2::msg_send![running, bundleIdentifier];
+                    !bundle.is_null() && bundle_ids.contains(&(*bundle).to_string().as_str())
+                } else {
+                    let name: *mut objc2_foundation::NSString =
+                        objc2::msg_send![running, localizedName];
+                    !name.is_null() && (*name).to_string().to_lowercase() == target_name
+                };
+                if !matched {
+                    continue;
+                }
+                let _: objc2::runtime::Bool = objc2::msg_send![running, unhide];
+                let ok: objc2::runtime::Bool =
+                    objc2::msg_send![running, activateWithOptions: options];
+                if ok.as_bool() {
+                    return true;
+                }
+            }
+        }
+        false
+    }
+}
+
+fn run_open_app_by_name(app_name: &str) -> bool {
+    Command::new("/usr/bin/open")
+        .args(["-a", app_name])
+        .status()
+        .map(|status| status.success())
+        .unwrap_or(false)
+}
+
+fn activate_app_via_applescript(app_name: &str) -> bool {
+    let escaped = app_name.replace('\\', "\\\\").replace('"', "\\\"");
+    let script = format!(r#"tell application "{escaped}" to activate"#);
+    Command::new("/usr/bin/osascript")
+        .args(["-e", &script])
+        .status()
+        .map(|status| status.success())
+        .unwrap_or(false)
+}
+
+fn focus_macos_app(
+    app: &AppHandle,
+    app_name: &str,
+    bundle_ids: &[&str],
+    launch_if_needed: bool,
+) -> Result<(), String> {
+    let app_name_owned = app_name.to_string();
+    let bundles_owned: Vec<String> = bundle_ids.iter().map(|s| (*s).to_string()).collect();
+    let activated_native = run_on_main_thread_sync(app, "app focus deactivate", move || {
+        deactivate_own_application();
+        let refs: Vec<&str> = bundles_owned.iter().map(String::as_str).collect();
+        activate_running_app_by_bundle_or_name(&refs, &app_name_owned)
+    })?;
+
+    // Run `/usr/bin/open` / `osascript` off the main thread so window
+    // animations never stall. `open -a` also unminimizes and switches Spaces.
+    let focused = if launch_if_needed || !activated_native {
+        run_open_app_by_name(app_name) || activated_native || activate_app_via_applescript(app_name)
+    } else {
+        activated_native
+    };
+    if !focused {
+        return Err(format!("Failed to focus {app_name}"));
+    }
+
+    let _ = run_on_main_thread_sync(app, "ensure island visible", ensure_island_panel_visible);
+    Ok(())
+}
+
+fn detect_running_terminal_app() -> Option<String> {
+    const PREFERRED: &[&str] = &[
+        "Ghostty",
+        "iTerm2",
+        "iTerm",
+        "Warp",
+        "WezTerm",
+        "kitty",
+        "Alacritty",
+        "Hyper",
+        "Tabby",
+        "Rio",
+    ];
+    unsafe {
+        let ws_class = objc2::runtime::AnyClass::get(c"NSWorkspace")?;
+        let workspace: *mut objc2::runtime::AnyObject = objc2::msg_send![ws_class, sharedWorkspace];
+        if workspace.is_null() {
+            return None;
+        }
+        let apps: *mut objc2::runtime::AnyObject = objc2::msg_send![workspace, runningApplications];
+        if apps.is_null() {
+            return None;
+        }
+        let count: usize = objc2::msg_send![apps, count];
+        let mut names = Vec::with_capacity(count);
+        for index in 0..count {
+            let running: *mut objc2::runtime::AnyObject =
+                objc2::msg_send![apps, objectAtIndex: index];
+            if running.is_null() {
+                continue;
+            }
+            let name: *mut objc2_foundation::NSString = objc2::msg_send![running, localizedName];
+            if !name.is_null() {
+                names.push((*name).to_string());
+            }
+        }
+        for preferred in PREFERRED {
+            if names.iter().any(|n| n.eq_ignore_ascii_case(preferred)) {
+                return Some(if *preferred == "iTerm" {
+                    "iTerm2".to_string()
+                } else {
+                    (*preferred).to_string()
+                });
+            }
+        }
+        if names.iter().any(|n| n.eq_ignore_ascii_case("Terminal")) {
+            return Some("Terminal".to_string());
+        }
+        None
+    }
+}
+
+pub fn detect_cursor_session_host_from_peer_pid(pid: u32) -> SessionHost {
+    if is_in_cursor_tree(pid) {
+        return SessionHost::CursorIde;
+    }
+    SessionHost::Unknown
+}
+
+pub(crate) fn is_cursor_app_running() -> bool {
+    is_any_bundle_running(CURSOR_BUNDLE_IDS)
+}
+
 fn is_in_cursor_tree(mut pid: u32) -> bool {
     for _ in 0..32 {
         if pid <= 1 {
@@ -1614,7 +1534,7 @@ fn is_in_cursor_tree(mut pid: u32) -> bool {
             return true;
         }
         let output = match super::command_output_with_timeout(
-            Command::new("ps").args(["-p", &pid.to_string(), "-o", "ppid="]),
+            Command::new("/bin/ps").args(["-p", &pid.to_string(), "-o", "ppid="]),
             std::time::Duration::from_secs(2),
         ) {
             Ok(output) => output,
@@ -1633,14 +1553,6 @@ fn is_cursor_process(pid: u32) -> bool {
     bundle_id_for_pid(pid as i32).is_some_and(|bundle| CURSOR_BUNDLE_IDS.contains(&bundle.as_str()))
 }
 
-fn run_open_claude() -> bool {
-    Command::new("/usr/bin/open")
-        .args(["-a", "Claude"])
-        .status()
-        .map(|status| status.success())
-        .unwrap_or(false)
-}
-
 fn deactivate_own_application() {
     unsafe {
         let Some(ns_app_class) = objc2::runtime::AnyClass::get(c"NSApplication") else {
@@ -1651,52 +1563,6 @@ fn deactivate_own_application() {
         if !ns_app.is_null() {
             let _: () = objc2::msg_send![ns_app, deactivate];
         }
-    }
-}
-
-fn activate_claude_via_applescript() -> bool {
-    Command::new("/usr/bin/osascript")
-        .args(["-e", r#"tell application "Claude" to activate"#])
-        .status()
-        .map(|status| status.success())
-        .unwrap_or(false)
-}
-
-fn activate_claude_by_bundle_id() -> bool {
-    const ACTIVATE_ALL_WINDOWS: usize = 1;
-    const ACTIVATE_IGNORING_OTHER_APPS: usize = 1 << 1;
-    let options = ACTIVATE_ALL_WINDOWS | ACTIVATE_IGNORING_OTHER_APPS;
-
-    unsafe {
-        let Some(running_app_class) = objc2::runtime::AnyClass::get(c"NSRunningApplication") else {
-            return false;
-        };
-
-        for bundle_id in CLAUDE_DESKTOP_BUNDLE_IDS {
-            let bundle = objc2_foundation::NSString::from_str(bundle_id);
-            let apps: *mut objc2::runtime::AnyObject = objc2::msg_send![
-                running_app_class,
-                runningApplicationsWithBundleIdentifier: &*bundle
-            ];
-            if apps.is_null() {
-                continue;
-            }
-
-            let count: usize = objc2::msg_send![apps, count];
-            for index in 0..count {
-                let app: *mut objc2::runtime::AnyObject =
-                    objc2::msg_send![apps, objectAtIndex: index];
-                if app.is_null() {
-                    continue;
-                }
-
-                let ok: objc2::runtime::Bool = objc2::msg_send![app, activateWithOptions: options];
-                if ok.as_bool() {
-                    return true;
-                }
-            }
-        }
-        false
     }
 }
 
@@ -1751,7 +1617,78 @@ const KNOWN_TERMINALS: &[(&str, &str)] = &[
     ("Hyper", "Hyper"),
     ("tabby", "Tabby"),
     ("rio", "Rio"),
+    ("stable", "Warp"),
+    ("Warp", "Warp"),
+    ("zed", "Zed"),
+    ("Zed", "Zed"),
 ];
+
+const KNOWN_HOST_APPS: &[&str] = &[
+    "Ghostty",
+    "iTerm",
+    "iTerm2",
+    "Terminal",
+    "Warp",
+    "WezTerm",
+    "kitty",
+    "Alacritty",
+    "Hyper",
+    "Tabby",
+    "Rio",
+    "Visual Studio Code",
+    "Visual Studio Code - Insiders",
+    "Cursor",
+    "Antigravity",
+    "Windsurf",
+    "Zed",
+    "WebStorm",
+    "IntelliJ IDEA",
+    "PyCharm",
+    "GoLand",
+    "RustRover",
+    "Fleet",
+    "Trae",
+    "Sublime Text",
+    "Nova",
+];
+
+fn terminal_or_ide_app_from_comm(comm: &str) -> Option<String> {
+    if let Some(pos) = comm.find(".app/Contents/") {
+        let prefix = &comm[..pos];
+        let app_name = prefix.rsplit('/').next().unwrap_or(prefix).trim();
+        if app_name.is_empty() || app_name.eq_ignore_ascii_case("Atoll") {
+            return None;
+        }
+        for known in KNOWN_HOST_APPS {
+            if app_name.eq_ignore_ascii_case(known) {
+                return Some(if *known == "iTerm" {
+                    "iTerm2".to_string()
+                } else {
+                    (*known).to_string()
+                });
+            }
+        }
+    }
+    let basename = comm.rsplit('/').next().unwrap_or(comm).trim();
+    for &(pattern, app_name) in KNOWN_TERMINALS {
+        if basename == pattern {
+            return Some(app_name.to_string());
+        }
+    }
+    None
+}
+
+fn parse_lsof_cwd_line(line: &str) -> Option<(u32, &str)> {
+    let mut parts = line.split_whitespace();
+    let _cmd = parts.next()?;
+    let pid = parts.next()?.parse::<u32>().ok()?;
+    let path_idx = line.find(" /")?;
+    let path = line[path_idx + 1..].trim_end();
+    if path.is_empty() {
+        return None;
+    }
+    Some((pid, path))
+}
 
 use super::SessionHost;
 
@@ -2247,25 +2184,40 @@ fn is_in_claude_desktop_tree(mut pid: u32) -> bool {
 }
 
 fn pids_with_cwd(cwd: &str) -> Vec<u32> {
+    let norm = cwd.trim().trim_end_matches('/');
+    if norm.is_empty() || norm == "." {
+        return Vec::new();
+    }
     let output = match super::command_output_with_timeout(
-        Command::new("lsof").args(["-d", "cwd", "+c", "0"]),
+        Command::new("/usr/sbin/lsof").args(["-n", "-P", "-d", "cwd", "+c", "0"]),
         std::time::Duration::from_secs(2),
     ) {
         Ok(output) => output,
         Err(_) => return Vec::new(),
     };
+    let own_pid = std::process::id();
+    let norm_prefix = format!("{norm}/");
     let text = String::from_utf8_lossy(&output.stdout);
-    let mut pids = Vec::new();
+    let mut exact_pids = Vec::new();
+    let mut related_pids = Vec::new();
     for line in text.lines().skip(1) {
-        if line.contains(cwd) {
-            if let Some(pid_str) = line.split_whitespace().nth(1) {
-                if let Ok(pid) = pid_str.parse::<u32>() {
-                    pids.push(pid);
-                }
-            }
+        let Some((pid, raw_path)) = parse_lsof_cwd_line(line) else {
+            continue;
+        };
+        if pid == own_pid {
+            continue;
+        }
+        let proc_cwd = raw_path.trim_end_matches('/');
+        if proc_cwd == norm {
+            exact_pids.push(pid);
+        } else if !proc_cwd.is_empty()
+            && (proc_cwd.starts_with(&norm_prefix) || norm.starts_with(&format!("{proc_cwd}/")))
+        {
+            related_pids.push(pid);
         }
     }
-    pids
+    exact_pids.extend(related_pids);
+    exact_pids
 }
 
 const CLAUDE_DESKTOP_BUNDLE_IDS: &[&str] =
@@ -2365,24 +2317,51 @@ fn bundle_id_for_pid(pid: i32) -> Option<String> {
 }
 
 pub fn open_in_terminal(cwd: &str) -> Result<(), String> {
-    if let Some(app) = detect_terminal_app_for_cwd(cwd) {
-        Command::new("open")
-            .arg("-a")
-            .arg(&app)
-            .spawn()
-            .map_err(|e| format!("Failed to activate {app}: {e}"))?;
-    } else {
-        Command::new("open")
-            .arg("-a")
-            .arg("Terminal")
-            .arg(cwd)
-            .spawn()
-            .map_err(|e| format!("Failed to open terminal: {e}"))?;
+    open_in_terminal_with_app(None, cwd)
+}
+
+pub fn open_in_terminal_with_app(app: Option<&AppHandle>, cwd: &str) -> Result<(), String> {
+    if let Some(handle) = app {
+        deactivate_atoll_app(handle);
+    }
+    let detected = detect_terminal_app_for_cwd(cwd).or_else(|| match app {
+        Some(handle) => {
+            run_on_main_thread_sync(handle, "detect terminal", detect_running_terminal_app)
+                .ok()
+                .flatten()
+        }
+        None => None,
+    });
+    if let Some(target_app) = detected {
+        let focused = match app {
+            Some(handle) => focus_macos_app(handle, &target_app, &[], true).is_ok(),
+            None => run_open_app_by_name(&target_app) || activate_app_via_applescript(&target_app),
+        };
+        if focused {
+            return Ok(());
+        }
+    }
+
+    let mut cmd = Command::new("/usr/bin/open");
+    cmd.args(["-a", "Terminal"]);
+    let trimmed = cwd.trim();
+    if !trimmed.is_empty() && trimmed != "." && std::path::Path::new(trimmed).is_dir() {
+        cmd.arg(trimmed);
+    }
+    let status = cmd
+        .status()
+        .map_err(|e| format!("Failed to open Terminal: {e}"))?;
+    if !status.success() {
+        return Err(format!("Failed to open Terminal (status {status})"));
+    }
+    if let Some(handle) = app {
+        let _ =
+            run_on_main_thread_sync(handle, "ensure island visible", ensure_island_panel_visible);
     }
     Ok(())
 }
 
-fn detect_terminal_app_for_cwd(cwd: &str) -> Option<String> {
+pub(crate) fn detect_terminal_app_for_cwd(cwd: &str) -> Option<String> {
     for pid in pids_with_cwd(cwd) {
         if let Some(app) = find_terminal_ancestor(pid) {
             return Some(app);
@@ -2392,12 +2371,12 @@ fn detect_terminal_app_for_cwd(cwd: &str) -> Option<String> {
 }
 
 fn find_terminal_ancestor(mut pid: u32) -> Option<String> {
-    for _ in 0..20 {
+    for _ in 0..24 {
         if pid <= 1 {
             return None;
         }
         let output = super::command_output_with_timeout(
-            Command::new("ps").args(["-p", &pid.to_string(), "-o", "ppid=,comm="]),
+            Command::new("/bin/ps").args(["-p", &pid.to_string(), "-o", "ppid=,comm="]),
             std::time::Duration::from_secs(2),
         )
         .ok()?;
@@ -2411,11 +2390,8 @@ fn find_terminal_ancestor(mut pid: u32) -> Option<String> {
         let ppid_str = parts.next()?.trim();
         let comm = parts.next()?.trim();
 
-        let basename = comm.rsplit('/').next().unwrap_or(comm);
-        for &(pattern, app_name) in KNOWN_TERMINALS {
-            if basename == pattern {
-                return Some(app_name.to_string());
-            }
+        if let Some(app) = terminal_or_ide_app_from_comm(comm) {
+            return Some(app);
         }
 
         pid = ppid_str.parse::<u32>().ok()?;
@@ -2522,6 +2498,55 @@ mod main_thread_dispatch_tests {
             .join()
             .expect("spawned thread should join");
         assert!(!spawned_is_main);
+    }
+
+    #[test]
+    fn detects_terminal_and_ide_apps_from_comm_and_skips_atoll() {
+        use super::{parse_lsof_cwd_line, terminal_or_ide_app_from_comm};
+
+        assert_eq!(
+            terminal_or_ide_app_from_comm("/Applications/Ghostty.app/Contents/MacOS/ghostty"),
+            Some("Ghostty".into())
+        );
+        assert_eq!(
+            terminal_or_ide_app_from_comm(
+                "/Applications/Visual Studio Code.app/Contents/Frameworks/Code Helper (Plugin).app/Contents/MacOS/Code Helper (Plugin)"
+            ),
+            Some("Visual Studio Code".into())
+        );
+        assert_eq!(
+            terminal_or_ide_app_from_comm(
+                "/Applications/Antigravity.app/Contents/MacOS/Antigravity"
+            ),
+            Some("Antigravity".into())
+        );
+        assert_eq!(
+            terminal_or_ide_app_from_comm("/Applications/iTerm.app/Contents/MacOS/iTerm2"),
+            Some("iTerm2".into())
+        );
+        assert_eq!(
+            terminal_or_ide_app_from_comm("/Applications/Warp.app/Contents/MacOS/stable"),
+            Some("Warp".into())
+        );
+        assert_eq!(
+            terminal_or_ide_app_from_comm("/Applications/Zed.app/Contents/MacOS/zed"),
+            Some("Zed".into())
+        );
+        assert_eq!(
+            terminal_or_ide_app_from_comm("/Applications/Cursor.app/Contents/MacOS/Cursor"),
+            Some("Cursor".into())
+        );
+        assert_eq!(
+            terminal_or_ide_app_from_comm("/Applications/Atoll.app/Contents/MacOS/atoll"),
+            None
+        );
+
+        let line = "Code\\x20Helper 87542 dev cwd DIR 1,13 864 1032315 /Users/dev/My Repo";
+        assert_eq!(
+            parse_lsof_cwd_line(line),
+            Some((87542, "/Users/dev/My Repo"))
+        );
+        assert_eq!(parse_lsof_cwd_line("COMMAND PID USER FD"), None);
     }
 }
 

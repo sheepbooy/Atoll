@@ -78,6 +78,20 @@ export async function setClipboardAutoStage(enabled: boolean): Promise<boolean> 
   return invoke<boolean>("set_clipboard_auto_stage", { enabled });
 }
 
+export async function getClipboardSensitiveFilter(): Promise<boolean> {
+  if (!isTauriRuntime()) {
+    return true;
+  }
+  return invoke<boolean>("get_clipboard_sensitive_filter");
+}
+
+export async function setClipboardSensitiveFilter(enabled: boolean): Promise<boolean> {
+  if (!isTauriRuntime()) {
+    return enabled;
+  }
+  return invoke<boolean>("set_clipboard_sensitive_filter", { enabled });
+}
+
 export async function getClipboardEntryThumbnail(id: string): Promise<string | null> {
   if (!isTauriRuntime()) {
     return null;

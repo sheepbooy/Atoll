@@ -12,15 +12,15 @@
   --surface-base: #0a0b0d;
   --surface-1: #111317;
   --surface-2: #16181d;
-  --surface-raised: rgba(255, 255, 255, 0.035);
-  --surface-overlay: rgba(255, 255, 255, 0.06);
-  --surface-strong: rgba(255, 255, 255, 0.09);
-  --surface-glass: rgba(20, 22, 26, 0.86);
+  --surface-raised: rgba(255, 255, 255, 0.042);
+  --surface-overlay: rgba(255, 255, 255, 0.068);
+  --surface-strong: rgba(255, 255, 255, 0.1);
+  --surface-glass: rgba(18, 20, 25, 0.88);
 
   /* Border palette */
-  --border-subtle: rgba(255, 255, 255, 0.06);
-  --border-medium: rgba(255, 255, 255, 0.1);
-  --border-strong: rgba(255, 255, 255, 0.16);
+  --border-subtle: rgba(255, 255, 255, 0.075);
+  --border-medium: rgba(255, 255, 255, 0.12);
+  --border-strong: rgba(255, 255, 255, 0.18);
   --border-focus: rgba(255, 224, 150, 0.9);
 
   /* Text palette */

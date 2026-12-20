@@ -44,6 +44,7 @@
     "openClaude": "打开 Claude",
     "openCodex": "打开 Codex",
     "openCursor": "打开 Cursor",
+    "openAntigravity": "打开 Antigravity",
     "openZcode": "打开 ZCode",
     "terminal": "终端",
     "tokenActivity": "Token 活动",
@@ -61,12 +62,30 @@
     "riskReview": "需审查",
     "deny": "拒绝",
     "denying": "拒绝中...",
+    "denyWithNote": "附原因拒绝",
+    "denyNotePlaceholder": "说明拒绝原因（回车提交）…",
+    "denyQuickReadOnly": "改用只读命令",
+    "denyQuickNoModify": "不要修改此文件",
+    "denyQuickRunTests": "先运行测试",
     "approve": "批准",
     "approving": "批准中...",
+    "confirmDanger": "确认执行高危",
+    "editCommand": "编辑命令",
+    "applyEdit": "放行修改后命令",
+    "cancelEdit": "取消",
+    "diffPreview": "变更预览",
+    "diffMoreLines": "还有 {{count}} 行（点击展开）",
+    "diffTruncated": "预览已截断至 400 行",
+    "queueIndex": "{{current}} / {{total}}",
+    "queuePrev": "上一条请求",
+    "queueNext": "下一条请求",
+    "queueWaiting": "已等待 {{elapsed}}",
+    "approveSafeAll": "批准安全项 ({{count}})",
     "always": "始终",
     "alwaysTitle": "批准本次及本会话的所有后续请求",
     "ruleScopeTitle": "创建规则并始终放行",
     "ruleScopeSession": "仅本会话",
+    "ruleScope15m": "本命令 · 15 分钟",
     "ruleScopeCommandProject": "本命令 · 本项目",
     "ruleScopeCommandGlobal": "本命令 · 全局",
     "ruleScopeAllProject": "本项目全部命令",
@@ -100,6 +119,16 @@
     "viewAllSubagents": "查看全部子 Agent",
     "archiveCompletedSubagents": "归档已完成的子 Agent"
   },
+  "turnSummary": {
+    "completed": "{{agent}} 已完成",
+    "failed": "{{agent}} 执行失败",
+    "stalled": "{{agent}} 疑似卡住（连续 3 次工具失败）",
+    "dismiss": "关闭摘要",
+    "focusEnded": "专注结束 · 完成 {{turns}} 轮，静默 {{deferred}} 次审批",
+    "budgetWarning": "今日费用接近预算：${{current}} / ${{budget}}",
+    "budgetExceeded": "今日费用已超预算：${{current}} / ${{budget}}",
+    "sessionSpike": "会话消耗异常：{{rate}} tok/min（阈值 {{threshold}}）"
+  },
   "time": {
     "agoSeconds": "{{seconds}} 秒前",
     "agoMinutes": "{{minutes}} 分钟前",
@@ -111,7 +140,13 @@
     "noHistory": "暂无对话记录。",
     "transcriptUnavailable": "转录不可用。",
     "usingTool": "正在使用 {{toolName}}...",
-    "yourAnswer": "你的回答"
+    "yourAnswer": "你的回答",
+    "followupPlaceholder": "发送快速追问…",
+    "followupSend": "发送追问",
+    "followupSending": "发送中…",
+    "followupDispatched": "已在后台发送追问",
+    "followupCopied": "已复制提示并聚焦应用",
+    "followupError": "追问发送失败"
   },
   "subagent": {
     "listTitle": "子 Agent（{{count}}）",
@@ -214,7 +249,14 @@
     "cleared": "审批历史已清空",
     "revealInFolder": "在文件夹中显示",
     "dismiss": "关闭",
-    "agentDsh": "DeepSeek Harness"
+    "agentDsh": "DeepSeek Harness",
+    "insightsTotal": "近 7 日 {{count}} 次",
+    "insightsAutoRate": "自动处理 {{rate}}%",
+    "insightsDenied": "拦截/拒绝 {{count}} 次",
+    "insightsRecTitle": "推荐放行规则",
+    "insightsRecCount": "已人工批准 {{count}} 次",
+    "insightsCreateRule": "创建规则",
+    "insightsRuleCreated": "已添加规则"
   },
   "fileStation": {
     "title": "文件中转站",
@@ -321,6 +363,13 @@
       "invalidAction": "当前提醒不支持这个操作。",
       "invalidMode": "请选择有效的通知方式。"
     },
-    "saved": "提醒已创建"
+    "saved": "提醒已创建",
+    "focus": {
+      "title": "专注模式",
+      "minutes": "{{minutes}}分钟",
+      "stop": "结束专注",
+      "interruptDanger": "高危仍打断",
+      "stats": "静默 {{deferred}} 次 · 完成 {{turns}} 轮"
+    }
   }
 }

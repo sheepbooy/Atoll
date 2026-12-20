@@ -11,32 +11,27 @@ import {
   X,
 } from "lucide-react";
 import i18n from "./i18n";
+import { AGENT_CATALOG } from "./agentCatalog";
 import {
   clearApprovalHistory,
   exportApprovalHistory,
   getApprovalHistory,
+  getApprovalInsights,
+  getApprovalRules,
   revealPath,
+  saveApprovalRules,
   type ApprovalHistoryEntry,
   type ApprovalHistoryQuery,
   type ApprovalHistoryStatus,
+  type ApprovalInsights,
+  type RuleRecommendation,
 } from "./tauri";
 
 const PAGE_SIZE = 50;
 const SEARCH_DEBOUNCE_MS = 300;
 const TOAST_AUTO_DISMISS_MS = 6000;
 
-const AGENT_FILTERS = [
-  "",
-  "claude",
-  "codex",
-  "cursor",
-  "zcode",
-  "gemini",
-  "antigravity",
-  "opencode",
-  "dsh",
-  "pi",
-] as const;
+const AGENT_FILTERS = ["", ...AGENT_CATALOG.map((agent) => agent.key)] as const;
 const OUTCOME_FILTERS = [
   "",
   "approved",
@@ -213,6 +208,7 @@ export function ApprovalHistoryView() {
   const [loadError, setLoadError] = useState(false);
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [toast, setToast] = useState<ToastState | null>(null);
+  const [insights, setInsights] = useState<ApprovalInsights | null>(null);
   const requestSeq = useRef(0);
   const toastTimer = useRef<number | null>(null);
 
@@ -256,6 +252,18 @@ export function ApprovalHistoryView() {
     },
     [],
   );
+
+  const loadInsights = useCallback(async () => {
+    try {
+      setInsights(await getApprovalInsights(7));
+    } catch {
+      setInsights(null);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadInsights();
+  }, [loadInsights]);
 
   useEffect(() => {
     void loadPage({ ...baseQuery, limit: PAGE_SIZE, offset: 0 }, false);
@@ -306,6 +314,37 @@ export function ApprovalHistoryView() {
       setAgent("");
       setStatus("");
       await loadPage({ limit: PAGE_SIZE, offset: 0 }, false);
+      await loadInsights();
+    } catch {
+      showToast({ text: t("history.exportFailed") });
+    }
+  };
+
+  const handleCreateRecommendedRule = async (rec: RuleRecommendation) => {
+    try {
+      const existing = await getApprovalRules();
+      const id =
+        typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+          ? crypto.randomUUID()
+          : `rule-${Date.now().toString(36)}`;
+      await saveApprovalRules([
+        {
+          id,
+          name: rec.command.slice(0, 48),
+          enabled: true,
+          decision: "allow",
+          note: "",
+          agent: rec.agent || undefined,
+          pattern: rec.command,
+          projectPath: rec.cwd || undefined,
+          createdAt: Math.floor(Date.now() / 1000),
+          matchCount: 0,
+          lastMatchedAt: null,
+        },
+        ...existing,
+      ]);
+      showToast({ text: t("history.insightsRuleCreated") });
+      await loadInsights();
     } catch {
       showToast({ text: t("history.exportFailed") });
     }
@@ -346,6 +385,50 @@ export function ApprovalHistoryView() {
             />
           </div>
         </div>
+
+        {insights && insights.total > 0 ? (
+          <div className="history-insights">
+            <div className="history-insights-bar">
+              <span>{t("history.insightsTotal", { count: insights.total })}</span>
+              <span>
+                {t("history.insightsAutoRate", {
+                  rate: Math.round(insights.automationRate * 100),
+                })}
+              </span>
+              <span>
+                {t("history.insightsDenied", {
+                  count: insights.denied + insights.autoDenied,
+                })}
+              </span>
+            </div>
+            {insights.recommendations.length > 0 ? (
+              <div className="history-recommendations">
+                <span className="history-rec-title">{t("history.insightsRecTitle")}</span>
+                {insights.recommendations.map((rec) => (
+                  <div
+                    key={`${rec.agent}|${rec.command}|${rec.cwd}`}
+                    className="history-rec-card"
+                  >
+                    <div className="history-rec-copy">
+                      <span className="history-rec-cmd">{rec.command}</span>
+                      <span className="history-rec-meta">
+                        {projectName(rec.cwd)} · {t("history.insightsRecCount", { count: rec.count })}
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      className="history-rec-btn"
+                      onClick={() => void handleCreateRecommendedRule(rec)}
+                      data-no-drag
+                    >
+                      {t("history.insightsCreateRule")}
+                    </button>
+                  </div>
+                ))}
+              </div>
+            ) : null}
+          </div>
+        ) : null}
 
         <div className="history-filters">
           <div className="history-filter-group" role="group" aria-label={t("history.agentFilter")}>

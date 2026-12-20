@@ -1,6 +1,5 @@
 use super::{
-    extract_node_script_path, format_hook_command, has_atoll_codex_hooks,
-    normalize_hook_script_path, remove_atoll_codex_hooks, resolve_node_executable,
+    extract_node_script_path, format_hook_command, has_atoll_codex_hooks, remove_atoll_codex_hooks,
     upsert_codex_hook_events,
 };
 use serde_json::json;

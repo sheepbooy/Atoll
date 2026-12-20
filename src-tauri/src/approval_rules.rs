@@ -19,7 +19,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
 
-use crate::{token_history, AgentKind, AppState, PermissionRequest};
+use crate::{token_history, AppState, PermissionRequest};
 
 pub(crate) const RULES_VERSION: u32 = 1;
 pub(crate) const MAX_RULES: usize = 200;
@@ -34,6 +34,7 @@ pub(crate) enum RuleDecision {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct ApprovalRule {
+    #[serde(default)]
     pub(crate) id: String,
     #[serde(default)]
     pub(crate) name: String,
@@ -61,6 +62,8 @@ pub(crate) struct ApprovalRule {
     pub(crate) match_count: u64,
     #[serde(default)]
     pub(crate) last_matched_at: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) expires_at: Option<u64>,
 }
 
 impl ApprovalRule {
@@ -187,19 +190,19 @@ pub(crate) fn save_rules_to_disk(rules: &[ApprovalRule]) -> Result<(), String> {
     std::fs::rename(&temp_path, &path).map_err(|error| error.to_string())
 }
 
-/// Case-insensitive glob with `*` (any run of characters) and `?` (any single
-/// character). Plain substring/exact matching needs no wildcards.
+/// Case-insensitive Unicode glob with `*` (any run of characters) and `?`
+/// (any single Unicode scalar value). Plain substring/exact matching needs no
+/// wildcards.
 pub(crate) fn glob_match(pattern: &str, text: &str) -> bool {
-    let pattern = pattern.to_lowercase();
-    let text = text.to_lowercase();
-    let (pattern, text) = (pattern.as_bytes(), text.as_bytes());
+    let pattern: Vec<char> = pattern.to_lowercase().chars().collect();
+    let text: Vec<char> = text.to_lowercase().chars().collect();
     let (mut pi, mut ti) = (0usize, 0usize);
     let (mut star_pi, mut star_ti) = (None::<usize>, 0usize);
     while ti < text.len() {
-        if pi < pattern.len() && (pattern[pi] == b'?' || pattern[pi] == text[ti]) {
+        if pi < pattern.len() && (pattern[pi] == '?' || pattern[pi] == text[ti]) {
             pi += 1;
             ti += 1;
-        } else if pi < pattern.len() && pattern[pi] == b'*' {
+        } else if pi < pattern.len() && pattern[pi] == '*' {
             star_pi = Some(pi);
             star_ti = ti;
             pi += 1;
@@ -211,18 +214,43 @@ pub(crate) fn glob_match(pattern: &str, text: &str) -> bool {
             return false;
         }
     }
-    while pi < pattern.len() && pattern[pi] == b'*' {
+    while pi < pattern.len() && pattern[pi] == '*' {
         pi += 1;
     }
     pi == pattern.len()
 }
 
+pub(crate) fn is_windows_drive_path(path: &str) -> bool {
+    let bytes = path.as_bytes();
+    bytes.len() >= 2 && bytes[0].is_ascii_alphabetic() && bytes[1] == b':'
+}
+
+/// Normalize path separators (`\` → `/`), strip trailing slashes (preserving
+/// root `/` or drive roots like `c:`), and lowercase Windows paths so rules
+/// work consistently across macOS, Linux, and Windows.
+pub(crate) fn normalize_path_for_scope(path: &str) -> String {
+    let replaced = path.trim().replace('\\', "/");
+    let trimmed = if replaced == "/" {
+        replaced
+    } else {
+        replaced.trim_end_matches('/').to_string()
+    };
+    if cfg!(windows) || is_windows_drive_path(&trimmed) {
+        trimmed.to_lowercase()
+    } else {
+        trimmed
+    }
+}
+
 /// Project scope check: `cwd` equals `project` or lives below it.
 fn cwd_within(cwd: &str, project: &str) -> bool {
-    let cwd = cwd.trim_end_matches('/');
-    let project = project.trim_end_matches('/');
+    let cwd = normalize_path_for_scope(cwd);
+    let project = normalize_path_for_scope(project);
     if project.is_empty() {
         return true;
+    }
+    if project == "/" {
+        return cwd.starts_with('/');
     }
     cwd == project || cwd.starts_with(&format!("{project}/"))
 }
@@ -255,6 +283,33 @@ fn rule_matches(rule: &ApprovalRule, request: &PermissionRequest) -> bool {
     true
 }
 
+fn is_expired(rule: &ApprovalRule, now: u64) -> bool {
+    rule.expires_at.is_some_and(|exp| exp <= now)
+}
+
+fn is_dangerous_request(request: &PermissionRequest) -> bool {
+    request.risk_level == Some(crate::risk_patterns::RiskLevel::Danger)
+        || crate::risk_patterns::assess_request_risk(
+            &request.tool_name,
+            request.tool_input.as_ref(),
+            &request.command,
+        ) == Some(crate::risk_patterns::RiskLevel::Danger)
+}
+
+fn first_matching_rule<'a>(
+    rules: &'a [ApprovalRule],
+    request: &PermissionRequest,
+    decision: RuleDecision,
+    now: u64,
+) -> Option<&'a ApprovalRule> {
+    rules.iter().find(|rule| {
+        rule.enabled
+            && !is_expired(rule, now)
+            && rule.decision == decision
+            && rule_matches(rule, request)
+    })
+}
+
 /// First matching rule, deny rules first. With the risk guard on, allow
 /// rules never fire for commands flagged dangerous — they fall through to
 /// the normal human approval flow.
@@ -263,26 +318,631 @@ pub(crate) fn evaluate_rules(
     request: &PermissionRequest,
     risk_guard_enabled: bool,
 ) -> Option<ApprovalRule> {
-    let dangerous =
-        risk_guard_enabled && crate::risk_patterns::is_dangerous_command(&request.command);
-    let mut allow_match: Option<&ApprovalRule> = None;
-    for rule in rules.iter().filter(|rule| rule.enabled) {
-        if !rule_matches(rule, request) {
-            continue;
+    evaluate_rules_at(rules, request, risk_guard_enabled, now_secs())
+}
+
+pub(crate) fn evaluate_rules_at(
+    rules: &[ApprovalRule],
+    request: &PermissionRequest,
+    risk_guard_enabled: bool,
+    now: u64,
+) -> Option<ApprovalRule> {
+    if let Some(deny) = first_matching_rule(rules, request, RuleDecision::Deny, now) {
+        return Some(deny.clone());
+    }
+    if risk_guard_enabled && is_dangerous_request(request) {
+        return None;
+    }
+    first_matching_rule(rules, request, RuleDecision::Allow, now).cloned()
+}
+
+pub(crate) fn agent_kind_from_key(key: &str) -> crate::AgentKind {
+    match key.trim().to_lowercase().as_str() {
+        "claude" => crate::AgentKind::Claude,
+        "codex" => crate::AgentKind::Codex,
+        "cursor" => crate::AgentKind::Cursor,
+        "zcode" => crate::AgentKind::Zcode,
+        "gemini" => crate::AgentKind::Gemini,
+        "antigravity" => crate::AgentKind::Antigravity,
+        "opencode" => crate::AgentKind::Opencode,
+        "dsh" => crate::AgentKind::Dsh,
+        "pi" => crate::AgentKind::Pi,
+        _ => crate::AgentKind::Other,
+    }
+}
+
+/// Standard FIPS 180-4 SHA-256 hex digest (zero external crate dependencies).
+pub(crate) fn sha256_hex(data: &[u8]) -> String {
+    const K: [u32; 64] = [
+        0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4,
+        0xab1c5ed5, 0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe,
+        0x9bdc06a7, 0xc19bf174, 0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f,
+        0x4a7484aa, 0x5cb0a9dc, 0x76f988da, 0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7,
+        0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967, 0x27b70a85, 0x2e1b2138, 0x4d2c6dfc,
+        0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85, 0xa2bfe8a1, 0xa81a664b,
+        0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070, 0x19a4c116,
+        0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+        0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7,
+        0xc67178f2,
+    ];
+    let mut h: [u32; 8] = [
+        0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab,
+        0x5be0cd19,
+    ];
+
+    let bit_len = (data.len() as u64).wrapping_mul(8);
+    let mut msg = data.to_vec();
+    msg.push(0x80);
+    while msg.len() % 64 != 56 {
+        msg.push(0);
+    }
+    msg.extend_from_slice(&bit_len.to_be_bytes());
+
+    let mut w = [0u32; 64];
+    for chunk in msg.chunks_exact(64) {
+        for (i, word) in chunk.chunks_exact(4).enumerate() {
+            w[i] = u32::from_be_bytes([word[0], word[1], word[2], word[3]]);
         }
-        match rule.decision {
-            RuleDecision::Deny => return Some(rule.clone()),
-            RuleDecision::Allow => {
-                if dangerous {
-                    continue;
-                }
-                if allow_match.is_none() {
-                    allow_match = Some(rule);
-                }
+        for i in 16..64 {
+            let s0 = w[i - 15].rotate_right(7) ^ w[i - 15].rotate_right(18) ^ (w[i - 15] >> 3);
+            let s1 = w[i - 2].rotate_right(17) ^ w[i - 2].rotate_right(19) ^ (w[i - 2] >> 10);
+            w[i] = w[i - 16]
+                .wrapping_add(s0)
+                .wrapping_add(w[i - 7])
+                .wrapping_add(s1);
+        }
+        let [mut a, mut b, mut c, mut d, mut e, mut f, mut g, mut hh] = h;
+        for i in 0..64 {
+            let s1 = e.rotate_right(6) ^ e.rotate_right(11) ^ e.rotate_right(25);
+            let ch = (e & f) ^ ((!e) & g);
+            let temp1 = hh
+                .wrapping_add(s1)
+                .wrapping_add(ch)
+                .wrapping_add(K[i])
+                .wrapping_add(w[i]);
+            let s0 = a.rotate_right(2) ^ a.rotate_right(13) ^ a.rotate_right(22);
+            let maj = (a & b) ^ (a & c) ^ (b & c);
+            let temp2 = s0.wrapping_add(maj);
+
+            hh = g;
+            g = f;
+            f = e;
+            e = d.wrapping_add(temp1);
+            d = c;
+            c = b;
+            b = a;
+            a = temp1.wrapping_add(temp2);
+        }
+        h[0] = h[0].wrapping_add(a);
+        h[1] = h[1].wrapping_add(b);
+        h[2] = h[2].wrapping_add(c);
+        h[3] = h[3].wrapping_add(d);
+        h[4] = h[4].wrapping_add(e);
+        h[5] = h[5].wrapping_add(f);
+        h[6] = h[6].wrapping_add(g);
+        h[7] = h[7].wrapping_add(hh);
+    }
+
+    let mut out = String::with_capacity(64);
+    for word in h {
+        use std::fmt::Write;
+        let _ = write!(&mut out, "{word:08x}");
+    }
+    out
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct TrustedProjectEntry {
+    sha256: String,
+    trusted_at: u64,
+}
+
+fn trusted_project_rules_path() -> Option<PathBuf> {
+    if let Ok(path) = std::env::var("ATOLL_TRUSTED_PROJECT_RULES_PATH") {
+        if !path.is_empty() {
+            return Some(PathBuf::from(path));
+        }
+    }
+    dirs::home_dir().map(|home| home.join(".atoll").join("trusted_project_rules.json"))
+}
+
+fn load_trusted_project_map() -> std::collections::HashMap<String, TrustedProjectEntry> {
+    let Some(path) = trusted_project_rules_path() else {
+        return std::collections::HashMap::new();
+    };
+    let Ok(content) = std::fs::read_to_string(path) else {
+        return std::collections::HashMap::new();
+    };
+    serde_json::from_str(&content).unwrap_or_default()
+}
+
+fn save_trusted_project_map(
+    map: &std::collections::HashMap<String, TrustedProjectEntry>,
+) -> Result<(), String> {
+    let Some(path) = trusted_project_rules_path() else {
+        return Ok(());
+    };
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent).map_err(|error| error.to_string())?;
+    }
+    let formatted = serde_json::to_string_pretty(map).map_err(|error| error.to_string())?;
+    let temp_path = path.with_extension("json.tmp");
+    std::fs::write(&temp_path, formatted).map_err(|error| error.to_string())?;
+    std::fs::rename(&temp_path, &path).map_err(|error| error.to_string())
+}
+
+pub(crate) fn parse_rules_json(raw: &str) -> Result<Vec<ApprovalRule>, String> {
+    if let Ok(file) = serde_json::from_str::<RulesFile>(raw) {
+        return Ok(file.rules);
+    }
+    serde_json::from_str::<Vec<ApprovalRule>>(raw)
+        .map_err(|error| format!("Invalid rules JSON: {error}"))
+}
+
+pub(crate) fn find_project_rules_file(cwd: &str) -> Option<(PathBuf, PathBuf)> {
+    let trimmed = cwd.trim();
+    if trimmed.is_empty() || trimmed == "." {
+        return None;
+    }
+    let global_path = dirs::home_dir().map(|home| home.join(".atoll").join("rules.json"));
+    let mut current = std::path::Path::new(trimmed);
+    for _ in 0..16 {
+        let candidate = current.join(".atoll").join("rules.json");
+        let is_global = global_path
+            .as_deref()
+            .is_some_and(|global| global == candidate.as_path());
+        if !is_global && candidate.is_file() {
+            return Some((current.to_path_buf(), candidate));
+        }
+        if current.join(".git").exists() {
+            break;
+        }
+        current = current.parent()?;
+    }
+    None
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct ProjectRulesStatus {
+    pub(crate) project_root: String,
+    pub(crate) rules_path: String,
+    pub(crate) sha256: String,
+    pub(crate) trusted: bool,
+    pub(crate) tampered: bool,
+    pub(crate) allow_count: usize,
+    pub(crate) deny_count: usize,
+}
+
+fn load_project_rules_checked(
+    project_root: &std::path::Path,
+    rules_file: &std::path::Path,
+    trusted_map: &std::collections::HashMap<String, TrustedProjectEntry>,
+) -> Option<(ProjectRulesStatus, Vec<ApprovalRule>)> {
+    let bytes = std::fs::read(rules_file).ok()?;
+    let sha256 = sha256_hex(&bytes);
+    let text = String::from_utf8(bytes).ok()?;
+    let mut rules = parse_rules_json(&text).ok()?;
+    let root_str = project_root.to_string_lossy().into_owned();
+    let root_key = normalize_path_for_scope(&root_str);
+    for (idx, rule) in rules.iter_mut().enumerate() {
+        if rule.id.trim().is_empty() {
+            rule.id = format!("project-{idx}");
+        }
+        // Force scope to this repository root so a repo can never grant access elsewhere.
+        rule.project_path = Some(root_str.clone());
+    }
+    let trusted_entry = trusted_map.get(&root_key);
+    let trusted = trusted_entry.is_some_and(|entry| entry.sha256 == sha256);
+    let tampered = trusted_entry.is_some_and(|entry| entry.sha256 != sha256);
+    let allow_count = rules
+        .iter()
+        .filter(|rule| rule.enabled && rule.decision == RuleDecision::Allow)
+        .count();
+    let deny_count = rules
+        .iter()
+        .filter(|rule| rule.enabled && rule.decision == RuleDecision::Deny)
+        .count();
+    Some((
+        ProjectRulesStatus {
+            project_root: root_str,
+            rules_path: rules_file.to_string_lossy().into_owned(),
+            sha256,
+            trusted,
+            tampered,
+            allow_count,
+            deny_count,
+        },
+        rules,
+    ))
+}
+
+/// Evaluates user rules together with optional repo-local `.atoll/rules.json`.
+/// - Any matching Deny rule (user or project, trusted or not) wins immediately.
+/// - User Allow rules beat project Allow rules.
+/// - Project Allow rules only apply when the file SHA-256 matches the user's
+///   trusted record and always obey the Risk Guard.
+pub(crate) fn evaluate_rules_with_project(
+    user_rules: &[ApprovalRule],
+    request: &PermissionRequest,
+    risk_guard_enabled: bool,
+) -> Option<(ApprovalRule, &'static str)> {
+    let now = now_secs();
+    if let Some(deny) = first_matching_rule(user_rules, request, RuleDecision::Deny, now) {
+        return Some((deny.clone(), "user"));
+    }
+
+    let project_loaded = find_project_rules_file(&request.cwd).and_then(|(root, file)| {
+        let trusted_map = load_trusted_project_map();
+        load_project_rules_checked(&root, &file, &trusted_map)
+    });
+    if let Some((_, ref project_rules)) = project_loaded {
+        if let Some(deny) = first_matching_rule(project_rules, request, RuleDecision::Deny, now) {
+            return Some((deny.clone(), "project"));
+        }
+    }
+
+    if risk_guard_enabled && is_dangerous_request(request) {
+        return None;
+    }
+
+    if let Some(allow) = first_matching_rule(user_rules, request, RuleDecision::Allow, now) {
+        return Some((allow.clone(), "user"));
+    }
+    if let Some((status, ref project_rules)) = project_loaded {
+        if status.trusted {
+            if let Some(allow) =
+                first_matching_rule(project_rules, request, RuleDecision::Allow, now)
+            {
+                return Some((allow.clone(), "project"));
             }
         }
     }
-    allow_match.cloned()
+    None
+}
+
+pub(crate) fn list_project_rules_statuses(
+    cwds: impl IntoIterator<Item = String>,
+) -> Vec<ProjectRulesStatus> {
+    let trusted_map = load_trusted_project_map();
+    let mut seen_roots = std::collections::HashSet::new();
+    let mut candidates: Vec<String> = cwds.into_iter().collect();
+    for root in trusted_map.keys() {
+        candidates.push(root.clone());
+    }
+    let mut statuses = Vec::new();
+    for cwd in candidates {
+        let Some((root, file)) = find_project_rules_file(&cwd) else {
+            continue;
+        };
+        let key = normalize_path_for_scope(&root.to_string_lossy());
+        if !seen_roots.insert(key) {
+            continue;
+        }
+        if let Some((status, _)) = load_project_rules_checked(&root, &file, &trusted_map) {
+            statuses.push(status);
+        }
+    }
+    statuses.sort_by(|a, b| a.project_root.cmp(&b.project_root));
+    statuses
+}
+
+pub(crate) fn trust_project_rules_at(project_root: &str) -> Result<ProjectRulesStatus, String> {
+    let root = PathBuf::from(project_root.trim());
+    let file = root.join(".atoll").join("rules.json");
+    if !file.is_file() {
+        return Err(format!(
+            "No .atoll/rules.json found under {}",
+            root.display()
+        ));
+    }
+    let bytes = std::fs::read(&file).map_err(|error| error.to_string())?;
+    let text = String::from_utf8(bytes.clone()).map_err(|error| error.to_string())?;
+    let _ = parse_rules_json(&text)?;
+    let sha256 = sha256_hex(&bytes);
+    let key = normalize_path_for_scope(&root.to_string_lossy());
+    let mut map = load_trusted_project_map();
+    map.insert(
+        key,
+        TrustedProjectEntry {
+            sha256,
+            trusted_at: now_secs(),
+        },
+    );
+    save_trusted_project_map(&map)?;
+    load_project_rules_checked(&root, &file, &map)
+        .map(|(status, _)| status)
+        .ok_or_else(|| "Failed to reload project rules".into())
+}
+
+pub(crate) fn revoke_project_rules_at(project_root: &str) -> Result<(), String> {
+    let key = normalize_path_for_scope(project_root);
+    let mut map = load_trusted_project_map();
+    map.remove(&key);
+    save_trusted_project_map(&map)
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct RulePresetInfo {
+    pub(crate) id: &'static str,
+    pub(crate) name: &'static str,
+    pub(crate) description: &'static str,
+    pub(crate) rule_count: usize,
+}
+
+pub(crate) fn rule_presets_catalog() -> Vec<RulePresetInfo> {
+    vec![
+        RulePresetInfo {
+            id: "readonly_git",
+            name: "Read-only Git",
+            description: "Allow git status, diff, log, and branch",
+            rule_count: 4,
+        },
+        RulePresetInfo {
+            id: "common_tests",
+            name: "Common tests",
+            description: "Allow npm test, vitest, cargo test, and pytest",
+            rule_count: 4,
+        },
+        RulePresetInfo {
+            id: "protect_main_push",
+            name: "Protect main push",
+            description: "Block direct git push to main or master",
+            rule_count: 2,
+        },
+        RulePresetInfo {
+            id: "protect_secrets",
+            name: "Protect .env secrets",
+            description: "Block reading or editing .env files",
+            rule_count: 3,
+        },
+    ]
+}
+
+fn preset_rule(
+    name: &str,
+    decision: RuleDecision,
+    tool: Option<&str>,
+    pattern: &str,
+    note: &str,
+) -> ApprovalRule {
+    ApprovalRule {
+        id: uuid::Uuid::new_v4().to_string(),
+        name: name.to_string(),
+        enabled: true,
+        decision,
+        note: note.to_string(),
+        agent: None,
+        tool: tool.map(str::to_string),
+        pattern: Some(pattern.to_string()),
+        project_path: None,
+        created_at: now_secs(),
+        match_count: 0,
+        last_matched_at: None,
+        expires_at: None,
+    }
+}
+
+pub(crate) fn build_preset_rules(preset_id: &str) -> Result<Vec<ApprovalRule>, String> {
+    match preset_id {
+        "readonly_git" => Ok(vec![
+            preset_rule(
+                "git status",
+                RuleDecision::Allow,
+                Some("Bash"),
+                "Bash: git status*",
+                "",
+            ),
+            preset_rule(
+                "git diff",
+                RuleDecision::Allow,
+                Some("Bash"),
+                "Bash: git diff*",
+                "",
+            ),
+            preset_rule(
+                "git log",
+                RuleDecision::Allow,
+                Some("Bash"),
+                "Bash: git log*",
+                "",
+            ),
+            preset_rule(
+                "git branch",
+                RuleDecision::Allow,
+                Some("Bash"),
+                "Bash: git branch*",
+                "",
+            ),
+        ]),
+        "common_tests" => Ok(vec![
+            preset_rule(
+                "npm test",
+                RuleDecision::Allow,
+                Some("Bash"),
+                "Bash: npm test*",
+                "",
+            ),
+            preset_rule(
+                "vitest",
+                RuleDecision::Allow,
+                Some("Bash"),
+                "Bash: vitest*",
+                "",
+            ),
+            preset_rule(
+                "cargo test",
+                RuleDecision::Allow,
+                Some("Bash"),
+                "Bash: cargo test*",
+                "",
+            ),
+            preset_rule(
+                "pytest",
+                RuleDecision::Allow,
+                Some("Bash"),
+                "Bash: pytest*",
+                "",
+            ),
+        ]),
+        "protect_main_push" => Ok(vec![
+            preset_rule(
+                "Block push main",
+                RuleDecision::Deny,
+                Some("Bash"),
+                "Bash: git push*main*",
+                "Direct push to main/master blocked by Atoll preset",
+            ),
+            preset_rule(
+                "Block push master",
+                RuleDecision::Deny,
+                Some("Bash"),
+                "Bash: git push*master*",
+                "Direct push to main/master blocked by Atoll preset",
+            ),
+        ]),
+        "protect_secrets" => Ok(vec![
+            preset_rule(
+                "Block reading .env",
+                RuleDecision::Deny,
+                Some("Bash"),
+                "Bash: *cat *.env*",
+                "Modifying or reading .env files blocked by Atoll preset",
+            ),
+            preset_rule(
+                "Block editing .env",
+                RuleDecision::Deny,
+                Some("Edit"),
+                "Edit: *.env*",
+                "Modifying or reading .env files blocked by Atoll preset",
+            ),
+            preset_rule(
+                "Block writing .env",
+                RuleDecision::Deny,
+                Some("Write"),
+                "Write: *.env*",
+                "Modifying or reading .env files blocked by Atoll preset",
+            ),
+        ]),
+        _ => Err(format!("Unknown rule preset: {preset_id}")),
+    }
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct RuleTestInput {
+    pub(crate) agent: String,
+    pub(crate) tool_name: String,
+    pub(crate) command: String,
+    pub(crate) cwd: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct RuleTestResult {
+    pub(crate) matched_rule: Option<ApprovalRule>,
+    pub(crate) decision: Option<RuleDecision>,
+    pub(crate) blocked_by_risk_guard: bool,
+    pub(crate) risk_level: Option<crate::risk_patterns::RiskLevel>,
+    pub(crate) source: Option<String>,
+}
+
+pub(crate) fn test_rule_match_pure(
+    user_rules: &[ApprovalRule],
+    input: &RuleTestInput,
+    risk_guard_enabled: bool,
+) -> RuleTestResult {
+    let risk_level =
+        crate::risk_patterns::assess_request_risk(&input.tool_name, None, &input.command);
+    let synthetic = PermissionRequest {
+        id: "rule-test".into(),
+        tool_use_id: None,
+        agent: agent_kind_from_key(&input.agent),
+        tool_name: input.tool_name.clone(),
+        session: "rule-test".into(),
+        command: input.command.clone(),
+        detail: String::new(),
+        cwd: input.cwd.clone(),
+        requested_at: String::new(),
+        status: crate::PermissionStatus::Pending,
+        archived: false,
+        supports_always: false,
+        transcript_path: None,
+        tool_input: None,
+        risk_level,
+    };
+    let effective = evaluate_rules_with_project(user_rules, &synthetic, risk_guard_enabled);
+    let blocked_by_risk_guard = if effective.is_none()
+        && risk_guard_enabled
+        && risk_level == Some(crate::risk_patterns::RiskLevel::Danger)
+    {
+        evaluate_rules_with_project(user_rules, &synthetic, false)
+            .is_some_and(|(rule, _)| rule.decision == RuleDecision::Allow)
+    } else {
+        false
+    };
+    match effective {
+        Some((rule, source)) => RuleTestResult {
+            decision: Some(rule.decision),
+            matched_rule: Some(rule),
+            blocked_by_risk_guard: false,
+            risk_level,
+            source: Some(source.to_string()),
+        },
+        None => RuleTestResult {
+            matched_rule: None,
+            decision: None,
+            blocked_by_risk_guard,
+            risk_level,
+            source: None,
+        },
+    }
+}
+
+pub(crate) fn export_rules_json_string(rules: &[ApprovalRule]) -> Result<String, String> {
+    let file = RulesFile {
+        version: RULES_VERSION,
+        rules: rules.to_vec(),
+    };
+    serde_json::to_string_pretty(&file).map_err(|error| error.to_string())
+}
+
+pub(crate) fn import_rules_from_json(
+    existing: &[ApprovalRule],
+    raw_json: &str,
+    merge: bool,
+) -> Result<Vec<ApprovalRule>, String> {
+    let mut incoming = parse_rules_json(raw_json)?;
+    for rule in &mut incoming {
+        if rule.id.trim().is_empty() {
+            rule.id = uuid::Uuid::new_v4().to_string();
+        }
+        if rule.created_at == 0 {
+            rule.created_at = now_secs();
+        }
+    }
+    let next = if merge {
+        let mut combined = existing.to_vec();
+        let mut used_ids: std::collections::HashSet<String> =
+            combined.iter().map(|rule| rule.id.clone()).collect();
+        for mut rule in incoming {
+            if rules_contain_equivalent(&combined, &rule) {
+                continue;
+            }
+            if !used_ids.insert(rule.id.clone()) {
+                rule.id = uuid::Uuid::new_v4().to_string();
+                used_ids.insert(rule.id.clone());
+            }
+            combined.push(rule);
+        }
+        combined
+    } else {
+        incoming
+    };
+    validate_rules(&next)?;
+    Ok(next)
 }
 
 /// Bump a rule's match statistics (cache + disk). Statistics only: failures
@@ -304,6 +964,7 @@ pub(crate) fn record_rule_match(state: &AppState, rule_id: &str) {
 
 /// Quick-pick scopes for rules created from an approval card:
 /// - `command_project` — this exact command in this project
+/// - `command_project_15m` — this exact command in this project for 15 minutes
 /// - `command_global` — this exact command anywhere
 /// - `all_project` — every command in this project
 pub(crate) fn build_rule_for_request(
@@ -311,19 +972,27 @@ pub(crate) fn build_rule_for_request(
     scope: &str,
     decision: RuleDecision,
 ) -> Result<ApprovalRule, String> {
-    let command_scoped = matches!(scope, "command_project" | "command_global");
-    let project_scoped = matches!(scope, "command_project" | "all_project");
+    let now = now_secs();
+    let command_scoped = matches!(
+        scope,
+        "command_project" | "command_project_15m" | "command_global"
+    );
+    let project_scoped = matches!(
+        scope,
+        "command_project" | "command_project_15m" | "all_project"
+    );
     if !command_scoped && !project_scoped {
         return Err(format!("Unknown rule scope: {scope}"));
     }
+    let expires_at = (scope == "command_project_15m").then_some(now + 900);
     let pattern = command_scoped.then(|| request.command.clone());
     let project_path = project_scoped.then(|| request.cwd.clone());
     let name = match (pattern.as_deref(), project_path.as_deref()) {
         (Some(pattern), _) => truncate_label(pattern),
         (None, Some(project)) => {
             let folder = project
-                .trim_end_matches('/')
-                .rsplit('/')
+                .trim_end_matches(['/', '\\'])
+                .rsplit(['/', '\\'])
                 .next()
                 .unwrap_or(project);
             format!("All tools · {folder}")
@@ -342,16 +1011,19 @@ pub(crate) fn build_rule_for_request(
         tool: None,
         pattern,
         project_path,
-        created_at: now_secs(),
+        created_at: now,
         match_count: 0,
         last_matched_at: None,
+        expires_at,
     })
 }
 
-/// True when an enabled rule with the same decision and matchers exists.
+/// True when an enabled, non-expired rule with the same decision and matchers exists.
 pub(crate) fn rules_contain_equivalent(rules: &[ApprovalRule], candidate: &ApprovalRule) -> bool {
+    let now = now_secs();
     rules.iter().any(|rule| {
         rule.enabled
+            && !is_expired(rule, now)
             && rule.decision == candidate.decision
             && rule.agent == candidate.agent
             && rule.tool == candidate.tool
@@ -372,6 +1044,28 @@ mod tests {
     use super::*;
     use crate::AgentKind;
 
+    #[test]
+    fn glob_match_supports_unicode_question_mark() {
+        assert!(glob_match("Bash: echo 你?", "Bash: echo 你好"));
+        assert!(!glob_match("Bash: echo 你?", "Bash: echo 你好啊"));
+        assert!(glob_match(
+            "Edit: /项目/*/配置?.json",
+            "Edit: /项目/web/配置1.json"
+        ));
+    }
+
+    #[test]
+    fn cwd_within_handles_windows_paths_case_insensitively() {
+        assert!(cwd_within(r"C:\Users\Dev\Repo\src", r"c:\users\dev\repo"));
+        assert!(cwd_within(r"C:\Users\Dev\Repo", r"C:\Users\Dev\Repo\"));
+        assert!(!cwd_within(
+            r"C:\Users\Dev\Repo-other",
+            r"C:\Users\Dev\Repo"
+        ));
+        assert!(cwd_within("/work/repo/sub", "/work/repo"));
+        assert!(!cwd_within("/work/repo-2", "/work/repo"));
+    }
+
     fn request(agent: AgentKind, tool: &str, command: &str, cwd: &str) -> PermissionRequest {
         PermissionRequest {
             id: "req-1".into(),
@@ -388,6 +1082,7 @@ mod tests {
             supports_always: false,
             transcript_path: None,
             tool_input: None,
+            risk_level: None,
         }
     }
 
@@ -405,6 +1100,7 @@ mod tests {
             created_at: 0,
             match_count: 0,
             last_matched_at: None,
+            expires_at: None,
         }
     }
 
@@ -632,5 +1328,133 @@ mod tests {
         let mut disabled = candidate.clone();
         disabled.enabled = false;
         assert!(!rules_contain_equivalent(&[disabled], &candidate));
+    }
+
+    #[test]
+    fn ttl_rules_expire_and_15m_scope_sets_expiry() {
+        let req = request(AgentKind::Claude, "Bash", "Bash: cargo test", "/repo");
+        let temp_rule =
+            build_rule_for_request(&req, "command_project_15m", RuleDecision::Allow).unwrap();
+        assert!(temp_rule.expires_at.is_some());
+        let exp = temp_rule.expires_at.unwrap();
+        assert!(exp >= temp_rule.created_at + 899 && exp <= temp_rule.created_at + 901);
+
+        assert!(evaluate_rules_at(&[temp_rule.clone()], &req, true, exp - 1).is_some());
+        assert!(evaluate_rules_at(&[temp_rule], &req, true, exp).is_none());
+    }
+
+    #[test]
+    fn presets_deduplicate_and_import_export_roundtrip() {
+        let presets = rule_presets_catalog();
+        assert_eq!(presets.len(), 4);
+        let git_rules = build_preset_rules("readonly_git").unwrap();
+        assert_eq!(git_rules.len(), 4);
+        let raw = export_rules_json_string(&git_rules).unwrap();
+        let merged = import_rules_from_json(&git_rules, &raw, true).unwrap();
+        assert_eq!(merged.len(), 4);
+        let replaced = import_rules_from_json(
+            &[],
+            "[{\"name\":\"x\",\"enabled\":true,\"decision\":\"allow\",\"pattern\":\"Bash: ls\"}]",
+            false,
+        )
+        .unwrap();
+        assert_eq!(replaced.len(), 1);
+        assert!(!replaced[0].id.is_empty());
+    }
+
+    #[test]
+    fn rule_tester_reports_risk_guard_block_without_mutating_stats() {
+        let allow = rule(RuleDecision::Allow, Some("Bash: rm*"));
+        let input = RuleTestInput {
+            agent: "claude".into(),
+            tool_name: "Bash".into(),
+            command: "Bash: rm -rf /tmp/build".into(),
+            cwd: "/repo".into(),
+        };
+        let result = test_rule_match_pure(&[allow.clone()], &input, true);
+        assert!(result.decision.is_none());
+        assert!(result.blocked_by_risk_guard);
+        assert_eq!(allow.match_count, 0);
+    }
+
+    #[test]
+    fn sha256_matches_nist_abc_vector() {
+        assert_eq!(
+            sha256_hex(b"abc"),
+            "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+        );
+    }
+
+    #[test]
+    fn project_rules_enforce_deny_always_and_gate_allow_on_trusted_hash() {
+        let guard = approval_rules_env_lock();
+        let dir = std::env::temp_dir().join(format!("atoll-proj-rules-{}", uuid::Uuid::new_v4()));
+        let proj = dir.join("repo");
+        std::fs::create_dir_all(proj.join(".git")).unwrap();
+        std::fs::create_dir_all(proj.join(".atoll")).unwrap();
+        let trust_file = dir.join("trusted_project_rules.json");
+        std::env::set_var("ATOLL_TRUSTED_PROJECT_RULES_PATH", &trust_file);
+
+        let proj_rules_path = proj.join(".atoll/rules.json");
+        std::fs::write(
+            &proj_rules_path,
+            r#"[
+                {"id":"p-allow","enabled":true,"decision":"allow","pattern":"Bash: echo ok"},
+                {"id":"p-danger","enabled":true,"decision":"allow","pattern":"Bash: rm -rf /"},
+                {"id":"p-deny","enabled":true,"decision":"deny","pattern":"Bash: git push --force*"}
+            ]"#,
+        )
+        .unwrap();
+
+        let proj_str = proj.to_string_lossy().into_owned();
+        let allow_req = request(AgentKind::Claude, "Bash", "Bash: echo ok", &proj_str);
+        let deny_req = request(
+            AgentKind::Claude,
+            "Bash",
+            "Bash: git push --force origin main",
+            &proj_str,
+        );
+        let danger_req = request(AgentKind::Claude, "Bash", "Bash: rm -rf /", &proj_str);
+
+        // Untrusted: Deny applies, Allow is ignored.
+        assert!(evaluate_rules_with_project(&[], &allow_req, true).is_none());
+        let (deny_match, src) =
+            evaluate_rules_with_project(&[], &deny_req, true).expect("deny must apply untrusted");
+        assert_eq!(deny_match.decision, RuleDecision::Deny);
+        assert_eq!(src, "project");
+
+        // Trust the repo file: scoped Allow now applies, Danger still blocked by Risk Guard.
+        let status = trust_project_rules_at(&proj_str).unwrap();
+        assert!(status.trusted);
+        assert!(!status.tampered);
+        let (allow_match, src) = evaluate_rules_with_project(&[], &allow_req, true)
+            .expect("allow must apply when trusted");
+        assert_eq!(allow_match.decision, RuleDecision::Allow);
+        assert_eq!(src, "project");
+        assert!(evaluate_rules_with_project(&[], &danger_req, true).is_none());
+
+        // Outside the repo, allow must never match.
+        let outside_req = request(AgentKind::Claude, "Bash", "Bash: echo ok", "/other/dir");
+        assert!(evaluate_rules_with_project(&[], &outside_req, true).is_none());
+
+        // Tamper the file: Allow is rejected again, Deny still applies.
+        std::fs::write(
+            &proj_rules_path,
+            r#"[
+                {"id":"p-allow","enabled":true,"decision":"allow","pattern":"Bash: echo ok"},
+                {"id":"p-deny","enabled":true,"decision":"deny","pattern":"Bash: git push --force*"}
+            ]"#,
+        )
+        .unwrap();
+        assert!(evaluate_rules_with_project(&[], &allow_req, true).is_none());
+        assert!(evaluate_rules_with_project(&[], &deny_req, true).is_some());
+        let statuses = list_project_rules_statuses(vec![proj_str]);
+        assert_eq!(statuses.len(), 1);
+        assert!(statuses[0].tampered);
+        assert!(!statuses[0].trusted);
+
+        std::env::remove_var("ATOLL_TRUSTED_PROJECT_RULES_PATH");
+        let _ = std::fs::remove_dir_all(&dir);
+        drop(guard);
     }
 }

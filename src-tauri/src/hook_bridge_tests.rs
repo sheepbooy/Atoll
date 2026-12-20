@@ -106,6 +106,7 @@ fn marks_pending_request_complete_from_claude_post_tool_use() {
         supports_always: false,
         transcript_path: None,
         tool_input: None,
+        risk_level: None,
     }];
 
     let payload = json!({
@@ -146,6 +147,7 @@ fn marks_only_pending_request_complete_when_post_tool_use_has_no_match_fields() 
         supports_always: false,
         transcript_path: None,
         tool_input: None,
+        risk_level: None,
     }];
 
     let payload = json!({
@@ -184,6 +186,7 @@ fn falls_back_to_newest_session_pending_when_post_tool_use_has_no_match_fields()
             supports_always: false,
             transcript_path: None,
             tool_input: None,
+            risk_level: None,
         },
         crate::PermissionRequest {
             id: "request-older".into(),
@@ -200,6 +203,7 @@ fn falls_back_to_newest_session_pending_when_post_tool_use_has_no_match_fields()
             supports_always: false,
             transcript_path: None,
             tool_input: None,
+            risk_level: None,
         },
     ];
 

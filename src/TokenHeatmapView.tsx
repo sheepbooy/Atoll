@@ -1,5 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState, type CSSProperties } from "react";
 import { useTranslation } from "react-i18next";
+import { AGENT_CATALOG } from "./agentCatalog";
 import { formatCompactCost } from "./costFormat";
 import { formatCompactTokenCount } from "./tokenCounterFormat";
 import type { UsageDisplayMode } from "./displayPrefs";
@@ -32,6 +33,7 @@ import {
   getSalaryHistory,
   getTokenHistory,
   type SalaryHistoryResponse,
+  type TokenHistoryDay,
   type TokenHistoryResponse,
   type TokenUsage,
 } from "./tauri";
@@ -45,15 +47,7 @@ interface AgentDateRange {
 }
 
 const AGENT_LABEL: Record<string, string> = {
-  claude: "Claude",
-  codex: "Codex",
-  cursor: "Cursor",
-  gemini: "Gemini",
-  antigravity: "Antigravity",
-  zcode: "ZCode",
-  dsh: "DSH",
-  opencode: "OpenCode",
-  pi: "Pi",
+  ...Object.fromEntries(AGENT_CATALOG.map((agent) => [agent.key, agent.label])),
   other: "Other",
 };
 
@@ -88,6 +82,7 @@ export function TokenHeatmapView({
   const [hoveredDate, setHoveredDate] = useState<string | null>(null);
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
   const [agentRange, setAgentRange] = useState<AgentDateRange | null>(null);
+  const [breakdownMode, setBreakdownMode] = useState<"agent" | "project">("agent");
   const { earliest, latest: todayKey, recentStart } = tokenHistoryDateBounds();
   const { start: rangeStart, end: rangeEnd } = agentRange ?? { start: recentStart, end: todayKey };
   const todaySalaryEarned = useSalaryTicker(salarySettings, isSalaryMode);
@@ -151,7 +146,7 @@ export function TokenHeatmapView({
     el.scrollLeft = el.scrollWidth;
   }, [history, chartsReady]);
 
-  const days = useMemo(() => {
+  const days = useMemo<TokenHistoryDay[]>(() => {
     if (isSalaryMode) {
       // In salary mode the per-day values come from the salary history map,
       // so the token-shaped entries only need to carry dates.
@@ -168,15 +163,19 @@ export function TokenHeatmapView({
         cacheCreationTokens: 0,
         byAgent: {},
         byModel: {},
+        byProject: {},
+        byProjectModel: {},
       }));
     }
     const base = history?.days ?? [];
     const today = base.find((day) => day.date === todayKey);
-    const liveDay = {
+    const liveDay: TokenHistoryDay = {
       date: todayKey,
       ...(today ? maxTokenUsage(today, todayTokens) : todayTokens),
       byAgent: mergeTokenUsageMax(today?.byAgent, todayTokensByAgent),
       byModel: mergeTokenUsageMax(today?.byModel, todayTokensByModel),
+      byProject: today?.byProject ?? {},
+      byProjectModel: today?.byProjectModel ?? {},
     };
     return today
       ? base.map((day) => day.date === todayKey ? liveDay : day)
@@ -214,6 +213,34 @@ export function TokenHeatmapView({
     const rangeDays = days.filter(({ date }) => date >= start && date <= end);
     return aggregateByAgent(rangeDays, displayMode, pricingRates);
   }, [chartsReady, isSalaryMode, days, displayMode, pricingRates, rangeStart, rangeEnd, selectedDate]);
+  const projectSlices = useMemo(() => {
+    if (!chartsReady || isSalaryMode || breakdownMode !== "project") return [];
+    const start = selectedDate ?? rangeStart;
+    const end = selectedDate ?? rangeEnd;
+    const rangeDays = days.filter(({ date }) => date >= start && date <= end);
+    const totals = new Map<string, number>();
+    for (const day of rangeDays) {
+      if (displayMode === "cost") {
+        for (const [project, models] of Object.entries(day.byProjectModel ?? {})) {
+          totals.set(project, (totals.get(project) ?? 0) + byModelCostUsd(models, pricingRates));
+        }
+      } else {
+        for (const [project, usage] of Object.entries(day.byProject ?? {})) {
+          totals.set(project, (totals.get(project) ?? 0) + tokenTotal(usage));
+        }
+      }
+    }
+    const items = [...totals.entries()]
+      .filter(([, total]) => total > 0)
+      .sort((a, b) => b[1] - a[1]);
+    const grandTotal = items.reduce((sum, [, total]) => sum + total, 0);
+    return items.map(([project, total]) => ({
+      project,
+      label: project.replace(/[\\/]+$/, "").split(/[\\/]/).pop() || project,
+      total,
+      ratio: grandTotal > 0 ? total / grandTotal : 0,
+    }));
+  }, [chartsReady, isSalaryMode, breakdownMode, days, displayMode, pricingRates, rangeStart, rangeEnd, selectedDate]);
   const trendSeries = useMemo(
     () =>
       chartsReady
@@ -455,6 +482,22 @@ export function TokenHeatmapView({
                     {t("heatmap.lastThreeMonths")}
                   </button>
                 </div>
+                <div className="settings-segmented token-heatmap-breakdown-toggle" role="group">
+                  <button
+                    type="button"
+                    className={`settings-segment${breakdownMode === "agent" ? " is-active" : ""}`}
+                    onClick={() => setBreakdownMode("agent")}
+                  >
+                    {t("heatmap.breakdownByAgent")}
+                  </button>
+                  <button
+                    type="button"
+                    className={`settings-segment${breakdownMode === "project" ? " is-active" : ""}`}
+                    onClick={() => setBreakdownMode("project")}
+                  >
+                    {t("heatmap.breakdownByProject")}
+                  </button>
+                </div>
                 <div className="token-heatmap-date-range">
                   <label>
                     {t("heatmap.startDate")}
@@ -485,7 +528,28 @@ export function TokenHeatmapView({
                     </button>
                   </div>
                 ) : null}
-                <AgentDonutChart slices={agentSlices} displayMode={displayMode} />
+                {breakdownMode === "agent" ? (
+                  <AgentDonutChart slices={agentSlices} displayMode={displayMode} />
+                ) : projectSlices.length === 0 ? (
+                  <p className="token-heatmap-empty">{t("heatmap.noProjectData")}</p>
+                ) : (
+                  <div className="token-heatmap-project-list">
+                    {projectSlices.map((slice) => (
+                      <div key={slice.project} className="token-heatmap-project-row" title={slice.project}>
+                        <span className="token-heatmap-project-name">{slice.label}</span>
+                        <div className="token-heatmap-project-bar-wrap">
+                          <div
+                            className="token-heatmap-project-bar"
+                            style={{ width: `${Math.max(4, Math.round(slice.ratio * 100))}%` }}
+                          />
+                        </div>
+                        <span className="token-heatmap-project-value">
+                          {formatSummaryValue(slice.total)}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
               </section>
             )}
             <TrendLineChart

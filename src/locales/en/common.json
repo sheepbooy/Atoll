@@ -44,6 +44,7 @@
     "openClaude": "Open Claude",
     "openCodex": "Open Codex",
     "openCursor": "Open Cursor",
+    "openAntigravity": "Open Antigravity",
     "openZcode": "Open ZCode",
     "terminal": "Terminal",
     "tokenActivity": "Token activity",
@@ -61,12 +62,30 @@
     "riskReview": "Review",
     "deny": "Deny",
     "denying": "Denying...",
+    "denyWithNote": "Deny with reason",
+    "denyNotePlaceholder": "Tell the agent why (Enter to deny)…",
+    "denyQuickReadOnly": "Use read-only alternative",
+    "denyQuickNoModify": "Don't modify this file",
+    "denyQuickRunTests": "Run tests first",
     "approve": "Approve",
     "approving": "Approving...",
+    "confirmDanger": "Confirm high-risk",
+    "editCommand": "Edit command",
+    "applyEdit": "Approve edited",
+    "cancelEdit": "Cancel",
+    "diffPreview": "Diff preview",
+    "diffMoreLines": "{{count}} more lines (click to expand)",
+    "diffTruncated": "Preview truncated to 400 lines",
+    "queueIndex": "{{current}} / {{total}}",
+    "queuePrev": "Previous request",
+    "queueNext": "Next request",
+    "queueWaiting": "Waiting {{elapsed}}",
+    "approveSafeAll": "Approve safe ({{count}})",
     "always": "Always",
     "alwaysTitle": "Approve this and all future requests for this session",
     "ruleScopeTitle": "Always allow with a rule",
     "ruleScopeSession": "This session",
+    "ruleScope15m": "This command · 15 min",
     "ruleScopeCommandProject": "This command · this project",
     "ruleScopeCommandGlobal": "This command · anywhere",
     "ruleScopeAllProject": "Everything in this project",
@@ -100,6 +119,16 @@
     "viewAllSubagents": "View all subagents",
     "archiveCompletedSubagents": "Archive completed subagents"
   },
+  "turnSummary": {
+    "completed": "{{agent}} finished",
+    "failed": "{{agent}} failed",
+    "stalled": "{{agent}} stalled (3 tool failures)",
+    "dismiss": "Dismiss summary",
+    "focusEnded": "Focus ended · {{turns}} turn(s), {{deferred}} deferred",
+    "budgetWarning": "Daily budget warning: ${{current}} / ${{budget}}",
+    "budgetExceeded": "Daily budget exceeded: ${{current}} / ${{budget}}",
+    "sessionSpike": "High token rate: {{rate}} tok/min (limit {{threshold}})"
+  },
   "time": {
     "agoSeconds": "{{seconds}}s ago",
     "agoMinutes": "{{minutes}}m ago",
@@ -111,7 +140,13 @@
     "noHistory": "No conversation history.",
     "transcriptUnavailable": "Transcript unavailable.",
     "usingTool": "Using {{toolName}}...",
-    "yourAnswer": "Your answer"
+    "yourAnswer": "Your answer",
+    "followupPlaceholder": "Send a quick follow-up…",
+    "followupSend": "Send follow-up",
+    "followupSending": "Sending…",
+    "followupDispatched": "Dispatched in background",
+    "followupCopied": "Copied prompt & focused app",
+    "followupError": "Failed to send follow-up"
   },
   "subagent": {
     "listTitle": "Subagents ({{count}})",
@@ -214,7 +249,14 @@
     "cleared": "Approval history cleared",
     "revealInFolder": "Show in folder",
     "dismiss": "Dismiss",
-    "agentDsh": "DeepSeek Harness"
+    "agentDsh": "DeepSeek Harness",
+    "insightsTotal": "{{count}} requests (7d)",
+    "insightsAutoRate": "{{rate}}% automated",
+    "insightsDenied": "{{count}} denied",
+    "insightsRecTitle": "Suggested allow rules",
+    "insightsRecCount": "{{count}}× manually approved",
+    "insightsCreateRule": "Create rule",
+    "insightsRuleCreated": "Rule added"
   },
   "fileStation": {
     "title": "File station",
@@ -321,6 +363,13 @@
       "invalidAction": "This action is unavailable.",
       "invalidMode": "Choose a valid notification mode."
     },
-    "saved": "Reminder added"
+    "saved": "Reminder added",
+    "focus": {
+      "title": "Focus mode",
+      "minutes": "{{minutes}}m",
+      "stop": "Stop focus",
+      "interruptDanger": "Interrupt high-risk",
+      "stats": "{{deferred}} deferred · {{turns}} turns"
+    }
   }
 }

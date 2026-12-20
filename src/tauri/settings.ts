@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
 
 import { DEFAULT_GLOBAL_SHORTCUTS } from "../shortcuts";
 import { isTauriRuntime } from "./runtime";
@@ -135,4 +136,77 @@ export async function setPreferredMonitor(
     return name;
   }
   return invoke<string | null>("set_preferred_monitor", { name });
+}
+
+export async function getOfflineMode(): Promise<boolean> {
+  if (!isTauriRuntime()) {
+    return false;
+  }
+  return invoke<boolean>("get_offline_mode");
+}
+
+export async function setOfflineMode(enabled: boolean): Promise<boolean> {
+  if (!isTauriRuntime()) {
+    return enabled;
+  }
+  return invoke<boolean>("set_offline_mode", { enabled });
+}
+
+export async function exportDiagnosticsBundle(): Promise<string | null> {
+  if (!isTauriRuntime()) {
+    return null;
+  }
+  return invoke<string | null>("export_diagnostics_bundle");
+}
+
+export interface BudgetSettings {
+  dailyCostBudgetUsd: number | null;
+  sessionSpikeTokensPerMin: number | null;
+}
+
+export interface BudgetAlertEvent {
+  level: "warning" | "exceeded";
+  currentUsd: number;
+  budgetUsd: number;
+  day: string;
+}
+
+export interface SessionSpikeAlertEvent {
+  sessionId: string;
+  tokensPerMin: number;
+  threshold: number;
+}
+
+export async function getBudgetSettings(): Promise<BudgetSettings> {
+  if (!isTauriRuntime()) {
+    return { dailyCostBudgetUsd: null, sessionSpikeTokensPerMin: null };
+  }
+  return invoke<BudgetSettings>("get_budget_settings");
+}
+
+export async function setBudgetSettings(
+  dailyCostBudgetUsd: number | null,
+  sessionSpikeTokensPerMin: number | null,
+): Promise<BudgetSettings> {
+  if (!isTauriRuntime()) {
+    return { dailyCostBudgetUsd, sessionSpikeTokensPerMin };
+  }
+  return invoke<BudgetSettings>("set_budget_settings", {
+    dailyCostBudgetUsd,
+    sessionSpikeTokensPerMin,
+  });
+}
+
+export async function onBudgetAlert(callback: (event: BudgetAlertEvent) => void) {
+  return isTauriRuntime()
+    ? listen<BudgetAlertEvent>("budget-alert", (e) => callback(e.payload))
+    : () => {};
+}
+
+export async function onSessionSpikeAlert(
+  callback: (event: SessionSpikeAlertEvent) => void,
+) {
+  return isTauriRuntime()
+    ? listen<SessionSpikeAlertEvent>("session-spike-alert", (e) => callback(e.payload))
+    : () => {};
 }

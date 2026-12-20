@@ -1,6 +1,4 @@
 // Clipboard history commands.
-use std::path::Path;
-
 use tauri::{AppHandle, Emitter, State};
 
 use crate::*;
@@ -94,10 +92,12 @@ pub(crate) fn set_clipboard_history_enabled(
         // on the main thread and take the same lock.
         let snapshot = read_clipboard_snapshot(&app);
         let limit = *lock_state(&state.clipboard_history_limit);
+        let filter_sensitive = *lock_state(&state.clipboard_sensitive_filter);
         let mut entries = lock_state(&state.clipboard_history);
         *entries = clipboard_history::load_history(limit);
         if let Some(payload) = snapshot {
-            if clipboard_history::add_entry(&mut entries, payload, limit) {
+            if clipboard_history::add_entry_filtered(&mut entries, payload, limit, filter_sensitive)
+            {
                 clipboard_history::save_history(&entries);
             }
         }

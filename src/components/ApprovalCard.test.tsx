@@ -117,3 +117,103 @@ describe("ApprovalCard agent identity", () => {
     expect(container.querySelector(".dsh")).not.toBeNull();
   });
 });
+
+describe("ApprovalCard Phase 3 UX upgrades", () => {
+  it("submits deny with reason via inline note input or quick chip", () => {
+    const onDeny = vi.fn();
+    render(
+      <ApprovalCard
+        request={makeRequest()}
+        busyDecision={null}
+        sessions={[]}
+        onApprove={vi.fn()}
+        onDeny={onDeny}
+        onAlwaysApprove={vi.fn()}
+        onViewSession={vi.fn()}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Deny with reason" }));
+    fireEvent.change(screen.getByPlaceholderText(/Tell the agent why/i), {
+      target: { value: "Use read-only command" },
+    });
+    fireEvent.keyDown(screen.getByPlaceholderText(/Tell the agent why/i), { key: "Enter" });
+    expect(onDeny).toHaveBeenCalledWith("Use read-only command");
+  });
+
+  it("requires double confirmation before approving high-risk requests", () => {
+    const onApprove = vi.fn();
+    render(
+      <ApprovalCard
+        request={makeRequest({ command: "Bash: rm -rf /tmp/x", riskLevel: "danger" })}
+        busyDecision={null}
+        sessions={[]}
+        onApprove={onApprove}
+        onDeny={vi.fn()}
+        onAlwaysApprove={vi.fn()}
+        onViewSession={vi.fn()}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: /Approve/ }));
+    expect(onApprove).not.toHaveBeenCalled();
+    expect(screen.getByText("Confirm high-risk")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /Confirm high-risk/ }));
+    expect(onApprove).toHaveBeenCalledTimes(1);
+  });
+
+  it("allows editing command and approving with updatedInput", () => {
+    const onApproveWithInput = vi.fn();
+    render(
+      <ApprovalCard
+        request={makeRequest({
+          toolName: "Bash",
+          toolInput: { command: "npm test -- --watch" },
+        })}
+        busyDecision={null}
+        sessions={[]}
+        onApprove={vi.fn()}
+        onApproveWithInput={onApproveWithInput}
+        onDeny={vi.fn()}
+        onAlwaysApprove={vi.fn()}
+        onViewSession={vi.fn()}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Edit command" }));
+    fireEvent.change(screen.getByDisplayValue("npm test -- --watch"), {
+      target: { value: "npm test -- --run" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /Approve edited/ }));
+    expect(onApproveWithInput).toHaveBeenCalledWith({ command: "npm test -- --run" });
+  });
+
+  it("renders queue navigator and approve-all-safe button when multiple pending", () => {
+    const onSelectNext = vi.fn();
+    const onApproveAllSafe = vi.fn();
+    render(
+      <ApprovalCard
+        request={makeRequest()}
+        busyDecision={null}
+        sessions={[]}
+        onApprove={vi.fn()}
+        onDeny={vi.fn()}
+        onAlwaysApprove={vi.fn()}
+        onViewSession={vi.fn()}
+        queueIndex={0}
+        queueLength={3}
+        safeQueueCount={2}
+        onSelectPrev={vi.fn()}
+        onSelectNext={onSelectNext}
+        onApproveAllSafe={onApproveAllSafe}
+      />,
+    );
+
+    expect(screen.getByText("1 / 3")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Next request" }));
+    expect(onSelectNext).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole("button", { name: "Approve safe (2)" }));
+    expect(onApproveAllSafe).toHaveBeenCalledTimes(1);
+  });
+});

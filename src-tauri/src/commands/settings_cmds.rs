@@ -120,16 +120,7 @@ pub(crate) fn get_energy_mode() -> String {
             "auto".into()
         };
     }
-    atoll_settings_path()
-        .and_then(|p| std::fs::read_to_string(p).ok())
-        .and_then(|s| serde_json::from_str::<serde_json::Value>(&s).ok())
-        .and_then(|v| {
-            v.get("energyMode")
-                .and_then(|v| v.as_str())
-                .map(str::to_owned)
-        })
-        .filter(|s| s == "full")
-        .unwrap_or_else(|| "auto".into())
+    load_energy_mode()
 }
 
 #[tauri::command]
@@ -137,4 +128,52 @@ pub(crate) fn set_energy_mode(mode: String) -> String {
     let mode = if mode == "full" { "full" } else { "auto" };
     persist_settings_value("energyMode", serde_json::Value::from(mode));
     mode.into()
+}
+
+#[tauri::command]
+pub(crate) fn get_offline_mode(state: State<'_, AppState>) -> bool {
+    *lock_state(&state.offline_mode)
+}
+
+#[tauri::command]
+pub(crate) fn set_offline_mode(state: State<'_, AppState>, enabled: bool) -> bool {
+    *lock_state(&state.offline_mode) = enabled;
+    persist_offline_mode(enabled);
+    enabled
+}
+
+#[tauri::command]
+pub(crate) fn get_clipboard_sensitive_filter(state: State<'_, AppState>) -> bool {
+    *lock_state(&state.clipboard_sensitive_filter)
+}
+
+#[tauri::command]
+pub(crate) fn set_clipboard_sensitive_filter(state: State<'_, AppState>, enabled: bool) -> bool {
+    *lock_state(&state.clipboard_sensitive_filter) = enabled;
+    persist_clipboard_sensitive_filter_enabled(enabled);
+    enabled
+}
+
+#[derive(Debug, Clone, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct BudgetSettings {
+    pub(crate) daily_cost_budget_usd: Option<f64>,
+    pub(crate) session_spike_tokens_per_min: Option<u64>,
+}
+
+#[tauri::command]
+pub(crate) fn get_budget_settings() -> BudgetSettings {
+    BudgetSettings {
+        daily_cost_budget_usd: load_daily_cost_budget_usd(),
+        session_spike_tokens_per_min: load_session_spike_tokens_per_min(),
+    }
+}
+
+#[tauri::command]
+pub(crate) fn set_budget_settings(
+    daily_cost_budget_usd: Option<f64>,
+    session_spike_tokens_per_min: Option<u64>,
+) -> BudgetSettings {
+    persist_budget_settings(daily_cost_budget_usd, session_spike_tokens_per_min);
+    get_budget_settings()
 }

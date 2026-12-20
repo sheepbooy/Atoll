@@ -8,7 +8,13 @@ import {
   type AppUpdateState,
 } from "../appUpdate";
 
-export function useUpdater({ closeMenu }: { closeMenu: () => void }) {
+export function useUpdater({
+  closeMenu,
+  offlineMode = false,
+}: {
+  closeMenu: () => void;
+  offlineMode?: boolean;
+}) {
   const [updateState, setUpdateState] = useState<AppUpdateState>({ status: "idle" });
   const [updateNotice, setUpdateNotice] = useState<string | null>(null);
   const updateCheckInFlightRef = useRef(false);
@@ -40,6 +46,9 @@ export function useUpdater({ closeMenu }: { closeMenu: () => void }) {
   }, []);
 
   useEffect(() => {
+    if (offlineMode) {
+      return;
+    }
     let cancelled = false;
 
     const runSilentCheck = async () => {
@@ -72,7 +81,7 @@ export function useUpdater({ closeMenu }: { closeMenu: () => void }) {
       window.clearTimeout(initialTimer);
       window.clearInterval(intervalId);
     };
-  }, []);
+  }, [offlineMode]);
 
   const updateAvailable = updateState.status === "available";
   const updateVersion =

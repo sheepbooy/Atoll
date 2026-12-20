@@ -1,9 +1,8 @@
-use std::collections::HashMap;
 use std::net::{SocketAddr, TcpListener, TcpStream};
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::Ordering;
 use std::sync::mpsc;
 use std::sync::OnceLock;
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 use serde_json::{json, Value};
 use tauri::{AppHandle, Emitter, Manager};
@@ -200,20 +199,37 @@ pub(crate) fn write_bridge_config(port: u16, token: &str) -> std::io::Result<()>
         std::fs::create_dir_all(parent)?;
     }
 
-    let config = json!({
-        "port": port,
-        "claudeUrl": format!("http://{HOOK_BIND_HOST}:{port}/claude/pre-tool-use"),
-        "codexUrl": format!("http://{HOOK_BIND_HOST}:{port}/codex/hook"),
-        "cursorUrl": format!("http://{HOOK_BIND_HOST}:{port}/cursor/hook"),
-        "zcodeUrl": format!("http://{HOOK_BIND_HOST}:{port}/zcode/hook"),
-        "antigravityUrl": format!("http://{HOOK_BIND_HOST}:{port}/antigravity/hook"),
-        "geminiUrl": format!("http://{HOOK_BIND_HOST}:{port}/gemini/hook"),
-        "opencodeUrl": format!("http://{HOOK_BIND_HOST}:{port}/opencode/hook"),
-        "dshUrl": format!("http://{HOOK_BIND_HOST}:{port}/dsh/hook"),
-        "piUrl": format!("http://{HOOK_BIND_HOST}:{port}/pi/hook"),
-        "token": token,
-    });
-    std::fs::write(path, serde_json::to_string_pretty(&config)?)
+    let mut config = serde_json::Map::new();
+    config.insert("port".into(), json!(port));
+    config.extend(crate::agent_registry::bridge_urls_json(
+        HOOK_BIND_HOST,
+        port,
+    ));
+    config.insert("token".into(), json!(token));
+    let config = Value::Object(config);
+    let payload = serde_json::to_string_pretty(&config)?;
+    let tmp_path = path.with_extension("json.tmp");
+    std::fs::write(&tmp_path, &payload)?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        if let Ok(meta) = std::fs::metadata(&tmp_path) {
+            let mut perms = meta.permissions();
+            perms.set_mode(0o600);
+            let _ = std::fs::set_permissions(&tmp_path, perms);
+        }
+    }
+    std::fs::rename(&tmp_path, &path)?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        if let Ok(meta) = std::fs::metadata(&path) {
+            let mut perms = meta.permissions();
+            perms.set_mode(0o600);
+            let _ = std::fs::set_permissions(&path, perms);
+        }
+    }
+    Ok(())
 }
 
 pub(crate) fn cursor_hook_url(port: u16) -> String {
@@ -392,7 +408,7 @@ pub(crate) fn start_server(app: AppHandle) {
                     eprintln!("Atoll hook bridge listening on {HOOK_BIND_HOST}:{port}");
                     mark_bridge_reachable(&app);
                     // #region agent log
-                    crate::debug_agent::log(
+                    crate::diagnostics::debug_log(
                         "H-C",
                         "hook_bridge.rs:start_hook_bridge",
                         "hook bridge listening",
@@ -518,8 +534,19 @@ pub(crate) fn require_hook_auth(app: &AppHandle, request: &HttpRequest) -> Resul
 }
 
 pub(crate) fn hook_auth_matches(expected_token: &str, request: &HttpRequest) -> bool {
-    let provided = request.headers.get(HOOK_AUTH_HEADER);
-    !expected_token.is_empty() && provided.map(String::as_str) == Some(expected_token)
+    let Some(provided) = request.headers.get(HOOK_AUTH_HEADER) else {
+        return false;
+    };
+    let expected = expected_token.as_bytes();
+    let actual = provided.as_bytes();
+    if expected.is_empty() || expected.len() != actual.len() {
+        return false;
+    }
+    let mut diff: u8 = 0;
+    for (a, b) in expected.iter().zip(actual.iter()) {
+        diff |= a ^ b;
+    }
+    diff == 0
 }
 
 #[cfg(test)]
@@ -552,6 +579,7 @@ mod bridge_bind_tests {
                 supports_always: false,
                 transcript_path: None,
                 tool_input: None,
+                risk_level: None,
             });
         }
         let mut pending = requests[0].clone();

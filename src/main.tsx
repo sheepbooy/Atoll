@@ -3,9 +3,6 @@ import ReactDOM from "react-dom/client";
 import { I18nextProvider } from "react-i18next";
 import { App } from "./App";
 import { AppErrorBoundary } from "./AppErrorBoundary";
-import { BrandExportPage, getBrandExportMode } from "./BrandExport";
-import { CursorMascotPreviewPage, getCursorPreviewMode } from "./CursorMascotPreview";
-import { AgentMascotPreviewPage, getAgentPreviewMode } from "./AgentMascotPreview";
 import { getDemoMode } from "./demoSnapshot";
 import { getNotchMetrics } from "./tauri/island";
 import { applyWindowMetrics } from "./islandLayout";
@@ -51,15 +48,25 @@ async function bootstrap() {
     }
   }
 
-  if (getBrandExportMode()) {
+  const params = new URLSearchParams(window.location.search);
+  const exportMode = params.get("export");
+
+  if (exportMode === "brand") {
+    const { BrandExportPage } = await import("./BrandExport");
     root.render(
       <React.StrictMode>
         <BrandExportPage />
       </React.StrictMode>,
     );
-  } else if (getAgentPreviewMode()) {
-    root.render(<React.StrictMode><AgentMascotPreviewPage /></React.StrictMode>);
-  } else if (getCursorPreviewMode()) {
+  } else if (params.get("preview") === "agents") {
+    const { AgentMascotPreviewPage } = await import("./AgentMascotPreview");
+    root.render(
+      <React.StrictMode>
+        <AgentMascotPreviewPage />
+      </React.StrictMode>,
+    );
+  } else if (params.get("preview") === "cursor") {
+    const { CursorMascotPreviewPage } = await import("./CursorMascotPreview");
     root.render(
       <React.StrictMode>
         <CursorMascotPreviewPage />

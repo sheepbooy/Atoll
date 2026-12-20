@@ -581,30 +581,71 @@ fn corner_radius_interpolates_full_range_across_all_expanded_heights() {
 
     // Collapsed -> Idle (240pt): lands at exact 22pt instead of stopping at ~18.6pt.
     let ref_idle = animation_corner_reference_height(collapsed_h, 240.0, collapsed_h);
-    assert_eq!(island_corner_radius(collapsed_h, collapsed_h, ref_idle, collapsed_r), 10.0);
-    assert_eq!(island_corner_radius(240.0, collapsed_h, ref_idle, collapsed_r), 22.0);
+    assert_eq!(
+        island_corner_radius(collapsed_h, collapsed_h, ref_idle, collapsed_r),
+        10.0
+    );
+    assert_eq!(
+        island_corner_radius(240.0, collapsed_h, ref_idle, collapsed_r),
+        22.0
+    );
 
     // Collapsed -> Plan/Settings (680pt): scales smoothly across full travel.
     let ref_plan = animation_corner_reference_height(collapsed_h, 680.0, collapsed_h);
-    let mid_r = island_corner_radius((collapsed_h + 680.0) / 2.0, collapsed_h, ref_plan, collapsed_r);
+    let mid_r = island_corner_radius(
+        (collapsed_h + 680.0) / 2.0,
+        collapsed_h,
+        ref_plan,
+        collapsed_r,
+    );
     assert!((mid_r - 16.0).abs() < 1e-6);
-    assert_eq!(island_corner_radius(680.0, collapsed_h, ref_plan, collapsed_r), 22.0);
+    assert_eq!(
+        island_corner_radius(680.0, collapsed_h, ref_plan, collapsed_r),
+        22.0
+    );
 
     // Expanded -> Expanded (240pt -> 680pt): corners stay locked at 22pt throughout.
     let ref_resize = animation_corner_reference_height(240.0, 680.0, collapsed_h);
-    assert_eq!(island_corner_radius(240.0, collapsed_h, ref_resize, collapsed_r), 22.0);
-    assert_eq!(island_corner_radius(460.0, collapsed_h, ref_resize, collapsed_r), 22.0);
-    assert_eq!(island_corner_radius(680.0, collapsed_h, ref_resize, collapsed_r), 22.0);
+    assert_eq!(
+        island_corner_radius(240.0, collapsed_h, ref_resize, collapsed_r),
+        22.0
+    );
+    assert_eq!(
+        island_corner_radius(460.0, collapsed_h, ref_resize, collapsed_r),
+        22.0
+    );
+    assert_eq!(
+        island_corner_radius(680.0, collapsed_h, ref_resize, collapsed_r),
+        22.0
+    );
 }
 
 #[test]
 fn adaptive_hover_polling_accelerates_near_island() {
-    assert_eq!(adaptive_hover_poll_interval(true, None), Duration::from_millis(16));
-    assert_eq!(adaptive_hover_poll_interval(false, Some(0.0)), Duration::from_millis(16));
-    assert_eq!(adaptive_hover_poll_interval(false, Some(40.0)), Duration::from_millis(16));
-    assert_eq!(adaptive_hover_poll_interval(false, Some(80.0)), Duration::from_millis(16));
-    assert_eq!(adaptive_hover_poll_interval(false, Some(120.0)), Duration::from_millis(80));
-    assert_eq!(adaptive_hover_poll_interval(false, None), Duration::from_millis(80));
+    assert_eq!(
+        adaptive_hover_poll_interval(true, None),
+        Duration::from_millis(16)
+    );
+    assert_eq!(
+        adaptive_hover_poll_interval(false, Some(0.0)),
+        Duration::from_millis(16)
+    );
+    assert_eq!(
+        adaptive_hover_poll_interval(false, Some(40.0)),
+        Duration::from_millis(16)
+    );
+    assert_eq!(
+        adaptive_hover_poll_interval(false, Some(80.0)),
+        Duration::from_millis(16)
+    );
+    assert_eq!(
+        adaptive_hover_poll_interval(false, Some(120.0)),
+        Duration::from_millis(80)
+    );
+    assert_eq!(
+        adaptive_hover_poll_interval(false, None),
+        Duration::from_millis(80)
+    );
 }
 
 #[test]
@@ -627,10 +668,20 @@ fn dual_axis_spring_presets_stagger_expand_and_collapse() {
 
 #[test]
 fn presentation_reveal_triggers_at_sixty_percent_expand_only() {
-    assert!(!should_emit_presentation_reveal(true, true, 38.0, 338.0, 200.0));
-    assert!(should_emit_presentation_reveal(true, true, 38.0, 338.0, 218.0));
-    assert!(should_emit_presentation_reveal(true, true, 38.0, 338.0, 338.0));
+    assert!(!should_emit_presentation_reveal(
+        true, true, 38.0, 338.0, 200.0
+    ));
+    assert!(should_emit_presentation_reveal(
+        true, true, 38.0, 338.0, 218.0
+    ));
+    assert!(should_emit_presentation_reveal(
+        true, true, 38.0, 338.0, 338.0
+    ));
     // Never fires on collapse or already-expanded panel resize.
-    assert!(!should_emit_presentation_reveal(true, false, 38.0, 338.0, 338.0));
-    assert!(!should_emit_presentation_reveal(false, true, 240.0, 680.0, 600.0));
+    assert!(!should_emit_presentation_reveal(
+        true, false, 38.0, 338.0, 338.0
+    ));
+    assert!(!should_emit_presentation_reveal(
+        false, true, 240.0, 680.0, 600.0
+    ));
 }

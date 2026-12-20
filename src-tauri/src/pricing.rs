@@ -564,6 +564,9 @@ where
 }
 
 pub fn refresh_pricing_catalog(force: bool) -> Result<PricingResponse, String> {
+    if crate::load_offline_mode() {
+        return Err("Offline mode is enabled; remote pricing refresh is paused.".into());
+    }
     refresh_pricing_catalog_with_fetcher(force, |etag| {
         let client = reqwest::blocking::Client::builder()
             .timeout(std::time::Duration::from_secs(15))
@@ -590,6 +593,9 @@ pub fn refresh_pricing_catalog(force: bool) -> Result<PricingResponse, String> {
 }
 
 pub fn maybe_refresh_pricing_catalog_on_startup() {
+    if crate::load_offline_mode() {
+        return;
+    }
     let catalog = load_catalog();
     let now = chrono::Utc::now().timestamp();
     let needs_refresh = catalog

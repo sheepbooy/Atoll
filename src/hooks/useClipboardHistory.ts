@@ -5,10 +5,12 @@ import {
   getClipboardHistory,
   getClipboardHistoryEnabled,
   getClipboardHistoryLimit,
+  getClipboardSensitiveFilter,
   onClipboardHistoryChanged,
   setClipboardAutoStage,
   setClipboardHistoryEnabled,
   setClipboardHistoryLimit,
+  setClipboardSensitiveFilter,
 } from "../tauri";
 import { manageAsyncUnlisten } from "../asyncUnlisten";
 import {
@@ -21,6 +23,7 @@ export function useClipboardHistory() {
   const [clipboardEnabled, setClipboardEnabled] = useState(false);
   const [clipboardLimit, setClipboardLimit] = useState(50);
   const [clipboardAutoStage, setAutoStage] = useState(false);
+  const [clipboardSensitiveFilter, setSensitiveFilter] = useState(true);
 
   useEffect(() => {
     getClipboardHistoryEnabled()
@@ -31,6 +34,9 @@ export function useClipboardHistory() {
       .catch(() => undefined);
     getClipboardAutoStage()
       .then(setAutoStage)
+      .catch(() => undefined);
+    getClipboardSensitiveFilter()
+      .then(setSensitiveFilter)
       .catch(() => undefined);
     getClipboardHistory()
       .then(setClipboardHistory)
@@ -69,14 +75,21 @@ export function useClipboardHistory() {
     setClipboardAutoStage(enabled).catch(() => undefined);
   }, []);
 
+  const handleChangeClipboardSensitiveFilter = useCallback((enabled: boolean) => {
+    setSensitiveFilter(enabled);
+    setClipboardSensitiveFilter(enabled).catch(() => undefined);
+  }, []);
+
   return {
     clipboardHistory,
     clipboardEnabled,
     clipboardLimit,
     clipboardAutoStage,
+    clipboardSensitiveFilter,
     setClipboardHistory,
     handleChangeClipboardEnabled,
     handleChangeClipboardLimit,
     handleChangeClipboardAutoStage,
+    handleChangeClipboardSensitiveFilter,
   };
 }

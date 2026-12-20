@@ -2,7 +2,7 @@
 //! geometry constants. Every item is re-exported from the crate root so the
 //! sibling modules can keep referencing `crate::AppState` etc.
 
-use std::collections::{HashMap, HashSet, VecDeque};
+use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, AtomicU16, AtomicU64};
 use std::sync::mpsc::SyncSender;
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -14,7 +14,7 @@ use tauri::{LogicalPosition, PhysicalSize};
 
 use crate::{
     approval_rules, clipboard_history, file_station, gatt_battery, lyrics, platform, shortcuts,
-    transcript, HookHealthSnapshot, TranscriptCache,
+    HookHealthSnapshot, TranscriptCache,
 };
 
 pub(crate) const COMPACT_WINDOW_WIDTH: f64 = 132.0;
@@ -114,11 +114,15 @@ pub(crate) struct PermissionRequest {
     pub(crate) transcript_path: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) tool_input: Option<Value>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) risk_level: Option<crate::risk_patterns::RiskLevel>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct IslandSnapshot {
+    #[serde(default)]
+    pub(crate) revision: u64,
     pub(crate) online: bool,
     pub(crate) pending_count: usize,
     pub(crate) archived_count: usize,
@@ -182,6 +186,10 @@ pub(crate) struct SessionSummary {
     pub(crate) session_host: platform::SessionHost,
     #[serde(default)]
     pub(crate) active_subagents: Vec<SubagentSummary>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) git_branch: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) git_dirty_count: Option<usize>,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, Default, PartialEq, Eq)]
@@ -445,6 +453,16 @@ pub(crate) struct AppState {
     /// Global shortcut config plus the errors from the last registration
     /// attempt (startup or settings change).
     pub(crate) global_shortcuts: Mutex<shortcuts::GlobalShortcutsState>,
+    /// Monotonically incremented whenever snapshot-visible state is assembled or mutated.
+    pub(crate) snapshot_revision: AtomicU64,
+    /// When true, blocks all outbound HTTP requests (lyrics, remote pricing, update checks).
+    pub(crate) offline_mode: Mutex<bool>,
+    /// When true, clipboard history skips text matching secret/token patterns.
+    pub(crate) clipboard_sensitive_filter: Mutex<bool>,
+    /// Tracks active agent turns for completion/failure/stalled summary toasts.
+    pub(crate) turn_tracker: Mutex<crate::turn_summary::TurnTracker>,
+    /// Cached git branch and dirty file count keyed by session cwd.
+    pub(crate) git_status_cache: Mutex<crate::git_status::GitStatusCache>,
 }
 
 #[derive(Debug, Clone, Copy)]

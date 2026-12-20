@@ -283,6 +283,8 @@ mod tests {
             usage: original,
             by_agent: HashMap::from([("codex".into(), original)]),
             by_model: HashMap::from([("gemini-test".into(), original)]),
+            by_project: HashMap::new(),
+            by_project_model: HashMap::new(),
         }];
         tokens.add_to_history(&mut history);
         assert_eq!(history[0].usage.input_tokens, 300);

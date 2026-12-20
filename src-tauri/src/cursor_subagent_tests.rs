@@ -62,6 +62,7 @@ fn test_app_state() -> AppState {
         clipboard_history_limit: Mutex::new(clipboard_history::DEFAULT_MAX_ENTRIES),
         clipboard_history_enabled: Mutex::new(false),
         clipboard_auto_stage: Mutex::new(false),
+        clipboard_sensitive_filter: Mutex::new(true),
         file_station: Mutex::new(Vec::new()),
         lyrics_enabled: Mutex::new(false),
         lyrics: Mutex::new(None),
@@ -70,6 +71,10 @@ fn test_app_state() -> AppState {
         notification_language: Mutex::new("en".to_string()),
         preferred_monitor: Mutex::new(None),
         global_shortcuts: Mutex::new(shortcuts::GlobalShortcutsState::default()),
+        snapshot_revision: AtomicU64::new(1),
+        offline_mode: Mutex::new(false),
+        turn_tracker: Mutex::new(crate::turn_summary::TurnTracker::default()),
+        git_status_cache: Mutex::new(crate::git_status::GitStatusCache::default()),
     }
 }
 
@@ -416,6 +421,7 @@ fn bind_cursor_subagent_conversation_rewrites_ghost_requests() {
             supports_always: false,
             transcript_path: None,
             tool_input: None,
+            risk_level: None,
         });
     }
 
@@ -456,6 +462,7 @@ fn snapshot_excludes_bound_subagent_conversation_ids() {
         supports_always: false,
         transcript_path: None,
         tool_input: None,
+        risk_level: None,
     }];
     let mut known_sessions = HashMap::new();
     known_sessions.insert(
@@ -512,6 +519,8 @@ fn test_session_summary(session_id: &str) -> SessionSummary {
         pinned: false,
         session_host: platform::SessionHost::Unknown,
         active_subagents: Vec::new(),
+        git_branch: None,
+        git_dirty_count: None,
     }
 }
 

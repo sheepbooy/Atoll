@@ -273,6 +273,7 @@ pub(crate) fn write_cursor_hook_launcher_command(
 
 /// Legacy helper kept for tests; production Cursor installs use [`write_cursor_hook_launcher_command`].
 #[cfg(windows)]
+#[allow(dead_code)]
 pub(crate) fn format_cursor_hook_command(
     runner_path: Option<&str>,
     node_path: &str,
@@ -285,6 +286,7 @@ pub(crate) fn format_cursor_hook_command(
 }
 
 #[cfg(not(windows))]
+#[allow(dead_code)]
 pub(crate) fn format_cursor_hook_command(
     runner_path: Option<&str>,
     node_path: &str,

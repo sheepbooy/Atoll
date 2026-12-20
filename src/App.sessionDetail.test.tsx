@@ -142,8 +142,9 @@ describe("App", () => {
         expect(screen.getByText("hello from the user")).toBeInTheDocument();
         expect(screen.getByText("reply from the agent")).toBeInTheDocument();
 
+        const expectedJumpLabel = agent === "antigravity" ? "Open Antigravity" : "Terminal";
         const back = screen.getByRole("button", { name: "Back" });
-        const open = screen.getByRole("button", { name: "Terminal" });
+        const open = screen.getByRole("button", { name: expectedJumpLabel });
         expect(back.parentElement).toHaveClass("header-main");
         expect(open.parentElement).toHaveClass("island-header");
         fireEvent.click(back);
@@ -151,7 +152,7 @@ describe("App", () => {
         fireEvent.click(screen.getByRole("button", { name: /other-project/i }));
         expect(screen.queryByText("reply from the agent")).toBeNull();
         expect(bridge.getSessionChat).toHaveBeenLastCalledWith(secondSession.sessionId);
-        fireEvent.click(screen.getByRole("button", { name: "Terminal" }));
+        fireEvent.click(screen.getByRole("button", { name: expectedJumpLabel }));
         expect(bridge.openAgentApp).toHaveBeenCalledWith(agent, secondSession.cwd, secondSession.sessionId);
       } finally {
         vi.useRealTimers();

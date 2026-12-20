@@ -31,11 +31,25 @@ export interface ReminderSettings {
   sound: boolean;
   noticeMode: "interrupt" | "notify";
 }
+export interface FocusSession {
+  active: boolean;
+  endsAt: number | null;
+  durationSecs: number;
+  allowDangerInterrupt: boolean;
+  deferredApprovals: number;
+  completedTurns: number;
+}
+export interface FocusSessionEnded {
+  durationSecs: number;
+  deferredApprovals: number;
+  completedTurns: number;
+}
 export interface ReminderSnapshot {
   revision?: number;
   reminders: Reminder[];
   occurrences: ReminderOccurrence[];
   settings: ReminderSettings;
+  focus?: FocusSession;
 }
 export interface ReminderDue {
   occurrences: ReminderOccurrence[];
@@ -90,5 +104,23 @@ export async function onRemindersDue(callback: (due: ReminderDue) => void) {
 export async function onReminderCreateRequested(callback: () => void) {
   return isTauriRuntime()
     ? listen("reminder-create-requested", callback)
+    : () => {};
+}
+export async function startFocusSession(
+  minutes: number,
+  allowDangerInterrupt: boolean,
+): Promise<ReminderSnapshot> {
+  if (!isTauriRuntime()) throw new Error("Desktop app required");
+  return invoke("start_focus_session", { minutes, allowDangerInterrupt });
+}
+export async function stopFocusSession(): Promise<ReminderSnapshot> {
+  if (!isTauriRuntime()) throw new Error("Desktop app required");
+  return invoke("stop_focus_session");
+}
+export async function onFocusSessionEnded(
+  callback: (summary: FocusSessionEnded) => void,
+) {
+  return isTauriRuntime()
+    ? listen<FocusSessionEnded>("focus-session-ended", (e) => callback(e.payload))
     : () => {};
 }

@@ -3,7 +3,6 @@
 // backend state. Extracted from App.tsx; behavior unchanged.
 import type { Dispatch, SetStateAction } from "react";
 import { useEffect, useRef } from "react";
-import { toPng } from "html-to-image";
 import {
   captureProvideScreenshot,
   getSnapshot,
@@ -89,8 +88,23 @@ export function useSnapshotStream({
         )
       : normalized.hookHealth;
     const merged = { ...normalized, hookHealth };
-    // Identical observer refreshes must not rerender every mascot and panel.
-    if (JSON.stringify(snapshotRef.current) === JSON.stringify(merged)) return;
+    // Fast revision check skips deep serialization when nothing changed.
+    const prev = snapshotRef.current;
+    if (
+      typeof merged.revision === "number" &&
+      merged.revision > 0 &&
+      prev.revision === merged.revision &&
+      prev.pendingCount === merged.pendingCount &&
+      JSON.stringify(prev.hookHealth) === JSON.stringify(merged.hookHealth)
+    ) {
+      return;
+    }
+    if (
+      prev.revision === merged.revision &&
+      JSON.stringify(prev) === JSON.stringify(merged)
+    ) {
+      return;
+    }
     snapshotRef.current = merged;
     if (phaseRef.current === "opening" || phaseRef.current === "closing") {
       // Hook health must update immediately after install — waiting for the
@@ -216,6 +230,7 @@ export function useSnapshotStream({
         await new Promise<void>((resolve) => window.setTimeout(resolve, 120));
 
         try {
+          const { toPng } = await import("html-to-image");
           const dataUrl = await toPng(stage, {
             pixelRatio: window.devicePixelRatio || 2,
             backgroundColor: "#0a0b0d",

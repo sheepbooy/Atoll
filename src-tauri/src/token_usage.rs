@@ -5,7 +5,6 @@ use std::collections::{HashMap, HashSet};
 
 use serde_json::Value;
 use std::sync::atomic::Ordering;
-use tauri::AppHandle;
 
 use super::{
     extract_cursor_model, first_json_u64, local_time, pricing, token_history, transcript,
@@ -232,6 +231,7 @@ pub(crate) fn token_usage_and_model_from_transcript_entry(
     ))
 }
 
+#[allow(dead_code)]
 pub(crate) fn token_usage_from_transcript_entry(
     entry: &Value,
     local_today_key: &str,

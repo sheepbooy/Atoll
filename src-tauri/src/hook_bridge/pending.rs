@@ -1,5 +1,3 @@
-use std::collections::HashMap;
-
 use serde_json::{json, Value};
 use tauri::{AppHandle, Emitter, Manager};
 
@@ -68,12 +66,14 @@ pub(crate) fn submit_blocking_permission_request(
     // Persistent rules run before the session auto-approve list so a deny
     // rule can still block an auto-approved session.
     let matched_rule = {
-        let rules = lock_state(&state.approval_rules);
+        let rules = lock_state(&state.approval_rules).clone();
         let risk_guard_enabled = *lock_state(&state.risk_guard_enabled);
-        approval_rules::evaluate_rules(&rules, &request, risk_guard_enabled)
+        approval_rules::evaluate_rules_with_project(&rules, &request, risk_guard_enabled)
     };
-    if let Some(rule) = matched_rule {
-        approval_rules::record_rule_match(&state, &rule.id);
+    if let Some((rule, source)) = matched_rule {
+        if source == "user" {
+            approval_rules::record_rule_match(&state, &rule.id);
+        }
         let (decision, history_status, detail_suffix, response_note) = match rule.decision {
             approval_rules::RuleDecision::Allow => (
                 Decision::Approved,
@@ -158,8 +158,10 @@ pub(crate) fn submit_blocking_permission_request(
     let session_agent = request.agent.clone();
     let request_command = request.command.clone();
     let request_transcript_path = request.transcript_path.clone();
+    let request_risk = request.risk_level;
 
     touch_session_activity(&state, &request.session);
+    crate::turn_summary::note_turn_start(&state, &session_id);
     // Record outside the requests lock: history writes do disk I/O.
     approval_history::record_pending(&state, &request);
     {
@@ -224,7 +226,9 @@ pub(crate) fn submit_blocking_permission_request(
     app.emit("snapshot-changed", &snapshot)
         .map_err(|error| error.to_string())?;
 
-    if approval_notice_is_notify(&state) {
+    if approval_notice_is_notify(&state)
+        || crate::reminders::should_silence_approval(&app, request_risk)
+    {
         show_island_quietly(&app);
         send_approval_notification(&app, agent_label, &request_command, &session_cwd);
     } else {
@@ -531,8 +535,14 @@ pub(crate) fn sync_tool_completion(
         );
     }
 
+    let is_tool_failure = payload
+        .get("hook_event_name")
+        .and_then(Value::as_str)
+        .is_some_and(|name| matches!(name, "PostToolUseFailure" | "postToolUseFailure"));
+
     if let Some(session_id) = completed_session_id.as_deref() {
         if !codex_internal {
+            crate::turn_summary::note_turn_start(&state, session_id);
             if let Err(error) = refresh_session_token_usage(
                 &state,
                 session_id,
@@ -541,6 +551,7 @@ pub(crate) fn sync_tool_completion(
             ) {
                 eprintln!("Atoll token usage refresh failed: {error}");
             }
+            crate::turn_summary::note_tool_outcome(&app, session_id, &agent, &cwd, is_tool_failure);
         }
     }
 
@@ -670,6 +681,13 @@ pub(crate) fn sync_turn_completion(
                 ) {
                     eprintln!("Atoll token usage refresh failed: {error}");
                 }
+            }
+            if touch_activity {
+                let is_turn_failure = payload
+                    .get("hook_event_name")
+                    .and_then(Value::as_str)
+                    .is_some_and(|name| matches!(name, "StopFailure" | "stopFailure"));
+                crate::turn_summary::note_turn_end(&app, session_id, &agent, &cwd, is_turn_failure);
             }
         }
     }

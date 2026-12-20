@@ -94,7 +94,11 @@ pub(crate) async fn open_agent_app(
 ) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<AppState>();
-        platform::open_agent_app(&app, &state, &agent, &cwd, session.as_deref())
+        let result = platform::open_agent_app(&app, &state, &agent, &cwd, session.as_deref());
+        if let Err(ref err) = result {
+            eprintln!("[Atoll] open_agent_app failed: {err}");
+        }
+        result
     })
     .await
     .map_err(|error| error.to_string())?

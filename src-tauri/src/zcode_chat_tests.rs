@@ -204,6 +204,7 @@ fn snapshot_exposes_zcode_db_path_for_chat() {
         supports_always: false,
         transcript_path: Some(ephemeral.into()),
         tool_input: None,
+        risk_level: None,
     };
 
     // Live request source.

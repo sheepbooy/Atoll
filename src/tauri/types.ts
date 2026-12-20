@@ -33,6 +33,7 @@ export interface PermissionRequest {
   archived?: boolean;
   supportsAlways?: boolean;
   toolInput?: unknown;
+  riskLevel?: "danger" | "caution";
 }
 
 export type ApprovalRuleDecision = "allow" | "deny";
@@ -54,12 +55,18 @@ export interface ApprovalRule {
   createdAt: number;
   matchCount: number;
   lastMatchedAt?: number | null;
+  expiresAt?: number | null;
 }
 
 /** Quick-pick scopes for rules created from an approval card. */
-export type ApprovalRuleScope = "command_project" | "command_global" | "all_project";
+export type ApprovalRuleScope =
+  | "command_project"
+  | "command_project_15m"
+  | "command_global"
+  | "all_project";
 
 export interface IslandSnapshot {
+  revision?: number;
   online: boolean;
   pendingCount: number;
   archivedCount: number;
@@ -105,6 +112,8 @@ export interface SessionSummary {
   pinned?: boolean;
   sessionHost?: SessionHost;
   activeSubagents?: SubagentSummary[];
+  gitBranch?: string | null;
+  gitDirtyCount?: number | null;
 }
 
 export interface ChatMessage {

@@ -551,7 +551,7 @@ fn animate_island_shape_pulse(
         target_size,
         home_bounds.map(|home| home.notch).unwrap_or_default(),
     );
-    let target_position = home_bounds
+    let _target_position = home_bounds
         .and_then(|home| home.edge_anchor)
         .map(|edge| edge.position(target_size))
         .unwrap_or(target_position);
@@ -563,8 +563,7 @@ fn animate_island_shape_pulse(
     } else {
         start_size.height
     });
-    let (pulse_params, vel_per_unit) =
-        crate::spring::pulse_impulse_params(out.as_secs_f64(), 0.76);
+    let (pulse_params, vel_per_unit) = crate::spring::pulse_impulse_params(out.as_secs_f64(), 0.76);
     let w_axis = crate::spring::SpringAxis {
         value: start_size.width,
         velocity: (target_size.width - start_size.width) * vel_per_unit,
@@ -840,13 +839,9 @@ pub(crate) fn start_island_hover_monitor(app: AppHandle) {
         let mut last_hovering = false;
         let mut last_cursor_over = false;
         let mut last_client: Option<(f64, f64)> = None;
-        #[cfg(not(target_os = "windows"))]
         let mut poll_interval = Duration::from_millis(80);
 
         loop {
-            #[cfg(target_os = "windows")]
-            thread::sleep(Duration::from_millis(16));
-            #[cfg(not(target_os = "windows"))]
             thread::sleep(poll_interval);
 
             let Some(window) = app.get_webview_window("main") else {
@@ -864,6 +859,14 @@ pub(crate) fn start_island_hover_monitor(app: AppHandle) {
                     platform::cursor_distance_to_island_points(&window)
                 };
                 poll_interval = adaptive_hover_poll_interval(cursor_over_window, distance);
+            }
+            #[cfg(not(target_os = "macos"))]
+            {
+                poll_interval = if cursor_over_window {
+                    Duration::from_millis(16)
+                } else {
+                    Duration::from_millis(120)
+                };
             }
 
             let client = if hovering {
@@ -1309,7 +1312,10 @@ pub(crate) fn animate_island_window_mode(
 
         let (position, size) = if settled {
             lock_state(motion_state).reset();
-            (LogicalPosition::new(target_x, target_y), target_logical_size)
+            (
+                LogicalPosition::new(target_x, target_y),
+                target_logical_size,
+            )
         } else {
             let size = LogicalSize::new(cur_w.value.max(72.0), cur_h.value.max(20.0));
             let pos = home_bounds
@@ -1383,7 +1389,7 @@ pub(crate) fn animate_island_window_mode(
             // #region agent log
             #[cfg(target_os = "windows")]
             if matches!(mode, IslandWindowMode::Expanded) {
-                crate::debug_agent::log(
+                crate::diagnostics::debug_log(
                     "H-B",
                     "lib.rs:animate_island_window_mode",
                     "expand animation finished",

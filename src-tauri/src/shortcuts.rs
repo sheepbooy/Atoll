@@ -482,7 +482,7 @@ fn dispatch(app: &AppHandle, action: ShortcutAction) {
                 crate::platform::finish_show_for_approval(&window, app, true);
             }
             let _ = app.emit("reminder-create-requested", ());
-        },
+        }
     }
 }
 

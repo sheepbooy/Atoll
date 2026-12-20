@@ -1,14 +1,11 @@
-use std::io::{BufRead, BufReader, Read, Write};
-use std::net::{SocketAddr, TcpListener, TcpStream};
-use std::sync::atomic::Ordering;
+use std::io::{BufReader, Read};
+use std::net::TcpStream;
 use std::sync::mpsc;
-use std::sync::OnceLock;
 use std::thread;
 use std::time::{Duration, Instant};
 
-use serde_json::{json, Value};
+use serde_json::json;
 use socket2::{Domain, Socket, Type};
-use tauri::{AppHandle, Emitter, Manager};
 
 use crate::{
     approval_history, approval_notice_is_notify, approval_rules, build_snapshot, complete_subagent,

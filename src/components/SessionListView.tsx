@@ -181,6 +181,17 @@ const SessionItemRow = memo(function SessionItemRow({
               <span className={`session-agent-pill ${sessionColor.tone}`}>
                 {agentLabels[session.agent]}
               </span>
+              {session.gitBranch ? (
+                <>
+                  <span className="meta-divider">·</span>
+                  <span className="session-git-pill" title={session.gitBranch}>
+                    <span className="session-git-branch">{session.gitBranch}</span>
+                    {session.gitDirtyCount && session.gitDirtyCount > 0 ? (
+                      <span className="session-git-dirty">*{session.gitDirtyCount}</span>
+                    ) : null}
+                  </span>
+                </>
+              ) : null}
               <span className="meta-divider">·</span>
               {timeAgo(session.lastActivity)}
             </span>

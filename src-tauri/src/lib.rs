@@ -11,11 +11,12 @@ use tauri::utils::config::Color;
 use tauri::{AppHandle, Emitter, Manager};
 
 mod agent_events;
+mod agent_registry;
 mod approval_history;
 mod approval_rules;
 mod approval_spool;
-mod conversation_tokens;
 mod benchmark;
+mod conversation_tokens;
 // Compiled on every platform so the pure-logic unit tests run on any host;
 // the system_profiler/ioreg calls are cfg(macos) inside, hence the dead-code
 // allowance on non-macOS targets where only the tests reference the parsers.
@@ -24,9 +25,10 @@ mod bluetooth_battery;
 mod capture;
 mod clipboard_history;
 mod clipboard_station;
-mod debug_agent;
+mod diagnostics;
 mod file_station;
 mod gatt_battery;
+mod git_status;
 mod hook_bridge;
 mod hook_trust;
 mod local_time;
@@ -43,12 +45,12 @@ mod pricing;
 mod reminders;
 mod risk_patterns;
 mod salary_history;
+mod session_followup;
 mod shortcuts;
 mod spring;
 mod token_history;
 mod transcript;
-
-pub(crate) use approval_rules::*;
+mod turn_summary;
 
 mod state;
 
@@ -208,6 +210,7 @@ pub fn run() {
             )),
             clipboard_history_enabled: Mutex::new(load_clipboard_history_enabled()),
             clipboard_auto_stage: Mutex::new(load_clipboard_auto_stage()),
+            clipboard_sensitive_filter: Mutex::new(load_clipboard_sensitive_filter_enabled()),
             file_station: Mutex::new(file_station::load_history()),
             lyrics_enabled: Mutex::new(load_lyrics_enabled()),
             lyrics: Mutex::new(None),
@@ -216,23 +219,47 @@ pub fn run() {
             notification_language: Mutex::new(load_notification_language()),
             preferred_monitor: Mutex::new(load_preferred_monitor_name()),
             global_shortcuts: Mutex::new(shortcuts::GlobalShortcutsState::default()),
+            snapshot_revision: AtomicU64::new(1),
+            offline_mode: Mutex::new(load_offline_mode()),
+            turn_tracker: Mutex::new(turn_summary::TurnTracker::default()),
+            git_status_cache: Mutex::new(git_status::GitStatusCache::default()),
         })
         .invoke_handler(tauri::generate_handler![
             agent_events::get_hook_observations,
+            agent_registry::get_agent_catalog,
+            agent_registry::get_agent_hook_status,
+            agent_registry::install_agent_hooks,
+            agent_registry::uninstall_agent_hooks,
+            diagnostics::export_diagnostics_bundle,
             get_energy_mode,
             set_energy_mode,
+            get_offline_mode,
+            set_offline_mode,
+            get_clipboard_sensitive_filter,
+            set_clipboard_sensitive_filter,
+            get_budget_settings,
+            set_budget_settings,
             get_snapshot,
             get_session_requests,
             get_session_transcript,
             get_session_chat,
             resolve_permission_request,
             resolve_permission_with_input,
+            approve_all_safe_requests,
             set_session_auto_approve,
             get_approval_rules,
             save_approval_rules,
             create_approval_rule_from_request,
             get_risk_guard_enabled,
             set_risk_guard_enabled,
+            get_rule_presets,
+            apply_rule_preset,
+            test_approval_rule_match,
+            export_approval_rules_json,
+            import_approval_rules_json,
+            list_project_rules_status,
+            trust_project_rules,
+            revoke_project_rules,
             archive_request,
             archive_all_resolved,
             archive_session,
@@ -293,6 +320,11 @@ pub fn run() {
             reminders::create_reminder,
             reminders::update_reminder,
             reminders::set_reminder_settings,
+            reminders::start_focus_session,
+            reminders::stop_focus_session,
+            turn_summary::get_turn_summary_settings,
+            turn_summary::set_turn_summary_settings,
+            session_followup::send_session_followup,
             get_global_shortcut_config,
             set_global_shortcut_config,
             get_artwork_backdrop_enabled,
@@ -311,6 +343,7 @@ pub fn run() {
             copy_clipboard_entry,
             clear_clipboard_history,
             get_approval_history,
+            get_approval_insights,
             export_approval_history,
             clear_approval_history,
             reveal_path,

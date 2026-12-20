@@ -10,6 +10,8 @@ export interface TokenHistoryDay {
   cacheCreationTokens: number;
   byAgent: Record<string, TokenUsage>;
   byModel?: Record<string, TokenUsage>;
+  byProject?: Record<string, TokenUsage>;
+  byProjectModel?: Record<string, Record<string, TokenUsage>>;
 }
 
 export interface TokenHistoryResponse {

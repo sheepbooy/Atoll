@@ -212,6 +212,16 @@ pub(crate) fn permission_request_from_tool_payload(
         false
     };
 
+    let tool_input_opt = payload.get("tool_input").and_then(|value| {
+        if value.is_null() {
+            None
+        } else {
+            Some(value.clone())
+        }
+    });
+    let risk_level =
+        crate::risk_patterns::assess_request_risk(&tool_name, tool_input_opt.as_ref(), &command);
+
     Some(PermissionRequest {
         id,
         tool_use_id: payload
@@ -235,13 +245,8 @@ pub(crate) fn permission_request_from_tool_payload(
         archived: false,
         supports_always,
         transcript_path: payload_transcript_path(&payload),
-        tool_input: payload.get("tool_input").and_then(|value| {
-            if value.is_null() {
-                None
-            } else {
-                Some(value.clone())
-            }
-        }),
+        tool_input: tool_input_opt,
+        risk_level,
     })
 }
 

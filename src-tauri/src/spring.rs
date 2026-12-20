@@ -239,7 +239,9 @@ mod tests {
                 "{preset:?} overshot beyond threshold: {max_val}"
             );
             assert!(
-                start.evaluate(1.0, params, 0.8).is_settled(1.0, 0.005, 0.05),
+                start
+                    .evaluate(1.0, params, 0.8)
+                    .is_settled(1.0, 0.005, 0.05),
                 "{preset:?} failed to settle cleanly"
             );
         }

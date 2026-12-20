@@ -82,7 +82,7 @@ describe("App", () => {
     await waitForExpandedPanel(container);
 
     expect(container.querySelector(".is-plan")).not.toBeNull();
-    expect(screen.getByText("Plan questions")).toBeInTheDocument();
+    expect(await screen.findByText("Plan questions")).toBeInTheDocument();
     expect(
       bridge.setIslandPresentation.mock.calls.some(
         (call) => call[0].mode === "expanded" && call[0].expandedPlan === true,

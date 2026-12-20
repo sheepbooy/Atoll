@@ -14,7 +14,7 @@
   <a href="https://sheepbooy.github.io/Atoll/"><img src="https://img.shields.io/badge/官网-sheepbooy.github.io%2FAtoll-38BDD8?style=flat-square" alt="官网" /></a>
   <img src="https://img.shields.io/badge/license-MIT-9ee9b8?style=flat-square" alt="MIT" />
   <img src="https://img.shields.io/badge/platform-macOS%20%7C%20Windows-111317?style=flat-square" alt="macOS | Windows" />
-  <img src="https://img.shields.io/badge/privacy-100%25%20local-b2ea7e?style=flat-square" alt="100% local" />
+  <img src="https://img.shields.io/badge/privacy-local--first-b2ea7e?style=flat-square" alt="local-first" />
 </p>
 
 <p align="center">
@@ -68,7 +68,12 @@
 - **Windows 贴边入口（开发版）** — 右侧小胶囊，点击向左展开，可上下拖动并记住位置；普通悬停不展开，审批提醒沿用现有设置，文件拖入仍会展开。[使用与验证说明](docs/windows-edge-island.md)。
 - **多显示器驻留** — 多屏环境可在设置中指定浮岛固定驻留的显示器，按名称持久化，缺席时自动回落主屏
 - **刘海屏适配** — 有刘海的 MacBook 上与实体刘海像素级贴合：折叠胶囊锚定刘海居中，展开态「贴顶 + 左右对称翼」随内容自适应加宽，顶栏内容不落入摄像头模组区域，展开/收起动画零平移
-- **全程本地** — Hook 桥接 `127.0.0.1:47777`，数据不出本机
+- **本地优先与严格离线模式** — Hook 桥接默认监听 `127.0.0.1:47777` 并以常量时间令牌校验，审批与历史数据保存在本地。仅歌词查询、远端模型定价刷新与应用内更新检测会在启用时发起可选出站请求；在设置中开启**离线模式**即可阻断全部外部 HTTP 请求。
+- **审批体验与风险护栏** — 审批队列支持 `[` / `]` 快速切换、等待计时与「批准全部安全项」；支持文件变更 Diff 预览、内联编辑命令后放行、附原因拒绝以及高危命令二次确认（含敏感路径 `~/.atoll/`、`~/.ssh/`、`~/.aws/credentials`、`~/.gnupg/`、`.env*` 检测）。
+- **智能规则与项目级信任** — 支持 15 分钟临时规则（TTL）、4 套快捷规则预设、无副作用规则测试器、JSON 导入导出；仓库内 `.atoll/rules.json` 的 Deny 规则始终生效，Allow 规则仅在 SHA-256 哈希经用户信任且未篡改时生效（仍受风险保护约束）。
+- **命令中心与专注模式** — 会话列表展示非阻塞 Git 分支与脏文件计数；任务完成 / 失败 / 连续 3 次工具失败弹出可点击摘要提示；会话聊天支持快速追问（Claude/Codex CLI 后台续接，其余回退复制并聚焦应用）；提醒页内置 25 / 45 / 60 分钟专注模式（支持「高危仍打断」策略）。
+- **审批洞察与成本治理** — 审批历史提供自动化率统计与 Top 5 放行规则一键推荐；Token 历史升级至 v3 支持按项目与模型归因分析（向后兼容 v2），并可配置每日费用预算（80% / 100% 告警）与单会话消耗速率告警（5 分钟冷却）。
+- **隐私与诊断** — 剪贴板历史遵循 macOS 密码管理器敏感标记（Concealed/Transient 等）与 Windows 监控排除标记，默认过滤常见私钥/API Key 文本，数据目录权限收紧为 `0700`/`0600`；支持一键导出脱敏诊断包。
 
 目前支持 **Claude Code**（CLI 与 Desktop）、**Codex**（CLI 与 Desktop）、**Cursor IDE**、**ZCode**（CLI 与 Desktop）、**Gemini CLI**、**OpenCode**、**Pi** 和 **DeepSeek Harness**（Web 与 Desktop）。
 
@@ -328,6 +333,11 @@ npm run export:brand     # Logo 状态 + Agent 形象
 - [x] 自动省电与共享媒体采样（开发版）
 - [x] 真实事件接入验证与权限能力区分（开发版）
 - [x] Agent 生命周期小剧场（开发版）
+- [x] 风险护栏强化、审批队列 / Diff 预览 / 编辑放行 / 附原因拒绝
+- [x] 严格离线模式、剪贴板敏感过滤、脱敏诊断包导出
+- [x] Git 状态胶囊、轮次摘要提示、会话快速追问与专注模式
+- [x] 临时 TTL 规则、快捷预设、规则测试器、JSON 导入导出与 SHA-256 信任项目规则
+- [x] 审批洞察推荐、按项目成本归因、每日预算与速率告警
 
 ---
 

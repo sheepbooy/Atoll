@@ -4,7 +4,6 @@
 
 use std::collections::{HashMap, HashSet};
 
-use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use tauri::{AppHandle, Emitter, Manager, State};
 
@@ -15,33 +14,14 @@ pub(crate) fn compute_listening_online(app: &AppHandle) -> bool {
     if capture::listening_online() {
         return true;
     }
-    let claude_ready = claude_hook_status(app);
-    let codex_ready = codex_hook_status(app);
-    let cursor_ready = cursor_hook_status(app);
-    // zcode/gemini/opencode joined after this check was written; without them
-    // an install of only those agents left the logo stuck offline.
-    let zcode_ready = zcode_hook_status(app);
-    let gemini_ready = gemini_hook_status(app);
-    let antigravity_ready = antigravity_hook_status(app);
-    let opencode_ready = opencode_hook_status(app);
-    let pi_ready = pi_hook_status(app);
-    let any_installed = claude_ready.installed
-        || codex_ready.installed
-        || cursor_ready.installed
-        || zcode_ready.installed
-        || gemini_ready.installed
-        || antigravity_ready.installed
-        || opencode_ready.installed
-        || pi_ready.installed;
-    let any_script_found = claude_ready.script_found
-        || codex_ready.script_found
-        || cursor_ready.script_found
-        || zcode_ready.script_found
-        || gemini_ready.script_found
-        || antigravity_ready.script_found
-        || opencode_ready.script_found
-        || pi_ready.script_found;
-    any_installed && any_script_found && hook_bridge::is_bridge_online(app)
+    let any_ready = crate::agent_registry::AGENT_REGISTRY
+        .iter()
+        .filter(|desc| crate::agent_registry::is_agent_supported_on_current_os(desc))
+        .any(|desc| {
+            let status = (desc.status_fn)(app);
+            status.installed && status.script_found
+        });
+    any_ready && hook_bridge::is_bridge_online(app)
 }
 
 pub(crate) fn touch_hook_activity(state: &AppState) {
@@ -125,7 +105,7 @@ pub(crate) fn reconcile_incomplete_subagents_if_due(state: &AppState) {
     }
 }
 
-pub(crate) fn build_snapshot(_app: &AppHandle, state: &AppState) -> IslandSnapshot {
+pub(crate) fn build_snapshot(app: &AppHandle, state: &AppState) -> IslandSnapshot {
     prune_active_subagents(state);
     // Clone each state component independently. No file, network, or process
     // operations are allowed in this path.
@@ -152,7 +132,10 @@ pub(crate) fn build_snapshot(_app: &AppHandle, state: &AppState) -> IslandSnapsh
         let agents = lock_state(&state.session_agent_map);
         for (session, usage) in &token_usage {
             if let Some(agent) = agents.get(session) {
-                daily_tokens_by_agent.entry(agent.clone()).or_default().add_assign(*usage);
+                daily_tokens_by_agent
+                    .entry(agent.clone())
+                    .or_default()
+                    .add_assign(*usage);
             }
         }
     }
@@ -160,9 +143,15 @@ pub(crate) fn build_snapshot(_app: &AppHandle, state: &AppState) -> IslandSnapsh
         lock_state(&state.conversation_tokens).sessions_on(&current_local_day_key())
     {
         daily_tokens.add_assign(usage.total);
-        daily_tokens_by_agent.entry(token_history::agent_kind_key(&agent)).or_default().add_assign(usage.total);
+        daily_tokens_by_agent
+            .entry(token_history::agent_kind_key(&agent))
+            .or_default()
+            .add_assign(usage.total);
         for (model, tokens) in &usage.by_model {
-            daily_tokens_by_model.entry(model.clone()).or_default().add_assign(*tokens);
+            daily_tokens_by_model
+                .entry(model.clone())
+                .or_default()
+                .add_assign(*tokens);
         }
         token_usage.insert(session.clone(), usage.total);
         token_usage_by_model.insert(session, usage.by_model);
@@ -201,6 +190,9 @@ pub(crate) fn build_snapshot(_app: &AppHandle, state: &AppState) -> IslandSnapsh
         if let Some(total) = session_request_totals.get(&session.session_id) {
             session.total_count = session.total_count.max(*total);
         }
+        let git_info = crate::git_status::lookup_git_info(app, state, &session.cwd);
+        session.git_branch = git_info.branch;
+        session.git_dirty_count = git_info.dirty_count;
     }
     snapshot.daily_tokens = daily_tokens;
     snapshot.daily_tokens_by_agent = daily_tokens_by_agent;
@@ -226,6 +218,7 @@ pub(crate) fn build_snapshot(_app: &AppHandle, state: &AppState) -> IslandSnapsh
     );
     persist_session_hosts(state, &snapshot.sessions);
     snapshot.hook_health = hook_health;
+    snapshot.revision = state.snapshot_revision.fetch_add(1, Ordering::AcqRel) + 1;
 
     snapshot
 }
@@ -408,78 +401,38 @@ pub(crate) fn build_hook_health(app: &AppHandle) -> HookHealthSnapshot {
         };
     }
 
-    let claude_status = claude_hook_status(app);
-    let codex_status = codex_hook_status(app);
-    let cursor_status = cursor_hook_status(app);
-    let zcode_status = zcode_hook_status(app);
-    let gemini_status = gemini_hook_status(app);
-    let opencode_status = opencode_hook_status(app);
-    let dsh_status = dsh_hook_status(app);
-    let pi_status = pi_hook_status(app);
+    let mut health = HookHealthSnapshot::default();
+    let mut diag = serde_json::Map::new();
+    for desc in crate::agent_registry::AGENT_REGISTRY {
+        let status = if crate::agent_registry::is_agent_supported_on_current_os(desc) {
+            (desc.status_fn)(app)
+        } else {
+            HookStatus::default()
+        };
+        diag.insert(
+            desc.key.to_string(),
+            json!({
+                "installed": status.installed,
+                "scriptFound": status.script_found,
+                "scriptPath": status.script_path,
+                "nodeFound": status.node_found,
+            }),
+        );
+        crate::agent_registry::set_hook_health_slot(&mut health, desc.key, status);
+    }
 
-    // #region agent log (diagA)
-    crate::debug_agent::log(
+    crate::diagnostics::debug_log(
         "H-F",
-        "lib.rs:build_hook_health",
+        "session.rs:build_hook_health",
         "hook health snapshot",
         json!({
             "online": compute_listening_online(app),
             "bridgeReachable": hook_bridge::is_bridge_reachable(app),
-            "claude": {
-                "installed": claude_status.installed,
-                "scriptFound": claude_status.script_found,
-                "scriptPath": claude_status.script_path,
-                "nodeFound": claude_status.node_found,
-                "nodePath": claude_status.node_path,
-            },
-            "codex": {
-                "installed": codex_status.installed,
-                "scriptFound": codex_status.script_found,
-                "scriptPath": codex_status.script_path,
-                "nodeFound": codex_status.node_found,
-                "nodePath": codex_status.node_path,
-            },
-            "cursor": {
-                "installed": cursor_status.installed,
-                "scriptFound": cursor_status.script_found,
-                "scriptPath": cursor_status.script_path,
-                "nodeFound": cursor_status.node_found,
-                "nodePath": cursor_status.node_path,
-            },
-            "zcode": {
-                "installed": zcode_status.installed,
-                "scriptFound": zcode_status.script_found,
-                "scriptPath": zcode_status.script_path,
-                "nodeFound": zcode_status.node_found,
-                "nodePath": zcode_status.node_path,
-            },
-            "gemini": {
-                "installed": gemini_status.installed,
-                "scriptFound": gemini_status.script_found,
-                "scriptPath": gemini_status.script_path,
-                "nodeFound": gemini_status.node_found,
-                "nodePath": gemini_status.node_path,
-            },
-            "dsh": {
-                "installed": dsh_status.installed,
-                "scriptFound": dsh_status.script_found,
-                "scriptPath": dsh_status.script_path,
-            },
+            "agents": diag,
         }),
     );
-    // #endregion
 
-    HookHealthSnapshot {
-        claude: claude_status,
-        codex: codex_status,
-        cursor: cursor_status,
-        zcode: zcode_status,
-        gemini: gemini_status,
-        antigravity: antigravity_hook_status(app),
-        opencode: opencode_status,
-        dsh: dsh_status,
-        pi: pi_status,
-    }
+    health
 }
 
 /// Read one agent's hook status through its profile. Shared shape:
@@ -1567,7 +1520,7 @@ pub(crate) fn sync_cursor_hook_bridge_urls(app: &AppHandle, port: u16) {
     eprintln!("Atoll synced Cursor hook URLs to {cursor_url}");
     refresh_hook_health_cache(app, &app.state::<AppState>());
     // #region agent log
-    crate::debug_agent::log(
+    crate::diagnostics::debug_log(
         "H-C",
         "lib.rs:sync_cursor_hook_bridge_urls",
         "synced cursor hook env urls",

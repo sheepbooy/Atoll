@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import {
+  approveAllSafeRequests,
   createApprovalRuleFromRequest,
   deactivateAtoll,
   getSessionRequests,
   resolvePermissionRequest,
+  resolvePermissionWithInput,
   setSessionAutoApprove,
   type ApprovalRuleScope,
   type IslandSnapshot,
@@ -104,6 +106,7 @@ export function useApprovals({
     alwaysApprove = false,
     note = "",
     ruleScope?: ApprovalRuleScope,
+    updatedInput?: unknown,
   ) {
     if (!request) return;
 
@@ -118,6 +121,9 @@ export function useApprovals({
         }
         if (alwaysApprove) {
           await setSessionAutoApprove(request.session, true);
+        }
+        if (updatedInput !== undefined) {
+          return resolvePermissionWithInput(request.id, decision, note, updatedInput);
         }
         return resolvePermissionRequest(request.id, decision, note);
       })();
@@ -169,5 +175,25 @@ export function useApprovals({
     }
   }
 
-  return { busyDecision, justResolved: mascotFeedback !== null, mascotFeedback, resolveActive, resolveRequest };
+  async function approveAllSafe(agent?: AgentKind | null) {
+    setBusyDecision("approved");
+    try {
+      const nextSnapshot = await approveAllSafeRequests(agent ?? undefined);
+      applySnapshot(nextSnapshot);
+      if (nextSnapshot.pendingCount === 0) {
+        collapseIsland(true);
+      }
+    } finally {
+      setBusyDecision(null);
+    }
+  }
+
+  return {
+    busyDecision,
+    justResolved: mascotFeedback !== null,
+    mascotFeedback,
+    resolveActive,
+    resolveRequest,
+    approveAllSafe,
+  };
 }

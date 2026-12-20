@@ -1,123 +1,206 @@
-//! `~/.atoll/settings.json` read/write: every load_*/persist_* helper for
-//! user-visible settings (retention, media, lyrics, clipboard, notice mode,
-//! notification language, artwork backdrop).
+//! Typed atomic settings store backed by `~/.atoll/settings.json`.
+//!
+//! Reads the JSON file once per path, falls back to `settings.json.bak` when
+//! corrupted, preserves unknown future keys via `#[serde(flatten)] extra`, and
+//! writes every update atomically (`tmp → bak → rename`) under a single mutex
+//! so concurrent toggles can never drop fields or panic on malformed JSON.
 
-use serde_json::Value;
+use std::path::{Path, PathBuf};
+use std::sync::{Mutex, MutexGuard};
+
+use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value};
 
 use crate::bluetooth_battery;
 use crate::clipboard_history;
 
 pub(crate) const DEFAULT_SESSION_RETENTION_SECS: u64 = 900;
 pub(crate) const DEFAULT_SUBAGENT_RETENTION_SECS: u64 = 600;
+pub(crate) const DEFAULT_TURN_SUMMARY_MIN_SECS: u64 = 15;
+pub(crate) const APPROVAL_NOTICE_INTERRUPT: &str = "interrupt";
+pub(crate) const APPROVAL_NOTICE_NOTIFY: &str = "notify";
 
-pub(crate) fn atoll_settings_path() -> Option<std::path::PathBuf> {
+fn default_true() -> bool {
+    true
+}
+fn default_session_retention_minutes() -> u64 {
+    DEFAULT_SESSION_RETENTION_SECS / 60
+}
+fn default_subagent_retention_minutes() -> u64 {
+    DEFAULT_SUBAGENT_RETENTION_SECS / 60
+}
+fn default_notice_mode() -> String {
+    APPROVAL_NOTICE_INTERRUPT.to_string()
+}
+fn default_language() -> String {
+    "en".to_string()
+}
+fn default_clipboard_limit() -> usize {
+    clipboard_history::DEFAULT_MAX_ENTRIES
+}
+fn default_battery_threshold() -> u8 {
+    bluetooth_battery::DEFAULT_ALERT_THRESHOLD
+}
+fn default_energy_mode() -> String {
+    "auto".to_string()
+}
+fn default_windows_edge_position() -> f64 {
+    crate::windows_edge::DEFAULT_EDGE_POSITION
+}
+fn default_turn_summary_min_secs() -> u64 {
+    DEFAULT_TURN_SUMMARY_MIN_SECS
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub(crate) struct PersistedSettings {
+    pub(crate) session_retention_minutes: u64,
+    pub(crate) subagent_retention_minutes: u64,
+    pub(crate) media_card_enabled: bool,
+    pub(crate) artwork_backdrop_enabled: bool,
+    pub(crate) lyrics_enabled: bool,
+    pub(crate) approval_notice_mode: String,
+    pub(crate) notification_language: String,
+    pub(crate) clipboard_history_enabled: bool,
+    pub(crate) clipboard_auto_stage: bool,
+    pub(crate) clipboard_history_limit: usize,
+    pub(crate) clipboard_sensitive_filter_enabled: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) preferred_monitor_name: Option<String>,
+    pub(crate) risk_guard_enabled: bool,
+    pub(crate) bluetooth_battery_card_enabled: bool,
+    pub(crate) bluetooth_battery_alert_enabled: bool,
+    pub(crate) bluetooth_battery_alert_threshold: u8,
+    pub(crate) windows_edge_position: f64,
+    pub(crate) energy_mode: String,
+    pub(crate) offline_mode: bool,
+    pub(crate) turn_summary_enabled: bool,
+    pub(crate) turn_summary_min_secs: u64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) daily_cost_budget_usd: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) session_spike_tokens_per_min: Option<u64>,
+    #[serde(flatten)]
+    pub(crate) extra: Map<String, Value>,
+}
+
+impl Default for PersistedSettings {
+    fn default() -> Self {
+        Self {
+            session_retention_minutes: default_session_retention_minutes(),
+            subagent_retention_minutes: default_subagent_retention_minutes(),
+            media_card_enabled: default_true(),
+            artwork_backdrop_enabled: false,
+            lyrics_enabled: false,
+            approval_notice_mode: default_notice_mode(),
+            notification_language: default_language(),
+            clipboard_history_enabled: false,
+            clipboard_auto_stage: false,
+            clipboard_history_limit: default_clipboard_limit(),
+            clipboard_sensitive_filter_enabled: default_true(),
+            preferred_monitor_name: None,
+            risk_guard_enabled: default_true(),
+            bluetooth_battery_card_enabled: default_true(),
+            bluetooth_battery_alert_enabled: default_true(),
+            bluetooth_battery_alert_threshold: default_battery_threshold(),
+            windows_edge_position: default_windows_edge_position(),
+            energy_mode: default_energy_mode(),
+            offline_mode: false,
+            turn_summary_enabled: default_true(),
+            turn_summary_min_secs: default_turn_summary_min_secs(),
+            daily_cost_budget_usd: None,
+            session_spike_tokens_per_min: None,
+            extra: Map::new(),
+        }
+    }
+}
+
+static SETTINGS_CACHE: Mutex<Option<(PathBuf, PersistedSettings)>> = Mutex::new(None);
+
+fn lock_settings_cache() -> MutexGuard<'static, Option<(PathBuf, PersistedSettings)>> {
+    SETTINGS_CACHE
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+
+pub(crate) fn atoll_settings_path() -> Option<PathBuf> {
+    if let Ok(path) = std::env::var("ATOLL_SETTINGS_PATH") {
+        if !path.is_empty() {
+            return Some(PathBuf::from(path));
+        }
+    }
     dirs::home_dir().map(|home| home.join(".atoll").join("settings.json"))
 }
 
-pub(crate) fn load_persisted_retention_secs() -> u64 {
-    let Some(path) = atoll_settings_path() else {
-        return DEFAULT_SESSION_RETENTION_SECS;
-    };
-    let Ok(content) = std::fs::read_to_string(&path) else {
-        return DEFAULT_SESSION_RETENTION_SECS;
-    };
-    let Ok(value) = serde_json::from_str::<Value>(&content) else {
-        return DEFAULT_SESSION_RETENTION_SECS;
-    };
-    let minutes = value
-        .get("sessionRetentionMinutes")
-        .and_then(Value::as_u64)
-        .unwrap_or(DEFAULT_SESSION_RETENTION_SECS / 60);
-    minutes.clamp(1, 60) * 60
-}
-
-pub(crate) fn load_persisted_subagent_retention_secs() -> u64 {
-    let Some(path) = atoll_settings_path() else {
-        return DEFAULT_SUBAGENT_RETENTION_SECS;
-    };
-    let Ok(content) = std::fs::read_to_string(&path) else {
-        return DEFAULT_SUBAGENT_RETENTION_SECS;
-    };
-    let Ok(value) = serde_json::from_str::<Value>(&content) else {
-        return DEFAULT_SUBAGENT_RETENTION_SECS;
-    };
-    let minutes = value
-        .get("subagentRetentionMinutes")
-        .and_then(Value::as_u64)
-        .unwrap_or(DEFAULT_SUBAGENT_RETENTION_SECS / 60);
-    minutes.clamp(1, 60) * 60
-}
-
-pub(crate) fn persist_settings(session_minutes: Option<u64>, subagent_minutes: Option<u64>) {
-    if crate::benchmark::enabled() {
-        return;
+fn read_settings_file(path: &Path) -> Option<PersistedSettings> {
+    let content = std::fs::read_to_string(path).ok()?;
+    let value: Value = serde_json::from_str(&content).ok()?;
+    if !value.is_object() {
+        return None;
     }
-    let Some(path) = atoll_settings_path() else {
-        return;
-    };
+    serde_json::from_value::<PersistedSettings>(value).ok()
+}
+
+fn load_settings_from_disk(path: &Path) -> PersistedSettings {
+    read_settings_file(path)
+        .or_else(|| read_settings_file(&path.with_extension("json.bak")))
+        .unwrap_or_default()
+}
+
+fn save_settings_atomic(path: &Path, settings: &PersistedSettings) -> Result<(), String> {
     if let Some(parent) = path.parent() {
-        let _ = std::fs::create_dir_all(parent);
+        std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
     }
-    let mut config: Value = path
-        .exists()
-        .then(|| std::fs::read_to_string(&path).ok())
-        .flatten()
-        .and_then(|c| serde_json::from_str(&c).ok())
-        .unwrap_or_else(|| Value::Object(Default::default()));
-    let obj = config.as_object_mut().unwrap();
-    if let Some(m) = session_minutes {
-        obj.insert("sessionRetentionMinutes".into(), Value::from(m));
+    let formatted = serde_json::to_string_pretty(settings).map_err(|e| e.to_string())?;
+    let tmp = path.with_extension("json.tmp");
+    std::fs::write(&tmp, &formatted).map_err(|e| e.to_string())?;
+    if path.exists() {
+        let _ = std::fs::copy(path, path.with_extension("json.bak"));
     }
-    if let Some(m) = subagent_minutes {
-        obj.insert("subagentRetentionMinutes".into(), Value::from(m));
-    }
-    if let Ok(formatted) = serde_json::to_string_pretty(&config) {
-        let _ = std::fs::write(path, formatted);
-    }
+    std::fs::rename(&tmp, path).map_err(|e| e.to_string())
 }
 
-pub(crate) fn load_media_card_enabled() -> bool {
+pub(crate) fn read_settings() -> PersistedSettings {
     let Some(path) = atoll_settings_path() else {
-        return true;
+        return PersistedSettings::default();
     };
-    let Ok(content) = std::fs::read_to_string(&path) else {
-        return true;
-    };
-    let Ok(value) = serde_json::from_str::<Value>(&content) else {
-        return true;
-    };
-    value
-        .get("mediaCardEnabled")
-        .and_then(Value::as_bool)
-        .unwrap_or(true)
+    let mut cache = lock_settings_cache();
+    let needs_load = cache
+        .as_ref()
+        .map(|(cached_path, _)| cached_path != &path)
+        .unwrap_or(true);
+    if needs_load {
+        let loaded = load_settings_from_disk(&path);
+        *cache = Some((path, loaded));
+    }
+    cache
+        .as_ref()
+        .map(|(_, settings)| settings.clone())
+        .unwrap_or_default()
 }
 
-pub(crate) fn persist_media_card_enabled(enabled: bool) {
-    if crate::benchmark::enabled() {
-        return;
-    }
+pub(crate) fn update_settings(mutate: impl FnOnce(&mut PersistedSettings)) {
     let Some(path) = atoll_settings_path() else {
         return;
     };
-    if let Some(parent) = path.parent() {
-        let _ = std::fs::create_dir_all(parent);
+    let mut cache = lock_settings_cache();
+    let needs_load = cache
+        .as_ref()
+        .map(|(cached_path, _)| cached_path != &path)
+        .unwrap_or(true);
+    if needs_load {
+        let loaded = load_settings_from_disk(&path);
+        *cache = Some((path.clone(), loaded));
     }
-    let mut config: Value = path
-        .exists()
-        .then(|| std::fs::read_to_string(&path).ok())
-        .flatten()
-        .and_then(|c| serde_json::from_str(&c).ok())
-        .unwrap_or_else(|| Value::Object(Default::default()));
-    if let Some(obj) = config.as_object_mut() {
-        obj.insert("mediaCardEnabled".into(), Value::from(enabled));
-    }
-    if let Ok(formatted) = serde_json::to_string_pretty(&config) {
-        let _ = std::fs::write(path, formatted);
+    if let Some((_, settings)) = cache.as_mut() {
+        mutate(settings);
+        if !crate::benchmark::enabled() {
+            if let Err(error) = save_settings_atomic(&path, settings) {
+                eprintln!("Atoll settings: failed to save {}: {error}", path.display());
+            }
+        }
     }
 }
-
-pub(crate) const APPROVAL_NOTICE_INTERRUPT: &str = "interrupt";
-pub(crate) const APPROVAL_NOTICE_NOTIFY: &str = "notify";
 
 /// Clamp a persisted/UI-supplied notice mode to a known value; unknown input
 /// falls back to the historical interrupt behavior.
@@ -138,440 +221,261 @@ pub(crate) fn normalize_notification_language(language: &str) -> &'static str {
     }
 }
 
-pub(crate) fn load_approval_notice_mode() -> String {
-    let Some(path) = atoll_settings_path() else {
-        return APPROVAL_NOTICE_INTERRUPT.to_string();
-    };
-    let Ok(content) = std::fs::read_to_string(&path) else {
-        return APPROVAL_NOTICE_INTERRUPT.to_string();
-    };
-    let Ok(value) = serde_json::from_str::<Value>(&content) else {
-        return APPROVAL_NOTICE_INTERRUPT.to_string();
-    };
-    value
-        .get("approvalNoticeMode")
-        .and_then(Value::as_str)
-        .map(normalize_approval_notice_mode)
-        .unwrap_or(APPROVAL_NOTICE_INTERRUPT)
-        .to_string()
+pub(crate) fn load_persisted_retention_secs() -> u64 {
+    read_settings().session_retention_minutes.clamp(1, 60) * 60
+}
+
+pub(crate) fn load_persisted_subagent_retention_secs() -> u64 {
+    read_settings().subagent_retention_minutes.clamp(1, 60) * 60
+}
+
+pub(crate) fn persist_settings(session_minutes: Option<u64>, subagent_minutes: Option<u64>) {
+    update_settings(|s| {
+        if let Some(m) = session_minutes {
+            s.session_retention_minutes = m.clamp(1, 60);
+        }
+        if let Some(m) = subagent_minutes {
+            s.subagent_retention_minutes = m.clamp(1, 60);
+        }
+    });
 }
 
 pub(crate) fn persist_settings_value(key: &str, value: Value) {
-    if crate::benchmark::enabled() {
-        return;
-    }
-    let Some(path) = atoll_settings_path() else {
-        return;
-    };
-    if let Some(parent) = path.parent() {
-        let _ = std::fs::create_dir_all(parent);
-    }
-    let mut config: Value = path
-        .exists()
-        .then(|| std::fs::read_to_string(&path).ok())
-        .flatten()
-        .and_then(|c| serde_json::from_str(&c).ok())
-        .unwrap_or_else(|| Value::Object(Default::default()));
-    if let Some(obj) = config.as_object_mut() {
-        obj.insert(key.into(), value);
-    }
-    if let Ok(formatted) = serde_json::to_string_pretty(&config) {
-        let _ = std::fs::write(path, formatted);
-    }
+    update_settings(|s| match key {
+        "energyMode" => {
+            if let Some(mode) = value.as_str() {
+                s.energy_mode = if mode == "full" {
+                    "full".into()
+                } else {
+                    "auto".into()
+                };
+            }
+        }
+        "approvalNoticeMode" => {
+            if let Some(mode) = value.as_str() {
+                s.approval_notice_mode = normalize_approval_notice_mode(mode).to_string();
+            }
+        }
+        "notificationLanguage" => {
+            if let Some(lang) = value.as_str() {
+                s.notification_language = normalize_notification_language(lang).to_string();
+            }
+        }
+        "riskGuardEnabled" => {
+            if let Some(enabled) = value.as_bool() {
+                s.risk_guard_enabled = enabled;
+            }
+        }
+        "bluetoothBatteryCardEnabled" => {
+            if let Some(enabled) = value.as_bool() {
+                s.bluetooth_battery_card_enabled = enabled;
+            }
+        }
+        "bluetoothBatteryAlertEnabled" => {
+            if let Some(enabled) = value.as_bool() {
+                s.bluetooth_battery_alert_enabled = enabled;
+            }
+        }
+        "bluetoothBatteryAlertThreshold" => {
+            if let Some(v) = value.as_u64().and_then(|t| u8::try_from(t).ok()) {
+                s.bluetooth_battery_alert_threshold = bluetooth_battery::clamp_alert_threshold(v);
+            }
+        }
+        "windowsEdgePosition" => {
+            if let Some(pos) = value.as_f64() {
+                s.windows_edge_position = crate::windows_edge::normalize_edge_position(pos);
+            }
+        }
+        "offlineMode" => {
+            if let Some(enabled) = value.as_bool() {
+                s.offline_mode = enabled;
+            }
+        }
+        "clipboardSensitiveFilterEnabled" => {
+            if let Some(enabled) = value.as_bool() {
+                s.clipboard_sensitive_filter_enabled = enabled;
+            }
+        }
+        other => {
+            s.extra.insert(other.to_string(), value);
+        }
+    });
 }
 
+pub(crate) fn load_media_card_enabled() -> bool {
+    read_settings().media_card_enabled
+}
+pub(crate) fn persist_media_card_enabled(enabled: bool) {
+    update_settings(|s| s.media_card_enabled = enabled);
+}
+
+pub(crate) fn load_approval_notice_mode() -> String {
+    normalize_approval_notice_mode(&read_settings().approval_notice_mode).to_string()
+}
 pub(crate) fn persist_approval_notice_mode(mode: &str) {
-    if crate::benchmark::enabled() {
-        return;
-    }
-    persist_settings_value("approvalNoticeMode", Value::from(mode));
+    let mode = normalize_approval_notice_mode(mode).to_string();
+    update_settings(|s| s.approval_notice_mode = mode);
 }
 
 pub(crate) fn load_notification_language() -> String {
-    let Some(path) = atoll_settings_path() else {
-        return "en".to_string();
-    };
-    let Ok(content) = std::fs::read_to_string(&path) else {
-        return "en".to_string();
-    };
-    let Ok(value) = serde_json::from_str::<Value>(&content) else {
-        return "en".to_string();
-    };
-    value
-        .get("notificationLanguage")
-        .and_then(Value::as_str)
-        .map(normalize_notification_language)
-        .unwrap_or("en")
-        .to_string()
+    normalize_notification_language(&read_settings().notification_language).to_string()
 }
-
 pub(crate) fn persist_notification_language(language: &str) {
-    if crate::benchmark::enabled() {
-        return;
-    }
-    persist_settings_value("notificationLanguage", Value::from(language));
+    let lang = normalize_notification_language(language).to_string();
+    update_settings(|s| s.notification_language = lang);
 }
 
 pub(crate) fn load_artwork_backdrop_enabled() -> bool {
-    let Some(path) = atoll_settings_path() else {
-        return false;
-    };
-    let Ok(content) = std::fs::read_to_string(&path) else {
-        return false;
-    };
-    let Ok(value) = serde_json::from_str::<Value>(&content) else {
-        return false;
-    };
-    value
-        .get("artworkBackdropEnabled")
-        .and_then(Value::as_bool)
-        .unwrap_or(false)
+    read_settings().artwork_backdrop_enabled
 }
-
 pub(crate) fn persist_artwork_backdrop_enabled(enabled: bool) {
-    if crate::benchmark::enabled() {
-        return;
-    }
-    let Some(path) = atoll_settings_path() else {
-        return;
-    };
-    if let Some(parent) = path.parent() {
-        let _ = std::fs::create_dir_all(parent);
-    }
-    let mut config: Value = path
-        .exists()
-        .then(|| std::fs::read_to_string(&path).ok())
-        .flatten()
-        .and_then(|c| serde_json::from_str(&c).ok())
-        .unwrap_or_else(|| Value::Object(Default::default()));
-    if let Some(obj) = config.as_object_mut() {
-        obj.insert("artworkBackdropEnabled".into(), Value::from(enabled));
-    }
-    if let Ok(formatted) = serde_json::to_string_pretty(&config) {
-        let _ = std::fs::write(path, formatted);
-    }
+    update_settings(|s| s.artwork_backdrop_enabled = enabled);
 }
 
 pub(crate) fn persist_retention_minutes(minutes: u64) {
-    if crate::benchmark::enabled() {
-        return;
-    }
     persist_settings(Some(minutes.clamp(1, 60)), None);
 }
 
 pub(crate) fn load_clipboard_history_enabled() -> bool {
-    let Some(path) = atoll_settings_path() else {
-        return false;
-    };
-    let Ok(content) = std::fs::read_to_string(&path) else {
-        return false;
-    };
-    let Ok(value) = serde_json::from_str::<Value>(&content) else {
-        return false;
-    };
-    value
-        .get("clipboardHistoryEnabled")
-        .and_then(Value::as_bool)
-        .unwrap_or(false)
+    read_settings().clipboard_history_enabled
 }
-
 pub(crate) fn persist_clipboard_history_enabled(enabled: bool) {
-    if crate::benchmark::enabled() {
-        return;
-    }
-    let Some(path) = atoll_settings_path() else {
-        return;
-    };
-    if let Some(parent) = path.parent() {
-        let _ = std::fs::create_dir_all(parent);
-    }
-    let mut config: Value = path
-        .exists()
-        .then(|| std::fs::read_to_string(&path).ok())
-        .flatten()
-        .and_then(|c| serde_json::from_str(&c).ok())
-        .unwrap_or_else(|| Value::Object(Default::default()));
-    if let Some(obj) = config.as_object_mut() {
-        obj.insert("clipboardHistoryEnabled".into(), Value::from(enabled));
-    }
-    if let Ok(formatted) = serde_json::to_string_pretty(&config) {
-        let _ = std::fs::write(path, formatted);
-    }
+    update_settings(|s| s.clipboard_history_enabled = enabled);
 }
 
 pub(crate) fn load_clipboard_auto_stage() -> bool {
-    let Some(path) = atoll_settings_path() else {
-        return false;
-    };
-    let Ok(content) = std::fs::read_to_string(&path) else {
-        return false;
-    };
-    let Ok(value) = serde_json::from_str::<Value>(&content) else {
-        return false;
-    };
-    value
-        .get("clipboardAutoStage")
-        .and_then(Value::as_bool)
-        .unwrap_or(false)
+    read_settings().clipboard_auto_stage
 }
-
 pub(crate) fn persist_clipboard_auto_stage(enabled: bool) {
-    if crate::benchmark::enabled() {
-        return;
-    }
-    let Some(path) = atoll_settings_path() else {
-        return;
-    };
-    if let Some(parent) = path.parent() {
-        let _ = std::fs::create_dir_all(parent);
-    }
-    let mut config: Value = path
-        .exists()
-        .then(|| std::fs::read_to_string(&path).ok())
-        .flatten()
-        .and_then(|c| serde_json::from_str(&c).ok())
-        .unwrap_or_else(|| Value::Object(Default::default()));
-    if let Some(obj) = config.as_object_mut() {
-        obj.insert("clipboardAutoStage".into(), Value::from(enabled));
-    }
-    if let Ok(formatted) = serde_json::to_string_pretty(&config) {
-        let _ = std::fs::write(path, formatted);
-    }
+    update_settings(|s| s.clipboard_auto_stage = enabled);
 }
 
 pub(crate) fn load_clipboard_history_limit() -> usize {
-    let Some(path) = atoll_settings_path() else {
-        return clipboard_history::DEFAULT_MAX_ENTRIES;
-    };
-    let Ok(content) = std::fs::read_to_string(&path) else {
-        return clipboard_history::DEFAULT_MAX_ENTRIES;
-    };
-    let Ok(value) = serde_json::from_str::<Value>(&content) else {
-        return clipboard_history::DEFAULT_MAX_ENTRIES;
-    };
-    value
-        .get("clipboardHistoryLimit")
-        .and_then(Value::as_u64)
-        .map(|limit| {
-            limit.clamp(
-                clipboard_history::MIN_HISTORY_LIMIT as u64,
-                clipboard_history::MAX_HISTORY_LIMIT as u64,
-            ) as usize
-        })
-        .unwrap_or(clipboard_history::DEFAULT_MAX_ENTRIES)
+    read_settings().clipboard_history_limit.clamp(
+        clipboard_history::MIN_HISTORY_LIMIT,
+        clipboard_history::MAX_HISTORY_LIMIT,
+    )
 }
-
 pub(crate) fn persist_clipboard_history_limit(limit: usize) {
-    if crate::benchmark::enabled() {
-        return;
-    }
-    let Some(path) = atoll_settings_path() else {
-        return;
-    };
-    if let Some(parent) = path.parent() {
-        let _ = std::fs::create_dir_all(parent);
-    }
-    let mut config: Value = path
-        .exists()
-        .then(|| std::fs::read_to_string(&path).ok())
-        .flatten()
-        .and_then(|c| serde_json::from_str(&c).ok())
-        .unwrap_or_else(|| Value::Object(Default::default()));
-    if let Some(obj) = config.as_object_mut() {
-        obj.insert("clipboardHistoryLimit".into(), Value::from(limit as u64));
-    }
-    if let Ok(formatted) = serde_json::to_string_pretty(&config) {
-        let _ = std::fs::write(path, formatted);
-    }
+    let clamped = limit.clamp(
+        clipboard_history::MIN_HISTORY_LIMIT,
+        clipboard_history::MAX_HISTORY_LIMIT,
+    );
+    update_settings(|s| s.clipboard_history_limit = clamped);
 }
 
-/// Display the island pins to, matched against Tauri `Monitor::name()`.
-/// `None` (key missing/empty, or the display no longer being connected)
-/// means "auto": fall back to the primary display.
+pub(crate) fn load_clipboard_sensitive_filter_enabled() -> bool {
+    read_settings().clipboard_sensitive_filter_enabled
+}
+pub(crate) fn persist_clipboard_sensitive_filter_enabled(enabled: bool) {
+    update_settings(|s| s.clipboard_sensitive_filter_enabled = enabled);
+}
+
 pub(crate) fn load_preferred_monitor_name() -> Option<String> {
-    let Some(path) = atoll_settings_path() else {
-        return None;
-    };
-    let Ok(content) = std::fs::read_to_string(&path) else {
-        return None;
-    };
-    let Ok(value) = serde_json::from_str::<Value>(&content) else {
-        return None;
-    };
-    value
-        .get("preferredMonitorName")
-        .and_then(Value::as_str)
+    read_settings()
+        .preferred_monitor_name
         .filter(|name| !name.is_empty())
-        .map(str::to_string)
 }
-
 pub(crate) fn persist_preferred_monitor_name(name: Option<&str>) {
-    if crate::benchmark::enabled() {
-        return;
-    }
-    let Some(path) = atoll_settings_path() else {
-        return;
-    };
-    if let Some(parent) = path.parent() {
-        let _ = std::fs::create_dir_all(parent);
-    }
-    let mut config: Value = path
-        .exists()
-        .then(|| std::fs::read_to_string(&path).ok())
-        .flatten()
-        .and_then(|c| serde_json::from_str(&c).ok())
-        .unwrap_or_else(|| Value::Object(Default::default()));
-    if let Some(obj) = config.as_object_mut() {
-        match name.filter(|name| !name.is_empty()) {
-            Some(name) => {
-                obj.insert("preferredMonitorName".into(), Value::from(name));
-            }
-            None => {
-                obj.remove("preferredMonitorName");
-            }
-        }
-    }
-    if let Ok(formatted) = serde_json::to_string_pretty(&config) {
-        let _ = std::fs::write(path, formatted);
-    }
+    let normalized = name.filter(|n| !n.is_empty()).map(str::to_string);
+    update_settings(|s| s.preferred_monitor_name = normalized);
 }
 
 pub(crate) fn load_lyrics_enabled() -> bool {
-    let Some(path) = atoll_settings_path() else {
-        return false;
-    };
-    let Ok(content) = std::fs::read_to_string(&path) else {
-        return false;
-    };
-    let Ok(value) = serde_json::from_str::<Value>(&content) else {
-        return false;
-    };
-    value
-        .get("lyricsEnabled")
-        .and_then(Value::as_bool)
-        .unwrap_or(false)
+    read_settings().lyrics_enabled
 }
-
 pub(crate) fn persist_lyrics_enabled(enabled: bool) {
-    if crate::benchmark::enabled() {
-        return;
-    }
-    let Some(path) = atoll_settings_path() else {
-        return;
-    };
-    if let Some(parent) = path.parent() {
-        let _ = std::fs::create_dir_all(parent);
-    }
-    let mut config: Value = path
-        .exists()
-        .then(|| std::fs::read_to_string(&path).ok())
-        .flatten()
-        .and_then(|c| serde_json::from_str(&c).ok())
-        .unwrap_or_else(|| Value::Object(Default::default()));
-    if let Some(obj) = config.as_object_mut() {
-        obj.insert("lyricsEnabled".into(), Value::from(enabled));
-    }
-    if let Ok(formatted) = serde_json::to_string_pretty(&config) {
-        let _ = std::fs::write(path, formatted);
-    }
+    update_settings(|s| s.lyrics_enabled = enabled);
 }
 
-/// Risk guard for the approval-rule engine: when on, allow rules never
-/// auto-approve commands flagged dangerous by `risk_patterns`. Defaults on.
 pub(crate) fn load_risk_guard_enabled() -> bool {
-    let Some(path) = atoll_settings_path() else {
-        return true;
-    };
-    let Ok(content) = std::fs::read_to_string(&path) else {
-        return true;
-    };
-    let Ok(value) = serde_json::from_str::<Value>(&content) else {
-        return true;
-    };
-    value
-        .get("riskGuardEnabled")
-        .and_then(Value::as_bool)
-        .unwrap_or(true)
+    read_settings().risk_guard_enabled
 }
-
 pub(crate) fn persist_risk_guard_enabled(enabled: bool) {
-    if crate::benchmark::enabled() {
-        return;
-    }
-    persist_settings_value("riskGuardEnabled", Value::from(enabled));
+    update_settings(|s| s.risk_guard_enabled = enabled);
 }
 
 pub(crate) fn load_bluetooth_battery_card_enabled() -> bool {
-    load_settings_bool("bluetoothBatteryCardEnabled", true)
+    read_settings().bluetooth_battery_card_enabled
 }
-
 pub(crate) fn persist_bluetooth_battery_card_enabled(enabled: bool) {
-    if crate::benchmark::enabled() {
-        return;
-    }
-    persist_settings_value("bluetoothBatteryCardEnabled", Value::from(enabled));
+    update_settings(|s| s.bluetooth_battery_card_enabled = enabled);
 }
 
 pub(crate) fn load_bluetooth_battery_alert_enabled() -> bool {
-    load_settings_bool("bluetoothBatteryAlertEnabled", true)
+    read_settings().bluetooth_battery_alert_enabled
 }
-
 pub(crate) fn persist_bluetooth_battery_alert_enabled(enabled: bool) {
-    if crate::benchmark::enabled() {
-        return;
-    }
-    persist_settings_value("bluetoothBatteryAlertEnabled", Value::from(enabled));
+    update_settings(|s| s.bluetooth_battery_alert_enabled = enabled);
 }
 
 pub(crate) fn load_bluetooth_battery_alert_threshold() -> u8 {
-    let Some(path) = atoll_settings_path() else {
-        return bluetooth_battery::DEFAULT_ALERT_THRESHOLD;
-    };
-    let Ok(content) = std::fs::read_to_string(&path) else {
-        return bluetooth_battery::DEFAULT_ALERT_THRESHOLD;
-    };
-    let Ok(value) = serde_json::from_str::<Value>(&content) else {
-        return bluetooth_battery::DEFAULT_ALERT_THRESHOLD;
-    };
-    value
-        .get("bluetoothBatteryAlertThreshold")
-        .and_then(Value::as_u64)
-        .and_then(|threshold| u8::try_from(threshold).ok())
-        .map(bluetooth_battery::clamp_alert_threshold)
-        .unwrap_or(bluetooth_battery::DEFAULT_ALERT_THRESHOLD)
+    bluetooth_battery::clamp_alert_threshold(read_settings().bluetooth_battery_alert_threshold)
 }
-
 pub(crate) fn persist_bluetooth_battery_alert_threshold(threshold: u8) {
-    if crate::benchmark::enabled() {
-        return;
-    }
-    persist_settings_value(
-        "bluetoothBatteryAlertThreshold",
-        Value::from(bluetooth_battery::clamp_alert_threshold(threshold)),
-    );
+    let clamped = bluetooth_battery::clamp_alert_threshold(threshold);
+    update_settings(|s| s.bluetooth_battery_alert_threshold = clamped);
 }
 
-/// Shared loader for the boolean battery settings: missing file/key or a
-/// malformed file falls back to `default`.
-fn load_settings_bool(key: &str, default: bool) -> bool {
-    let Some(path) = atoll_settings_path() else {
-        return default;
-    };
-    let Ok(content) = std::fs::read_to_string(&path) else {
-        return default;
-    };
-    let Ok(value) = serde_json::from_str::<Value>(&content) else {
-        return default;
-    };
-    value.get(key).and_then(Value::as_bool).unwrap_or(default)
-}
-
-/// Windows keeps a proportional vertical position across display changes.
 pub(crate) fn load_windows_edge_position() -> f64 {
-    atoll_settings_path()
-        .and_then(|path| std::fs::read_to_string(path).ok())
-        .and_then(|content| serde_json::from_str::<Value>(&content).ok())
-        .and_then(|value| value.get("windowsEdgePosition").and_then(Value::as_f64))
-        .map(crate::windows_edge::normalize_edge_position)
-        .unwrap_or(crate::windows_edge::DEFAULT_EDGE_POSITION)
+    crate::windows_edge::normalize_edge_position(read_settings().windows_edge_position)
+}
+
+pub(crate) fn load_offline_mode() -> bool {
+    read_settings().offline_mode
+}
+pub(crate) fn persist_offline_mode(enabled: bool) {
+    update_settings(|s| s.offline_mode = enabled);
+}
+
+pub(crate) fn load_energy_mode() -> String {
+    if read_settings().energy_mode == "full" {
+        "full".into()
+    } else {
+        "auto".into()
+    }
+}
+
+pub(crate) fn load_turn_summary_enabled() -> bool {
+    read_settings().turn_summary_enabled
+}
+pub(crate) fn load_turn_summary_min_secs() -> u64 {
+    read_settings().turn_summary_min_secs.clamp(5, 3600)
+}
+pub(crate) fn persist_turn_summary_settings(enabled: bool, min_secs: u64) {
+    update_settings(|s| {
+        s.turn_summary_enabled = enabled;
+        s.turn_summary_min_secs = min_secs.clamp(5, 3600);
+    });
+}
+
+pub(crate) fn load_daily_cost_budget_usd() -> Option<f64> {
+    read_settings()
+        .daily_cost_budget_usd
+        .filter(|v| v.is_finite() && *v > 0.0)
+}
+pub(crate) fn load_session_spike_tokens_per_min() -> Option<u64> {
+    read_settings()
+        .session_spike_tokens_per_min
+        .filter(|v| *v > 0)
+}
+pub(crate) fn persist_budget_settings(
+    daily_cost_budget_usd: Option<f64>,
+    session_spike_tokens_per_min: Option<u64>,
+) {
+    update_settings(|s| {
+        s.daily_cost_budget_usd = daily_cost_budget_usd.filter(|v| v.is_finite() && *v > 0.0);
+        s.session_spike_tokens_per_min = session_spike_tokens_per_min.filter(|v| *v > 0);
+    });
+}
+
+#[cfg(test)]
+pub(crate) fn settings_env_lock() -> MutexGuard<'static, ()> {
+    static LOCK: Mutex<()> = Mutex::new(());
+    LOCK.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+#[cfg(test)]
+pub(crate) fn reset_settings_cache_for_test() {
+    *lock_settings_cache() = None;
 }

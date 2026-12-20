@@ -321,6 +321,8 @@ export function ClipboardSettingsView({
   onChangeClipboardLimit,
   clipboardAutoStage,
   onChangeClipboardAutoStage,
+  clipboardSensitiveFilter = true,
+  onChangeClipboardSensitiveFilter,
 }: {
   clipboardHistoryEnabled: boolean;
   onChangeClipboardHistoryEnabled: (enabled: boolean) => void;
@@ -328,6 +330,8 @@ export function ClipboardSettingsView({
   onChangeClipboardLimit: (limit: number) => void;
   clipboardAutoStage: boolean;
   onChangeClipboardAutoStage: (enabled: boolean) => void;
+  clipboardSensitiveFilter?: boolean;
+  onChangeClipboardSensitiveFilter?: (enabled: boolean) => void;
 }) {
   const { t } = useTranslation("settings");
 
@@ -342,6 +346,14 @@ export function ClipboardSettingsView({
             checked={clipboardHistoryEnabled}
             onChange={onChangeClipboardHistoryEnabled}
           />
+          {onChangeClipboardSensitiveFilter ? (
+            <SettingsToggle
+              label={t("display.clipboardSensitiveFilterLabel")}
+              desc={t("display.clipboardSensitiveFilterDesc")}
+              checked={clipboardSensitiveFilter}
+              onChange={onChangeClipboardSensitiveFilter}
+            />
+          ) : null}
           <SettingsToggle
             label={t("display.clipboardAutoStageLabel")}
             desc={t("display.clipboardAutoStageDesc")}

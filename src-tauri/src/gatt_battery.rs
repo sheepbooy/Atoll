@@ -174,6 +174,7 @@ mod imp {
 
         unsafe impl NSObjectProtocol for GattDelegate {}
 
+        #[allow(non_snake_case)]
         unsafe impl CBCentralManagerDelegate for GattDelegate {
             #[unsafe(method(centralManagerDidUpdateState:))]
             unsafe fn centralManagerDidUpdateState(&self, central: &CBCentralManager) {
@@ -260,6 +261,7 @@ mod imp {
             }
         }
 
+        #[allow(non_snake_case)]
         unsafe impl CBPeripheralDelegate for GattDelegate {
             #[unsafe(method(peripheral:didDiscoverServices:))]
             unsafe fn peripheral_didDiscoverServices(

@@ -1,4 +1,6 @@
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { getBudgetSettings, setBudgetSettings } from "./tauri";
 import type { UsageDisplayMode } from "./displayPrefs";
 import type { ModelPricingEntry } from "./pricing";
 import { PricingSettings } from "./PricingSettings";
@@ -150,6 +152,86 @@ function SalarySettingsCard({
   );
 }
 
+function BudgetSettingsCard() {
+  const { t } = useTranslation("settings");
+  const [dailyBudget, setDailyBudget] = useState("");
+  const [spikeRate, setSpikeRate] = useState("");
+  const [saved, setSaved] = useState(false);
+
+  useEffect(() => {
+    getBudgetSettings()
+      .then((settings) => {
+        setDailyBudget(
+          settings.dailyCostBudgetUsd != null ? String(settings.dailyCostBudgetUsd) : "",
+        );
+        setSpikeRate(
+          settings.sessionSpikeTokensPerMin != null
+            ? String(settings.sessionSpikeTokensPerMin)
+            : "",
+        );
+      })
+      .catch(() => undefined);
+  }, []);
+
+  async function handleSave() {
+    const parsedBudget = dailyBudget.trim() === "" ? null : Number(dailyBudget);
+    const parsedSpike = spikeRate.trim() === "" ? null : Math.floor(Number(spikeRate));
+    await setBudgetSettings(
+      parsedBudget !== null && Number.isFinite(parsedBudget) && parsedBudget > 0
+        ? parsedBudget
+        : null,
+      parsedSpike !== null && Number.isFinite(parsedSpike) && parsedSpike > 0
+        ? parsedSpike
+        : null,
+    );
+    setSaved(true);
+    window.setTimeout(() => setSaved(false), 1800);
+  }
+
+  return (
+    <div className="settings-card">
+      <div className="settings-card-head">
+        <span className="settings-card-title">{t("usagePage.budgetCardTitle")}</span>
+        <button
+          type="button"
+          className="settings-inline-button is-primary"
+          onClick={() => void handleSave()}
+          data-no-drag
+        >
+          {saved ? t("usagePage.budgetSaved") : t("usagePage.budgetSave")}
+        </button>
+      </div>
+      <div className="pricing-rate-grid">
+        <label className="pricing-rate-field">
+          <span>{t("usagePage.dailyBudgetLabel")}</span>
+          <input
+            type="number"
+            min={0}
+            step={0.5}
+            value={dailyBudget}
+            placeholder={t("usagePage.dailyBudgetPlaceholder")}
+            onChange={(event) => setDailyBudget(event.target.value)}
+            data-no-drag
+          />
+        </label>
+        <label className="pricing-rate-field">
+          <span>{t("usagePage.spikeThresholdLabel")}</span>
+          <input
+            type="number"
+            min={0}
+            step={1000}
+            value={spikeRate}
+            placeholder={t("usagePage.spikeThresholdPlaceholder")}
+            onChange={(event) => setSpikeRate(event.target.value)}
+            data-no-drag
+          />
+        </label>
+      </div>
+      <span className="settings-card-desc">{t("usagePage.budgetDesc")}</span>
+    </div>
+  );
+}
+
 export interface UsageSettingsViewProps {
   foldedCounterDisplay: UsageDisplayMode;
   expandedCounterDisplay: UsageDisplayMode;
@@ -218,6 +300,11 @@ export function UsageSettingsView({
             salarySettings={salarySettings}
             onChange={onChangeSalarySettings}
           />
+        </div>
+
+        <div className="settings-section">
+          <span className="settings-section-label">{t("usagePage.budgetSection")}</span>
+          <BudgetSettingsCard />
         </div>
 
         <div className="settings-section">

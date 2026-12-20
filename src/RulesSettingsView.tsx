@@ -1,25 +1,35 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
+  applyRulePreset,
+  exportApprovalRulesJson,
   getApprovalRules,
   getRiskGuardEnabled,
+  getRulePresets,
+  importApprovalRulesJson,
+  listProjectRulesStatus,
+  revokeProjectRules,
   saveApprovalRules,
   setRiskGuardEnabled,
+  testApprovalRuleMatch,
+  trustProjectRules,
 } from "./tauri";
-import type { ApprovalRule, ApprovalRuleDecision } from "./tauri";
+import type {
+  ApprovalRule,
+  ApprovalRuleDecision,
+  ProjectRulesStatus,
+  RulePresetInfo,
+  RuleTestResult,
+} from "./tauri";
 import { SettingsToggle } from "./SettingsControls";
 
+import { AGENT_CATALOG } from "./agentCatalog";
+
 // Agents a rule can be scoped to. Labels are product names, not translated.
-const AGENT_OPTIONS: { key: string; label: string }[] = [
-  { key: "claude", label: "Claude Code" },
-  { key: "codex", label: "Codex" },
-  { key: "cursor", label: "Cursor" },
-  { key: "zcode", label: "ZCode" },
-  { key: "gemini", label: "Gemini CLI" },
-  { key: "opencode", label: "OpenCode" },
-  { key: "dsh", label: "DeepSeek Harness" },
-  { key: "pi", label: "Pi" },
-];
+const AGENT_OPTIONS: { key: string; label: string }[] = AGENT_CATALOG.map((agent) => ({
+  key: agent.key,
+  label: agent.fullLabel,
+}));
 
 interface RuleDraft {
   name: string;
@@ -105,8 +115,10 @@ function formatAge(secs: number, t: (key: string, options?: Record<string, unkno
   const ageMs = Date.now() - secs * 1000;
   if (!Number.isFinite(ageMs) || ageMs < 0) return t("rules.justNow");
   if (ageMs < 60_000) return t("rules.justNow");
+  const minutes = Math.floor(ageMs / 60_000);
+  if (minutes < 60) return t("rules.minutesAgo", { minutes });
   const hours = Math.floor(ageMs / 3_600_000);
-  if (hours < 24) return t("rules.minutesAgo", { minutes: Math.floor(ageMs / 60_000) });
+  if (hours < 24) return t("common:time.agoHours", { hours });
   const days = Math.floor(hours / 24);
   return t("rules.daysAgo", { days });
 }
@@ -250,6 +262,18 @@ export function RulesSettingsView() {
   const [busy, setBusy] = useState(false);
   const [loadError, setLoadError] = useState(false);
   const [confirmingDeleteId, setConfirmingDeleteId] = useState<string | null>(null);
+  const [presets, setPresets] = useState<RulePresetInfo[]>([]);
+  const [projectRules, setProjectRules] = useState<ProjectRulesStatus[]>([]);
+  const [statusMessage, setStatusMessage] = useState<string | null>(null);
+  const [testerOpen, setTesterOpen] = useState(false);
+  const [testAgent, setTestAgent] = useState("claude");
+  const [testTool, setTestTool] = useState("Bash");
+  const [testCommand, setTestCommand] = useState("Bash: npm test");
+  const [testCwd, setTestCwd] = useState("");
+  const [testResult, setTestResult] = useState<RuleTestResult | null>(null);
+  const [importOpen, setImportOpen] = useState(false);
+  const [importText, setImportText] = useState("");
+  const [exportPreview, setExportPreview] = useState<string | null>(null);
 
   useEffect(() => {
     getApprovalRules()
@@ -257,6 +281,12 @@ export function RulesSettingsView() {
       .catch(() => setLoadError(true));
     getRiskGuardEnabled()
       .then(setRiskGuardEnabledState)
+      .catch(() => undefined);
+    getRulePresets()
+      .then(setPresets)
+      .catch(() => undefined);
+    listProjectRulesStatus()
+      .then(setProjectRules)
       .catch(() => undefined);
   }, []);
 
@@ -344,6 +374,80 @@ export function RulesSettingsView() {
     setRiskGuardEnabled(enabled).catch(() => undefined);
   }
 
+  async function handleApplyPreset(presetId: string) {
+    setBusy(true);
+    setStatusMessage(null);
+    try {
+      const updated = await applyRulePreset(presetId);
+      setRules(updated);
+      setStatusMessage(t("rules.presetApplied"));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleRunTest() {
+    const result = await testApprovalRuleMatch({
+      agent: testAgent,
+      toolName: testTool,
+      command: testCommand,
+      cwd: testCwd,
+    });
+    setTestResult(result);
+  }
+
+  async function handleExportJson() {
+    const json = await exportApprovalRulesJson();
+    setExportPreview(json);
+    if (navigator.clipboard?.writeText) {
+      navigator.clipboard.writeText(json).catch(() => undefined);
+    }
+    setStatusMessage(t("rules.exportCopied"));
+  }
+
+  async function handleImportJson(merge: boolean) {
+    setBusy(true);
+    setStatusMessage(null);
+    try {
+      const updated = await importApprovalRulesJson(importText, merge);
+      setRules(updated);
+      setImportOpen(false);
+      setImportText("");
+      setStatusMessage(t("rules.importSuccess"));
+    } catch {
+      setStatusMessage(t("rules.importFailed"));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleTrustProject(projectRoot: string) {
+    setBusy(true);
+    try {
+      await trustProjectRules(projectRoot);
+      setProjectRules(await listProjectRulesStatus());
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleRevokeProject(projectRoot: string) {
+    setBusy(true);
+    try {
+      await revokeProjectRules(projectRoot);
+      setProjectRules(await listProjectRulesStatus());
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function formatTtlBadge(expiresAt: number | null | undefined): string | null {
+    if (!expiresAt) return null;
+    const remainingSecs = expiresAt - Math.floor(Date.now() / 1000);
+    if (remainingSecs <= 0) return t("rules.ttlExpired");
+    return t("rules.ttlRemaining", { minutes: Math.max(1, Math.ceil(remainingSecs / 60)) });
+  }
+
   const list = rules ?? [];
 
   return (
@@ -359,6 +463,33 @@ export function RulesSettingsView() {
           />
 
           <p className="settings-card-desc">{t("rules.intro")}</p>
+
+          {presets.length > 0 ? (
+            <div className="rules-presets-strip">
+              <span className="settings-card-desc">{t("rules.presetsLabel")}</span>
+              <div className="rules-presets-pills">
+                {presets.map((preset) => (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    className="settings-inline-button"
+                    title={preset.description}
+                    disabled={busy}
+                    onClick={() => void handleApplyPreset(preset.id)}
+                    data-no-drag
+                  >
+                    {preset.name}
+                  </button>
+                ))}
+              </div>
+            </div>
+          ) : null}
+
+          {statusMessage ? (
+            <span className="settings-card-desc rules-status-note" role="status">
+              {statusMessage}
+            </span>
+          ) : null}
 
           {loadError ? (
             <span className="settings-card-desc">{t("rules.loadFailed")}</span>
@@ -407,6 +538,12 @@ export function RulesSettingsView() {
                       </span>
                     </div>
                     <div className="pricing-model-meta">
+                      {(() => {
+                        const ttlLabel = formatTtlBadge(rule.expiresAt);
+                        return ttlLabel ? (
+                          <span className="settings-hook-badge is-ttl">{ttlLabel}</span>
+                        ) : null;
+                      })()}
                       <span
                         className={`settings-hook-badge is-summary ${
                           rule.decision === "allow" ? "is-installed" : "is-missing"
@@ -497,6 +634,199 @@ export function RulesSettingsView() {
               >
                 {t("rules.add")}
               </button>
+              <button
+                type="button"
+                className="settings-inline-button"
+                onClick={() => setTesterOpen((open) => !open)}
+                data-no-drag
+              >
+                {t("rules.testerTitle")}
+              </button>
+              <button
+                type="button"
+                className="settings-inline-button"
+                onClick={() => void handleExportJson()}
+                data-no-drag
+              >
+                {t("rules.exportJson")}
+              </button>
+              <button
+                type="button"
+                className="settings-inline-button"
+                onClick={() => setImportOpen((open) => !open)}
+                data-no-drag
+              >
+                {t("rules.importJson")}
+              </button>
+            </div>
+          ) : null}
+
+          {testerOpen ? (
+            <div className="pricing-editor rules-editor">
+              <div className="pricing-rate-grid">
+                <label className="pricing-rate-field">
+                  <span>{t("rules.testerAgent")}</span>
+                  <select
+                    className="settings-select"
+                    value={testAgent}
+                    onChange={(event) => setTestAgent(event.target.value)}
+                    data-no-drag
+                  >
+                    {AGENT_OPTIONS.map((option) => (
+                      <option key={option.key} value={option.key}>
+                        {option.label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="pricing-rate-field">
+                  <span>{t("rules.testerTool")}</span>
+                  <input
+                    type="text"
+                    value={testTool}
+                    onChange={(event) => setTestTool(event.target.value)}
+                    data-no-drag
+                  />
+                </label>
+                <label className="pricing-rate-field">
+                  <span>{t("rules.testerCommand")}</span>
+                  <input
+                    type="text"
+                    value={testCommand}
+                    onChange={(event) => setTestCommand(event.target.value)}
+                    data-no-drag
+                  />
+                </label>
+                <label className="pricing-rate-field">
+                  <span>{t("rules.testerCwd")}</span>
+                  <input
+                    type="text"
+                    value={testCwd}
+                    placeholder="/repo"
+                    onChange={(event) => setTestCwd(event.target.value)}
+                    data-no-drag
+                  />
+                </label>
+              </div>
+              <div className="pricing-editor-actions">
+                <button
+                  type="button"
+                  className="settings-inline-button is-primary"
+                  onClick={() => void handleRunTest()}
+                  data-no-drag
+                >
+                  {t("rules.testerRun")}
+                </button>
+                {testResult ? (
+                  <span className="settings-card-desc">
+                    {testResult.blockedByRiskGuard
+                      ? t("rules.testerBlockedByGuard")
+                      : testResult.matchedRule
+                        ? t("rules.testerMatched", {
+                            source: testResult.source ?? "user",
+                            decision: testResult.decision ?? "",
+                            name: testResult.matchedRule.name || testResult.matchedRule.id,
+                          })
+                        : t("rules.testerNoMatch")}
+                  </span>
+                ) : null}
+              </div>
+            </div>
+          ) : null}
+
+          {importOpen ? (
+            <div className="pricing-editor rules-editor">
+              <textarea
+                className="rules-json-textarea"
+                rows={4}
+                value={importText}
+                placeholder={t("rules.importPlaceholder")}
+                onChange={(event) => setImportText(event.target.value)}
+                data-no-drag
+              />
+              <div className="pricing-editor-actions">
+                <button
+                  type="button"
+                  className="settings-inline-button is-primary"
+                  disabled={busy || !importText.trim()}
+                  onClick={() => void handleImportJson(true)}
+                  data-no-drag
+                >
+                  {t("rules.importMerge")}
+                </button>
+                <button
+                  type="button"
+                  className="settings-inline-button"
+                  disabled={busy || !importText.trim()}
+                  onClick={() => void handleImportJson(false)}
+                  data-no-drag
+                >
+                  {t("rules.importReplace")}
+                </button>
+              </div>
+            </div>
+          ) : null}
+
+          {exportPreview ? (
+            <pre className="rules-export-preview">{exportPreview}</pre>
+          ) : null}
+
+          {projectRules.length > 0 ? (
+            <div className="rules-project-section">
+              <span className="settings-section-label">{t("rules.projectRulesTitle")}</span>
+              <p className="settings-card-desc">{t("rules.projectRulesDesc")}</p>
+              <div className="pricing-model-list">
+                {projectRules.map((proj) => (
+                  <div key={proj.projectRoot} className="pricing-model-row">
+                    <div className="pricing-model-row-main">
+                      <div className="pricing-model-copy">
+                        <span className="settings-card-title">{proj.projectRoot}</span>
+                        <span className="settings-card-desc">
+                          {t("rules.projectCounts", {
+                            allow: proj.allowCount,
+                            deny: proj.denyCount,
+                          })}{" "}
+                          · {proj.sha256.slice(0, 10)}…
+                        </span>
+                      </div>
+                      <div className="pricing-model-meta">
+                        <span
+                          className={`settings-hook-badge is-summary ${
+                            proj.trusted ? "is-installed" : proj.tampered ? "is-missing" : ""
+                          }`}
+                        >
+                          {proj.trusted
+                            ? t("rules.projectTrusted")
+                            : proj.tampered
+                              ? t("rules.projectTampered")
+                              : t("rules.projectUntrusted")}
+                        </span>
+                        {proj.trusted ? (
+                          <button
+                            type="button"
+                            className="settings-inline-button"
+                            disabled={busy}
+                            onClick={() => void handleRevokeProject(proj.projectRoot)}
+                            data-no-drag
+                          >
+                            {t("rules.projectRevoke")}
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            className="settings-inline-button is-primary"
+                            disabled={busy}
+                            onClick={() => void handleTrustProject(proj.projectRoot)}
+                            data-no-drag
+                          >
+                            {t("rules.projectTrust")}
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
             </div>
           ) : null}
         </div>

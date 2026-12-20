@@ -52,6 +52,66 @@ export async function resolvePermissionWithInput(
   return getSnapshot();
 }
 
+export async function approveAllSafeRequests(agent?: string): Promise<IslandSnapshot> {
+  if (isTauriRuntime()) {
+    return normalizeSnapshot(
+      await invoke<IslandSnapshot>("approve_all_safe_requests", {
+        agent: agent ?? null,
+      }),
+    );
+  }
+  setLocalRequests(
+    localRequests.map((request) =>
+      request.status === "pending" &&
+      request.riskLevel !== "danger" &&
+      request.command !== "ExitPlanMode" &&
+      request.command !== "AskUserQuestion" &&
+      (!agent || request.agent === agent)
+        ? { ...request, status: "approved" }
+        : request,
+    ),
+  );
+  return getSnapshot();
+}
+
+export interface RuleRecommendation {
+  agent: string;
+  command: string;
+  cwd: string;
+  count: number;
+}
+
+export interface ApprovalInsights {
+  days: number;
+  total: number;
+  approved: number;
+  autoApproved: number;
+  denied: number;
+  autoDenied: number;
+  expired: number;
+  answeredElsewhere: number;
+  automationRate: number;
+  recommendations: RuleRecommendation[];
+}
+
+export async function getApprovalInsights(days = 7): Promise<ApprovalInsights> {
+  if (!isTauriRuntime()) {
+    return {
+      days,
+      total: 0,
+      approved: 0,
+      autoApproved: 0,
+      denied: 0,
+      autoDenied: 0,
+      expired: 0,
+      answeredElsewhere: 0,
+      automationRate: 0,
+      recommendations: [],
+    };
+  }
+  return invoke<ApprovalInsights>("get_approval_insights", { days });
+}
+
 export async function setSessionAutoApprove(session: string, enabled: boolean) {
   if (!isTauriRuntime()) {
     return;

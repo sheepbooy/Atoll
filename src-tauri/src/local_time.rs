@@ -49,7 +49,6 @@ fn parse_iso_timestamp(timestamp: &str) -> Option<DateTime<Utc>> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use chrono::TimeZone;
 
     #[test]
     fn utc_late_evening_counts_as_next_local_day_in_utc_plus_8() {

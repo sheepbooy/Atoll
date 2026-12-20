@@ -548,13 +548,15 @@ export function IslandHeader(props: IslandHeaderProps) {
         <SessionSubviewOpenButton
           agent={subviewSession?.agent}
           sessionHost={subviewSession?.sessionHost}
+          onMouseDown={handleControlMouseDown}
           onOpenExternal={() => {
+            const agent = subviewSession?.agent ?? "other";
+            const cwd = subviewSession?.cwd ?? "";
+            const sessionId = subviewSession?.sessionId;
+            void Promise.resolve(openAgentApp(agent, cwd, sessionId)).catch((err) => {
+              console.warn("[Atoll] openAgentApp failed:", err);
+            });
             collapseIsland(true);
-            void openAgentApp(
-              subviewSession?.agent ?? "other",
-              subviewSession?.cwd ?? "",
-              subviewSession?.sessionId,
-            );
           }}
         />
       ) : null}

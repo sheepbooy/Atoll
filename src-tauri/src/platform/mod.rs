@@ -357,6 +357,7 @@ pub fn refresh_island_window_shadow(window: &WebviewWindow, expanded: bool) {
     }
 }
 
+#[allow(dead_code)]
 pub fn set_island_window_frame(
     window: &WebviewWindow,
     position: LogicalPosition<f64>,
@@ -561,6 +562,22 @@ pub fn is_codex_desktop_app_running() -> bool {
     }
 }
 
+/// Check if ZCode Desktop app is currently running on the system.
+pub fn is_zcode_desktop_app_running() -> bool {
+    #[cfg(target_os = "macos")]
+    {
+        return macos::is_zcode_desktop_app_running();
+    }
+    #[cfg(target_os = "windows")]
+    {
+        return windows::is_zcode_desktop_app_running();
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    {
+        false
+    }
+}
+
 /// Check if the current frontmost app is a terminal.
 pub fn frontmost_is_terminal() -> bool {
     #[cfg(target_os = "macos")]
@@ -726,15 +743,29 @@ pub fn open_agent_app(
     cwd: &str,
     session_id: Option<&str>,
 ) -> Result<(), String> {
+    if agent == "antigravity" {
+        return focus_antigravity_app(app).or_else(|_| open_in_terminal_with_app(app, cwd));
+    }
+
     if agent == "claude" {
         let host = session_id
             .map(|id| crate::claude_session_host(state, id, cwd))
             .unwrap_or_else(|| detect_claude_session_host(cwd));
         return match host {
-            SessionHost::ClaudeDesktop => focus_claude_app(app),
-            SessionHost::ClaudeCli => open_in_terminal(cwd),
-            SessionHost::Unknown => focus_claude_app(app),
-            _ => open_in_terminal(cwd),
+            SessionHost::ClaudeDesktop => {
+                focus_claude_app(app).or_else(|_| open_in_terminal_with_app(app, cwd))
+            }
+            SessionHost::ClaudeCli => open_in_terminal_with_app(app, cwd),
+            _ => {
+                #[cfg(target_os = "macos")]
+                if macos::detect_terminal_app_for_cwd(cwd).is_some() {
+                    return open_in_terminal_with_app(app, cwd);
+                }
+                if is_claude_desktop_app_running() {
+                    return focus_claude_app(app).or_else(|_| open_in_terminal_with_app(app, cwd));
+                }
+                open_in_terminal_with_app(app, cwd)
+            }
         };
     }
 
@@ -743,10 +774,20 @@ pub fn open_agent_app(
             .map(|id| crate::codex_session_host(state, id, cwd))
             .unwrap_or_else(|| detect_codex_session_host(cwd));
         return match host {
-            SessionHost::CodexDesktop => focus_codex_app(app),
-            SessionHost::CodexCli => open_in_terminal(cwd),
-            SessionHost::Unknown => focus_codex_app(app),
-            _ => open_in_terminal(cwd),
+            SessionHost::CodexDesktop => {
+                focus_codex_app(app).or_else(|_| open_in_terminal_with_app(app, cwd))
+            }
+            SessionHost::CodexCli => open_in_terminal_with_app(app, cwd),
+            _ => {
+                #[cfg(target_os = "macos")]
+                if macos::detect_terminal_app_for_cwd(cwd).is_some() {
+                    return open_in_terminal_with_app(app, cwd);
+                }
+                if is_codex_desktop_app_running() {
+                    return focus_codex_app(app).or_else(|_| open_in_terminal_with_app(app, cwd));
+                }
+                open_in_terminal_with_app(app, cwd)
+            }
         };
     }
 
@@ -755,25 +796,44 @@ pub fn open_agent_app(
             .map(|id| crate::zcode_session_host(state, id, cwd))
             .unwrap_or_else(|| detect_zcode_session_host(cwd));
         return match host {
-            SessionHost::ZcodeDesktop => focus_zcode_app(app),
-            SessionHost::ZcodeCli => open_in_terminal(cwd),
-            SessionHost::Unknown => open_in_terminal(cwd),
-            _ => open_in_terminal(cwd),
+            SessionHost::ZcodeDesktop => {
+                focus_zcode_app(app).or_else(|_| open_in_terminal_with_app(app, cwd))
+            }
+            SessionHost::ZcodeCli => open_in_terminal_with_app(app, cwd),
+            _ => {
+                #[cfg(target_os = "macos")]
+                if macos::detect_terminal_app_for_cwd(cwd).is_some() {
+                    return open_in_terminal_with_app(app, cwd);
+                }
+                if is_zcode_desktop_app_running() {
+                    return focus_zcode_app(app).or_else(|_| open_in_terminal_with_app(app, cwd));
+                }
+                open_in_terminal_with_app(app, cwd)
+            }
         };
     }
 
     if agent == "cursor" {
         let host = session_id
             .map(|id| crate::cursor_session_host(state, id))
-            .unwrap_or_else(|| detect_cursor_session_host());
-        return match host {
-            SessionHost::CursorIde => focus_cursor_app(app),
-            SessionHost::Unknown => focus_cursor_app(app),
-            _ => focus_cursor_app(app),
-        };
+            .unwrap_or_else(detect_cursor_session_host);
+        let _ = host;
+        return focus_cursor_app(app).or_else(|_| open_in_terminal_with_app(app, cwd));
     }
 
-    open_in_terminal(cwd)
+    open_in_terminal_with_app(app, cwd)
+}
+
+pub fn focus_antigravity_app(app: &AppHandle) -> Result<(), String> {
+    #[cfg(target_os = "macos")]
+    {
+        return macos::focus_antigravity_app(app);
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = app;
+        Err("focus_antigravity_app is not supported on this platform".to_string())
+    }
 }
 
 pub fn activate_claude_app(app: &AppHandle) -> Result<(), String> {
@@ -1047,6 +1107,18 @@ pub fn open_in_terminal(cwd: &str) -> Result<(), String> {
     {
         let _ = cwd;
         Err("open_in_terminal is not supported on this platform".to_string())
+    }
+}
+
+pub fn open_in_terminal_with_app(app: &AppHandle, cwd: &str) -> Result<(), String> {
+    #[cfg(target_os = "macos")]
+    {
+        return macos::open_in_terminal_with_app(Some(app), cwd);
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = app;
+        open_in_terminal(cwd)
     }
 }
 

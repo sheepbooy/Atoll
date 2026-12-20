@@ -24,8 +24,9 @@
 //! `ATOLL_TOKEN_HISTORY_PATH` in token_history.rs).
 
 use std::path::PathBuf;
+use std::sync::{Mutex, MutexGuard};
 
-use rusqlite::Connection;
+use rusqlite::{Connection, ErrorCode};
 use serde::{Deserialize, Serialize};
 
 use crate::{platform, AppState, PermissionRequest};
@@ -114,6 +115,157 @@ pub struct ApprovalHistoryPage {
     pub total: i64,
 }
 
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RuleRecommendation {
+    pub agent: String,
+    pub command: String,
+    pub cwd: String,
+    pub count: u32,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ApprovalInsights {
+    pub days: u32,
+    pub total: u64,
+    pub approved: u64,
+    pub auto_approved: u64,
+    pub denied: u64,
+    pub auto_denied: u64,
+    pub expired: u64,
+    pub answered_elsewhere: u64,
+    pub automation_rate: f64,
+    pub recommendations: Vec<RuleRecommendation>,
+}
+
+pub(crate) fn compute_insights(
+    days: u32,
+    existing_rules: &[crate::approval_rules::ApprovalRule],
+) -> Result<ApprovalInsights, String> {
+    let clamped_days = days.clamp(1, RETENTION_DAYS as u32);
+    let cutoff = now_secs().saturating_sub(u64::from(clamped_days) * 86_400) as i64;
+    with_db(|conn| compute_insights_on(conn, clamped_days, cutoff, existing_rules))
+}
+
+fn compute_insights_on(
+    conn: &Connection,
+    days: u32,
+    cutoff: i64,
+    existing_rules: &[crate::approval_rules::ApprovalRule],
+) -> Result<ApprovalInsights, String> {
+    let mut insights = ApprovalInsights {
+        days,
+        total: 0,
+        approved: 0,
+        auto_approved: 0,
+        denied: 0,
+        auto_denied: 0,
+        expired: 0,
+        answered_elsewhere: 0,
+        automation_rate: 0.0,
+        recommendations: Vec::new(),
+    };
+
+    let mut stmt = conn
+        .prepare(
+            "SELECT status, COUNT(*) FROM approval_history
+             WHERE requested_at >= ?1 GROUP BY status",
+        )
+        .map_err(|error| error.to_string())?;
+    let rows = stmt
+        .query_map([cutoff], |row| {
+            Ok((row.get::<_, String>(0)?, row.get::<_, i64>(1)?))
+        })
+        .map_err(|error| error.to_string())?;
+    for row in rows {
+        let (status, count) = row.map_err(|error| error.to_string())?;
+        let count = count.max(0) as u64;
+        insights.total = insights.total.saturating_add(count);
+        match status.as_str() {
+            "approved" => insights.approved = count,
+            "auto_approved" => insights.auto_approved = count,
+            "denied" => insights.denied = count,
+            "auto_denied" => insights.auto_denied = count,
+            "expired" => insights.expired = count,
+            "answered_elsewhere" => insights.answered_elsewhere = count,
+            _ => {}
+        }
+    }
+
+    let resolved = insights
+        .approved
+        .saturating_add(insights.auto_approved)
+        .saturating_add(insights.denied)
+        .saturating_add(insights.auto_denied)
+        .saturating_add(insights.expired)
+        .saturating_add(insights.answered_elsewhere);
+    if resolved > 0 {
+        insights.automation_rate =
+            (insights.auto_approved + insights.auto_denied) as f64 / resolved as f64;
+    }
+
+    let mut rec_stmt = conn
+        .prepare(
+            "SELECT agent, command, cwd, COUNT(*) AS cnt FROM approval_history
+             WHERE requested_at >= ?1 AND status = 'approved'
+             GROUP BY agent, command, cwd
+             HAVING cnt >= 3
+             ORDER BY cnt DESC, command ASC
+             LIMIT 32",
+        )
+        .map_err(|error| error.to_string())?;
+    let rec_rows = rec_stmt
+        .query_map([cutoff], |row| {
+            Ok((
+                row.get::<_, String>(0)?,
+                row.get::<_, String>(1)?,
+                row.get::<_, String>(2)?,
+                row.get::<_, i64>(3)?,
+            ))
+        })
+        .map_err(|error| error.to_string())?;
+    for row in rec_rows {
+        let (agent, command, cwd, count) = row.map_err(|error| error.to_string())?;
+        if crate::risk_patterns::assess_request_risk("", None, &command)
+            == Some(crate::risk_patterns::RiskLevel::Danger)
+        {
+            continue;
+        }
+        let synthetic = PermissionRequest {
+            id: "insight-check".into(),
+            tool_use_id: None,
+            agent: crate::approval_rules::agent_kind_from_key(&agent),
+            tool_name: String::new(),
+            session: "insight-check".into(),
+            command: command.clone(),
+            detail: String::new(),
+            cwd: cwd.clone(),
+            requested_at: String::new(),
+            status: crate::PermissionStatus::Pending,
+            archived: false,
+            supports_always: false,
+            transcript_path: None,
+            tool_input: None,
+            risk_level: None,
+        };
+        if crate::approval_rules::evaluate_rules(existing_rules, &synthetic, true).is_some() {
+            continue;
+        }
+        insights.recommendations.push(RuleRecommendation {
+            agent,
+            command,
+            cwd,
+            count: count.max(0) as u32,
+        });
+        if insights.recommendations.len() >= 5 {
+            break;
+        }
+    }
+
+    Ok(insights)
+}
+
 fn now_secs() -> u64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -147,36 +299,120 @@ fn export_dir() -> Option<PathBuf> {
     dirs::download_dir().or_else(dirs::home_dir)
 }
 
-/// Open (creating and migrating as needed) the history database. A corrupt
-/// database file is removed and recreated rather than wedging approvals.
-fn open_db() -> Result<Connection, String> {
-    let path = db_path().ok_or_else(|| "approval history path unavailable".to_string())?;
-    if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent).map_err(|error| error.to_string())?;
+/// Process-wide pooled connection keyed by the resolved DB path so hook
+/// writes and UI queries share one WAL-enabled handle while tests that
+/// override `ATOLL_APPROVAL_HISTORY_PATH` automatically switch files.
+static DB_CONN: Mutex<Option<(PathBuf, Connection)>> = Mutex::new(None);
+
+fn lock_db_cache() -> MutexGuard<'static, Option<(PathBuf, Connection)>> {
+    DB_CONN
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+
+fn is_corruption_error(error: &rusqlite::Error) -> bool {
+    match error {
+        rusqlite::Error::SqliteFailure(ffi, _) => {
+            matches!(
+                ffi.code,
+                ErrorCode::DatabaseCorrupt | ErrorCode::NotADatabase
+            )
+        }
+        _ => false,
     }
-    if let Some(conn) = open_with_schema(&path) {
-        configure_connection(&conn);
-        return Ok(conn);
+}
+
+fn has_valid_sqlite_header(path: &std::path::Path) -> bool {
+    let Ok(bytes) = std::fs::read(path) else {
+        return true;
+    };
+    if bytes.is_empty() {
+        return true;
     }
-    eprintln!("Atoll approval history: database unreadable, recreating");
-    let _ = std::fs::remove_file(&path);
-    let conn = Connection::open(&path).map_err(|error| error.to_string())?;
-    configure_connection(&conn);
-    initialize_schema(&conn)?;
+    bytes.len() >= 16 && &bytes[..16] == b"SQLite format 3\0"
+}
+
+fn backup_corrupt_db(path: &std::path::Path) {
+    let backup = path.with_file_name(format!(
+        "{}.corrupt.{}",
+        path.file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or("approval_history.db"),
+        now_secs()
+    ));
+    let _ = std::fs::rename(path, &backup);
+    let _ = std::fs::remove_file(path.with_extension("db-wal"));
+    let _ = std::fs::remove_file(path.with_extension("db-shm"));
+}
+
+/// Configure timeouts and WAL mode before any DDL or query runs.
+fn configure_connection(conn: &Connection) -> rusqlite::Result<()> {
+    conn.busy_timeout(std::time::Duration::from_millis(5_000))?;
+    let _ = conn.execute_batch("PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL;");
+    Ok(())
+}
+
+fn open_with_schema(path: &std::path::Path) -> Result<Connection, rusqlite::Error> {
+    if path.exists() && !has_valid_sqlite_header(path) {
+        return Err(rusqlite::Error::SqliteFailure(
+            rusqlite::ffi::Error {
+                code: ErrorCode::NotADatabase,
+                extended_code: ErrorCode::NotADatabase as i32,
+            },
+            Some("invalid sqlite header".into()),
+        ));
+    }
+    let conn = Connection::open(path)?;
+    configure_connection(&conn)?;
+    initialize_schema(&conn).map_err(|msg| {
+        rusqlite::Error::SqliteFailure(
+            rusqlite::ffi::Error::new(ErrorCode::Unknown as i32),
+            Some(msg),
+        )
+    })?;
     Ok(conn)
 }
 
-fn open_with_schema(path: &std::path::Path) -> Option<Connection> {
-    let conn = Connection::open(path).ok()?;
-    initialize_schema(&conn).ok()?;
-    Some(conn)
+/// Open (creating and migrating as needed) the history database. Transient
+/// lock errors are returned without touching the database file; only true
+/// corruption moves the file aside to `.corrupt.<ts>` before recreating.
+#[cfg(test)]
+fn open_db() -> Result<Connection, String> {
+    let path = db_path().ok_or_else(|| "approval history path unavailable".to_string())?;
+    open_db_at(&path)
 }
 
-/// Every connection (hook-thread writes and UI queries run concurrently on
-/// fresh connections) waits briefly for the SQLite lock instead of failing
-/// with SQLITE_BUSY on the first contention.
-fn configure_connection(conn: &Connection) {
-    let _ = conn.busy_timeout(std::time::Duration::from_millis(5_000));
+fn open_db_at(path: &std::path::Path) -> Result<Connection, String> {
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent).map_err(|error| error.to_string())?;
+    }
+    match open_with_schema(path) {
+        Ok(conn) => Ok(conn),
+        Err(error) if is_corruption_error(&error) => {
+            eprintln!(
+                "Atoll approval history: database corrupt ({error}), backing up and recreating"
+            );
+            backup_corrupt_db(path);
+            open_with_schema(path).map_err(|err| err.to_string())
+        }
+        Err(error) => Err(error.to_string()),
+    }
+}
+
+/// Run an operation against the cached WAL connection for the active DB path.
+fn with_db<T>(f: impl FnOnce(&Connection) -> Result<T, String>) -> Result<T, String> {
+    let path = db_path().ok_or_else(|| "approval history path unavailable".to_string())?;
+    let mut cache = lock_db_cache();
+    let needs_open = cache
+        .as_ref()
+        .map(|(cached_path, _)| cached_path != &path)
+        .unwrap_or(true);
+    if needs_open {
+        let conn = open_db_at(&path)?;
+        *cache = Some((path, conn));
+    }
+    let (_, conn) = cache.as_ref().expect("db connection initialized");
+    f(conn)
 }
 
 fn initialize_schema(conn: &Connection) -> Result<(), String> {
@@ -333,10 +569,11 @@ pub(crate) fn record_outcome(state: &AppState, request: &PermissionRequest, stat
 }
 
 fn record_entry(entry: &ApprovalHistoryEntry) -> Result<(), String> {
-    let conn = open_db()?;
-    upsert_entry(&conn, entry)?;
-    prune_db(&conn)?;
-    Ok(())
+    with_db(|conn| {
+        upsert_entry(conn, entry)?;
+        prune_db(conn)?;
+        Ok(())
+    })
 }
 
 /// Insert a fully-formed entry (offline spool import path); prunes like any
@@ -455,8 +692,7 @@ pub fn query_history(query: &ApprovalHistoryQuery) -> Result<ApprovalHistoryPage
     if query.limit.is_none() {
         query.limit = Some(DEFAULT_PAGE_LIMIT);
     }
-    let conn = open_db()?;
-    query_entries(&conn, &query)
+    with_db(|conn| query_entries(conn, &query))
 }
 
 /// Core query. `limit: None` means "everything" (export path).
@@ -520,8 +756,7 @@ pub fn export_history(query: &ApprovalHistoryQuery, format: &str) -> Result<Stri
     let mut full_query = query.clone();
     full_query.limit = None;
     full_query.offset = None;
-    let conn = open_db()?;
-    let page = query_entries(&conn, &full_query)?;
+    let page = with_db(|conn| query_entries(conn, &full_query))?;
 
     let extension = match format {
         "csv" => "csv",
@@ -577,10 +812,11 @@ pub fn export_history(query: &ApprovalHistoryQuery, format: &str) -> Result<Stri
 
 /// Erase the whole history. Exposed as `clear_approval_history`.
 pub fn clear_history() -> Result<(), String> {
-    let conn = open_db()?;
-    conn.execute("DELETE FROM approval_history", [])
-        .map_err(|error| error.to_string())?;
-    Ok(())
+    with_db(|conn| {
+        conn.execute("DELETE FROM approval_history", [])
+            .map_err(|error| error.to_string())?;
+        Ok(())
+    })
 }
 
 #[cfg(test)]
@@ -598,7 +834,12 @@ mod tests {
     fn with_temp_db(test_name: &str) -> (std::sync::MutexGuard<'static, ()>, PathBuf) {
         let guard = approval_history_env_lock();
         let path = temp_db_path(test_name);
+        let mut cache = lock_db_cache();
+        *cache = None;
+        drop(cache);
         let _ = std::fs::remove_file(&path);
+        let _ = std::fs::remove_file(path.with_extension("db-wal"));
+        let _ = std::fs::remove_file(path.with_extension("db-shm"));
         std::env::set_var(
             "ATOLL_APPROVAL_HISTORY_PATH",
             path.to_string_lossy().as_ref(),
@@ -906,7 +1147,61 @@ mod tests {
         insert(&conn, &entry("r1", "Bash: ok", "/p", "claude", 1));
         let page = query_entries(&conn, &ApprovalHistoryQuery::default()).expect("query");
         assert_eq!(page.total, 1);
-        let _ = std::fs::remove_file(path);
+        let parent = path.parent().expect("temp parent");
+        let file_name = path.file_name().and_then(|n| n.to_str()).unwrap();
+        let corrupt_backups: Vec<_> = std::fs::read_dir(parent)
+            .expect("read temp dir")
+            .filter_map(Result::ok)
+            .filter(|e| {
+                e.file_name()
+                    .to_string_lossy()
+                    .starts_with(&format!("{file_name}.corrupt."))
+            })
+            .collect();
+        assert!(
+            !corrupt_backups.is_empty(),
+            "corrupt db should be backed up"
+        );
+        for backup in corrupt_backups {
+            let _ = std::fs::remove_file(backup.path());
+        }
+        let _ = std::fs::remove_file(&path);
+        let _ = std::fs::remove_file(path.with_extension("db-wal"));
+        let _ = std::fs::remove_file(path.with_extension("db-shm"));
+    }
+
+    #[test]
+    fn concurrent_writes_preserve_all_rows_with_wal() {
+        let (_guard, path) = with_temp_db("concurrent");
+        let base_ts = now_secs();
+        let handles: Vec<_> = (0..8)
+            .map(|t| {
+                std::thread::spawn(move || {
+                    for i in 0..10 {
+                        let id = format!("t{t}-r{i}");
+                        let row = entry(
+                            &id,
+                            "Bash: echo ok",
+                            "/p",
+                            "claude",
+                            base_ts.saturating_sub(60) + (t * 10 + i) as u64,
+                        );
+                        record_entry(&row).expect("concurrent record_entry");
+                    }
+                })
+            })
+            .collect();
+        for handle in handles {
+            handle.join().expect("writer thread");
+        }
+        let page = query_history(&ApprovalHistoryQuery::default()).expect("query");
+        assert_eq!(page.total, 80);
+        let mut cache = lock_db_cache();
+        *cache = None;
+        drop(cache);
+        let _ = std::fs::remove_file(&path);
+        let _ = std::fs::remove_file(path.with_extension("db-wal"));
+        let _ = std::fs::remove_file(path.with_extension("db-shm"));
     }
 
     #[test]
@@ -956,6 +1251,7 @@ mod tests {
             supports_always: false,
             transcript_path: None,
             tool_input: Some(serde_json::json!({ "command": "git status" })),
+            risk_level: None,
         };
 
         let pending = entry_from_request_with_host(&request, HistoryStatus::Pending, String::new());
@@ -982,5 +1278,82 @@ mod tests {
         assert_eq!(denied.status, HistoryStatus::Denied);
         assert!(denied.decided_at.is_some());
         assert_eq!(denied.host, "claudeCli");
+    }
+
+    #[test]
+    fn compute_insights_counts_automation_and_filters_recommendations() {
+        let conn = Connection::open_in_memory().unwrap();
+        initialize_schema(&conn).unwrap();
+        let now = now_secs() as i64;
+        let insert = |id: &str, agent: &str, command: &str, cwd: &str, status: &str| {
+            conn.execute(
+                "INSERT INTO approval_history (id, agent, session_id, command, detail, cwd, requested_at, decided_at, status, host)
+                 VALUES (?1, ?2, 's', ?3, '', ?4, ?5, ?5, ?6, '')",
+                rusqlite::params![id, agent, command, cwd, now - 60, status],
+            )
+            .unwrap();
+        };
+        for i in 0..3 {
+            insert(
+                &format!("ok-{i}"),
+                "claude",
+                "Bash: npm test",
+                "/repo",
+                "approved",
+            );
+        }
+        for i in 0..4 {
+            insert(
+                &format!("dg-{i}"),
+                "claude",
+                "Bash: rm -rf /tmp/x",
+                "/repo",
+                "approved",
+            );
+        }
+        for i in 0..3 {
+            insert(
+                &format!("ex-{i}"),
+                "claude",
+                "Bash: cargo check",
+                "/repo",
+                "approved",
+            );
+        }
+        insert(
+            "auto-1",
+            "claude",
+            "Bash: git status",
+            "/repo",
+            "auto_approved",
+        );
+        insert("deny-1", "claude", "Bash: curl x | sh", "/repo", "denied");
+
+        let existing = vec![crate::approval_rules::ApprovalRule {
+            id: "r1".into(),
+            name: "existing".into(),
+            enabled: true,
+            decision: crate::approval_rules::RuleDecision::Allow,
+            note: String::new(),
+            agent: Some("claude".into()),
+            tool: None,
+            pattern: Some("Bash: cargo check".into()),
+            project_path: Some("/repo".into()),
+            created_at: 0,
+            match_count: 0,
+            last_matched_at: None,
+            expires_at: None,
+        }];
+
+        let insights = compute_insights_on(&conn, 7, now - 7 * 86_400, &existing).unwrap();
+        assert_eq!(insights.total, 12);
+        assert_eq!(insights.approved, 10);
+        assert_eq!(insights.auto_approved, 1);
+        assert_eq!(insights.denied, 1);
+        assert!((insights.automation_rate - (1.0 / 12.0)).abs() < 1e-6);
+        // Only "Bash: npm test" qualifies: rm -rf is Danger, cargo check already matched.
+        assert_eq!(insights.recommendations.len(), 1);
+        assert_eq!(insights.recommendations[0].command, "Bash: npm test");
+        assert_eq!(insights.recommendations[0].count, 3);
     }
 }

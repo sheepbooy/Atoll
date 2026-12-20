@@ -5,6 +5,8 @@ import {
   createReminder,
   previewReminder,
   setReminderSettings,
+  startFocusSession,
+  stopFocusSession,
   updateReminder,
   type Reminder,
   type ReminderDraft,
@@ -53,16 +55,23 @@ export function RemindersView({
   const [duration, setDuration] = useState(25);
   const [editId, setEditId] = useState<string>();
   const [tab, setTab] = useState<"pending" | "active" | "completed">("active");
+  const [allowDangerInterrupt, setAllowDangerInterrupt] = useState(true);
   const [now, setNow] = useState(() => Date.now() / 1000);
   const inputRef = useRef<HTMLInputElement>(null);
   const previewSeq = useRef(0);
   const lastFocus = useRef(-1);
+  const focus = snapshot.focus;
+  const focusActive = Boolean(focus?.active && focus.endsAt && focus.endsAt > now);
+  const focusRemainingSecs = focusActive && focus?.endsAt
+    ? Math.max(0, Math.floor(focus.endsAt - now))
+    : 0;
   const ticking =
     visible &&
-    tab === "active" &&
-    snapshot.reminders.some(
-      (r) => r.enabled && r.dueAt != null && r.schedule.kind === "timer",
-    );
+    (focusActive ||
+      (tab === "active" &&
+        snapshot.reminders.some(
+          (r) => r.enabled && r.dueAt != null && r.schedule.kind === "timer",
+        )));
   useEffect(() => {
     if (!visible) return;
     setNow(Date.now() / 1000);
@@ -387,6 +396,56 @@ export function RemindersView({
           {t("reminders.autostart")}
         </button>
       </p>
+      <section className={`focus-strip${focusActive ? " is-active" : ""}`}>
+        {focusActive ? (
+          <div className="focus-strip-active">
+            <span className="focus-countdown">
+              {String(Math.floor(focusRemainingSecs / 60)).padStart(2, "0")}:
+              {String(focusRemainingSecs % 60).padStart(2, "0")}
+            </span>
+            <span className="focus-stat">
+              {t("reminders.focus.stats", {
+                deferred: focus?.deferredApprovals ?? 0,
+                turns: focus?.completedTurns ?? 0,
+              })}
+            </span>
+            <button
+              type="button"
+              className="focus-stop-btn"
+              disabled={busy}
+              onClick={() => void run(() => stopFocusSession())}
+            >
+              {t("reminders.focus.stop")}
+            </button>
+          </div>
+        ) : (
+          <div className="focus-strip-idle">
+            <span className="focus-strip-label">{t("reminders.focus.title")}</span>
+            <div className="focus-strip-presets">
+              {[25, 45, 60].map((minutes) => (
+                <button
+                  key={minutes}
+                  type="button"
+                  disabled={busy}
+                  onClick={() =>
+                    void run(() => startFocusSession(minutes, allowDangerInterrupt))
+                  }
+                >
+                  {t("reminders.focus.minutes", { minutes })}
+                </button>
+              ))}
+            </div>
+            <label className="focus-danger-toggle">
+              <input
+                type="checkbox"
+                checked={allowDangerInterrupt}
+                onChange={(e) => setAllowDangerInterrupt(e.target.checked)}
+              />
+              <span>{t("reminders.focus.interruptDanger")}</span>
+            </label>
+          </div>
+        )}
+      </section>
       <div className="reminder-tabs" role="tablist">
         {(["pending", "active", "completed"] as const).map((value) => (
           <button

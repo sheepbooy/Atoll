@@ -5,7 +5,8 @@ import { useReminderPresentation } from "./hooks/useReminderPresentation";
 import { RemindersView } from "./RemindersView";
 import { OccurrenceItems } from "./components/ReminderItems";
 import { pendingReminderOccurrences } from "./reminderFormat";
-import { updateReminder } from "./tauri/reminders";
+import { onFocusSessionEnded, updateReminder } from "./tauri/reminders";
+import { TurnSummaryToast } from "./components/TurnSummaryToast";
 import {
   useCallback,
   useEffect,
@@ -29,8 +30,12 @@ import {
   openAgentApp,
   stageClipboardEntries,
   onIslandPresentationSettled,
+  onTurnSummary,
+  onBudgetAlert,
+  onSessionSpikeAlert,
   type IslandSnapshot,
   type PermissionRequest,
+  type TurnSummaryEvent,
 } from "./tauri";
 import { manageAsyncUnlisten } from "./asyncUnlisten";
 import {
@@ -77,6 +82,9 @@ import {
 import {
   collapsedBandHeight,
 } from "./islandLayout";
+import {
+  assessRequestRisk,
+} from "./riskAssess";
 import {
   isPlanModeCommand,
   snapshotHasPlanPending,
@@ -125,8 +133,96 @@ export function App() {
   const snapshotRef = useRef(initialSnapshot);
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
+  const [turnSummary, setTurnSummary] = useState<TurnSummaryEvent | null>(null);
+  const [focusEndedToast, setFocusEndedToast] = useState<string | null>(null);
+
+  useEffect(() => {
+    let hideTimer: number | undefined;
+    const dispose = manageAsyncUnlisten(
+      onTurnSummary((event) => {
+        setTurnSummary(event);
+        if (hideTimer !== undefined) window.clearTimeout(hideTimer);
+        hideTimer = window.setTimeout(() => setTurnSummary(null), 4500);
+      }),
+    );
+    return () => {
+      if (hideTimer !== undefined) window.clearTimeout(hideTimer);
+      dispose();
+    };
+  }, []);
+
+  useEffect(() => {
+    let hideTimer: number | undefined;
+    const dispose = manageAsyncUnlisten(
+      onFocusSessionEnded((summary) => {
+        setFocusEndedToast(
+          t("turnSummary.focusEnded", {
+            turns: summary.completedTurns,
+            deferred: summary.deferredApprovals,
+          }),
+        );
+        if (hideTimer !== undefined) window.clearTimeout(hideTimer);
+        hideTimer = window.setTimeout(() => setFocusEndedToast(null), 5000);
+      }),
+    );
+    return () => {
+      if (hideTimer !== undefined) window.clearTimeout(hideTimer);
+      dispose();
+    };
+  }, [t]);
+
+  useEffect(() => {
+    let hideTimer: number | undefined;
+    const show = (text: string) => {
+      setFocusEndedToast(text);
+      if (hideTimer !== undefined) window.clearTimeout(hideTimer);
+      hideTimer = window.setTimeout(() => setFocusEndedToast(null), 5500);
+    };
+    const disposeBudget = manageAsyncUnlisten(
+      onBudgetAlert((alert) => {
+        show(
+          t(
+            alert.level === "exceeded"
+              ? "turnSummary.budgetExceeded"
+              : "turnSummary.budgetWarning",
+            {
+              current: alert.currentUsd.toFixed(2),
+              budget: alert.budgetUsd.toFixed(2),
+            },
+          ),
+        );
+      }),
+    );
+    const disposeSpike = manageAsyncUnlisten(
+      onSessionSpikeAlert((spike) => {
+        show(
+          t("turnSummary.sessionSpike", {
+            rate: spike.tokensPerMin.toLocaleString(),
+            threshold: spike.threshold.toLocaleString(),
+          }),
+        );
+      }),
+    );
+    return () => {
+      if (hideTimer !== undefined) window.clearTimeout(hideTimer);
+      disposeBudget();
+      disposeSpike();
+    };
+  }, [t]);
   const menuOpenRef = useRef(false);
   menuOpenRef.current = menuOpen;
+  const {
+    language,
+    approvalNoticeMode,
+    approvalNoticeModeHydrated,
+    globalShortcutView,
+    offlineMode,
+    handleChangeLanguage,
+    handleChangeApprovalNoticeMode,
+    handleChangeGlobalShortcutConfig,
+    handleChangeOfflineMode,
+    handleExportDiagnostics,
+  } = useAppSettings();
   const {
     updateNotice,
     updateAvailable,
@@ -137,17 +233,7 @@ export function App() {
     dismissUpdateNotice,
     handleCheckForUpdates,
     handleInstallUpdate,
-  } = useUpdater({ closeMenu: () => setMenuOpen(false) });
-
-  const {
-    language,
-    approvalNoticeMode,
-    approvalNoticeModeHydrated,
-    globalShortcutView,
-    handleChangeLanguage,
-    handleChangeApprovalNoticeMode,
-    handleChangeGlobalShortcutConfig,
-  } = useAppSettings();
+  } = useUpdater({ closeMenu: () => setMenuOpen(false), offlineMode });
 
   const [sessionRequests, setSessionRequests] = useState<PermissionRequest[]>([]);
 
@@ -156,10 +242,12 @@ export function App() {
     clipboardEnabled,
     clipboardLimit,
     clipboardAutoStage,
+    clipboardSensitiveFilter,
     setClipboardHistory,
     handleChangeClipboardEnabled,
     handleChangeClipboardLimit,
     handleChangeClipboardAutoStage,
+    handleChangeClipboardSensitiveFilter,
   } = useClipboardHistory();
   const {
     nowPlayingTrack,
@@ -483,7 +571,7 @@ export function App() {
     setPanelView,
   });
 
-  const { busyDecision, justResolved, mascotFeedback, resolveActive, resolveRequest } = useApprovals({
+  const { busyDecision, justResolved, mascotFeedback, resolveActive, resolveRequest, approveAllSafe } = useApprovals({
     snapshot,
     snapshotRef,
     panelView,
@@ -687,16 +775,59 @@ export function App() {
     settingsBadgeDisplay,
     heatmapDisplay,
   });
-  const selectedAgentRequest = useMemo(() => {
-    if (!selectedAgent) return activeRequest;
-    const fromRecent = snapshot.recent.find(
-      (request) =>
-        request.status === "pending" && request.agent === selectedAgent,
-    );
-    if (fromRecent) return fromRecent;
-    if (activeRequest?.agent === selectedAgent) return activeRequest;
-    return null;
+  const [selectedPendingId, setSelectedPendingId] = useState<string | null>(null);
+  const pendingQueue = useMemo(() => {
+    const items: PermissionRequest[] = [];
+    const seen = new Set<string>();
+    const push = (req: PermissionRequest | null | undefined) => {
+      if (!req || req.status !== "pending" || seen.has(req.id)) return;
+      if (selectedAgent && req.agent !== selectedAgent) return;
+      seen.add(req.id);
+      items.push(req);
+    };
+    push(activeRequest);
+    for (const req of snapshot.recent) push(req);
+    return items;
   }, [selectedAgent, snapshot.recent, activeRequest]);
+
+  const queueIndex = useMemo(() => {
+    if (pendingQueue.length === 0) return 0;
+    if (!selectedPendingId) return 0;
+    const idx = pendingQueue.findIndex((req) => req.id === selectedPendingId);
+    return idx >= 0 ? idx : 0;
+  }, [pendingQueue, selectedPendingId]);
+
+  const selectedAgentRequest = useMemo(
+    () => pendingQueue[queueIndex] ?? null,
+    [pendingQueue, queueIndex],
+  );
+
+  const safeQueueCount = useMemo(
+    () =>
+      pendingQueue.filter(
+        (req) => !isPlanModeCommand(req.command) && assessRequestRisk(req) !== "danger",
+      ).length,
+    [pendingQueue],
+  );
+
+  useEffect(() => {
+    if (pendingQueue.length <= 1) return;
+    function onQueueKey(event: KeyboardEvent) {
+      const target = event.target as HTMLElement | null;
+      if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA")) return;
+      if (event.key === "[") {
+        event.preventDefault();
+        const prev = (queueIndex - 1 + pendingQueue.length) % pendingQueue.length;
+        setSelectedPendingId(pendingQueue[prev]?.id ?? null);
+      } else if (event.key === "]") {
+        event.preventDefault();
+        const next = (queueIndex + 1) % pendingQueue.length;
+        setSelectedPendingId(pendingQueue[next]?.id ?? null);
+      }
+    }
+    document.addEventListener("keydown", onQueueKey);
+    return () => document.removeEventListener("keydown", onQueueKey);
+  }, [pendingQueue, queueIndex]);
 
   const isPlanExpanded = useMemo(() => {
     if (!selectedAgentRequest) return false;
@@ -1366,6 +1497,20 @@ export function App() {
               handleUninstallHooks={handleUninstallHooks}
               handleRemoveCompetingClaudeHooks={handleRemoveCompetingClaudeHooks}
               selectedAgentRequest={selectedAgentRequest}
+              pendingQueueIndex={queueIndex}
+              pendingQueueLength={pendingQueue.length}
+              safeQueueCount={safeQueueCount}
+              onSelectPrevPending={() => {
+                if (pendingQueue.length <= 1) return;
+                const prev = (queueIndex - 1 + pendingQueue.length) % pendingQueue.length;
+                setSelectedPendingId(pendingQueue[prev]?.id ?? null);
+              }}
+              onSelectNextPending={() => {
+                if (pendingQueue.length <= 1) return;
+                const next = (queueIndex + 1) % pendingQueue.length;
+                setSelectedPendingId(pendingQueue[next]?.id ?? null);
+              }}
+              onApproveAllSafe={() => void approveAllSafe(selectedAgent)}
               busyDecision={busyDecision}
               filteredSessions={filteredSessions}
               resolveActive={resolveActive}
@@ -1434,6 +1579,11 @@ export function App() {
               handleChangeClipboardLimit={handleChangeClipboardLimit}
               clipboardAutoStage={clipboardAutoStage}
               handleChangeClipboardAutoStage={handleChangeClipboardAutoStage}
+              clipboardSensitiveFilter={clipboardSensitiveFilter}
+              handleChangeClipboardSensitiveFilter={handleChangeClipboardSensitiveFilter}
+              offlineMode={offlineMode}
+              handleChangeOfflineMode={handleChangeOfflineMode}
+              handleExportDiagnostics={handleExportDiagnostics}
               retentionMinutes={retentionMinutes}
               setRetentionMinutes={setRetentionMinutes}
               subagentRetentionMinutes={subagentRetentionMinutes}
@@ -1498,6 +1648,17 @@ export function App() {
           {reminderAlertError && <p className="reminder-alert-error" role="alert">{reminderAlertError}</p>}
         </div>}
         {reminderSaved && <div className="stash-toast" role="status" data-no-drag><span className="stash-toast-text">{t("reminders.saved")}</span></div>}
+        {focusEndedToast && <div className="stash-toast" role="status" data-no-drag><span className="stash-toast-text">{focusEndedToast}</span></div>}
+        {turnSummary ? (
+          <TurnSummaryToast
+            event={turnSummary}
+            onOpen={(event) => {
+              openAgentApp(event.agent as AgentKind, event.cwd, event.sessionId).catch(() => undefined);
+              setTurnSummary(null);
+            }}
+            onDismiss={() => setTurnSummary(null)}
+          />
+        ) : null}
         {updateNotice ? (
           <UpdateNotice version={updateNotice} onDismiss={dismissUpdateNotice} />
         ) : null}

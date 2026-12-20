@@ -2,6 +2,7 @@ import {
   ArrowLeft,
   ExternalLink,
 } from "lucide-react";
+import type { MouseEvent } from "react";
 import {
   useTranslation,
 } from "react-i18next";
@@ -25,6 +26,9 @@ export function sessionJumpLabel(agent?: AgentKind, sessionHost?: SessionHost): 
   if (agent === "cursor") {
     return i18n.t("nav.openCursor");
   }
+  if (agent === "antigravity") {
+    return i18n.t("nav.openAntigravity");
+  }
   if (agent === "zcode") {
     if (sessionHost === "zcodeCli") return i18n.t("nav.terminal");
     return i18n.t("nav.openZcode");
@@ -46,15 +50,18 @@ export function SessionSubviewOpenButton({
   agent,
   sessionHost,
   onOpenExternal,
+  onMouseDown,
 }: {
   agent?: AgentKind;
   sessionHost?: SessionHost;
   onOpenExternal: () => void;
+  onMouseDown?: (event: MouseEvent<HTMLButtonElement>) => void;
 }) {
   return (
     <button
       type="button"
       className="open-terminal-button session-detail-open-button"
+      onMouseDown={onMouseDown}
       onClick={onOpenExternal}
       data-no-drag
     >

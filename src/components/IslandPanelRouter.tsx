@@ -1,6 +1,7 @@
 // Panel routing for the expanded island: maps the active PanelView to the
 // matching View component. Extracted verbatim from App.renderPanel so App.tsx
 // stays a hook-orchestration shell; all behavior lives in the leaf Views.
+import { lazy, Suspense } from "react";
 import { useTranslation } from "react-i18next";
 import i18n from "../i18n";
 import {
@@ -36,18 +37,18 @@ import type { SalarySettings } from "../salarySettings";
 import type { ModelPricingEntry, pricingRateMap } from "../pricing";
 import type { TokenUsage } from "../tauri/types";
 import type { AppLanguage } from "../i18n";
-import {
-  ApprovalHistoryView,
-} from "../ApprovalHistoryView";
-import {
-  ClipboardHistoryView,
-} from "../ClipboardHistoryView";
-import {
-  FileStationView,
-} from "../FileStationView";
-import {
-  RulesSettingsView,
-} from "../RulesSettingsView";
+const ApprovalHistoryView = lazy(() =>
+  import("../ApprovalHistoryView").then((m) => ({ default: m.ApprovalHistoryView })),
+);
+const ClipboardHistoryView = lazy(() =>
+  import("../ClipboardHistoryView").then((m) => ({ default: m.ClipboardHistoryView })),
+);
+const FileStationView = lazy(() =>
+  import("../FileStationView").then((m) => ({ default: m.FileStationView })),
+);
+const RulesSettingsView = lazy(() =>
+  import("../RulesSettingsView").then((m) => ({ default: m.RulesSettingsView })),
+);
 import {
   BluetoothSettingsView,
   ClipboardSettingsView,
@@ -58,15 +59,15 @@ import {
   SessionSettingsView,
   ShortcutSettingsView,
 } from "../SettingsPages";
-import {
-  SettingsView,
-} from "../SettingsView";
-import {
-  TokenHeatmapView,
-} from "../TokenHeatmapView";
-import {
-  UsageSettingsView,
-} from "../UsageSettingsView";
+const SettingsView = lazy(() =>
+  import("../SettingsView").then((m) => ({ default: m.SettingsView })),
+);
+const TokenHeatmapView = lazy(() =>
+  import("../TokenHeatmapView").then((m) => ({ default: m.TokenHeatmapView })),
+);
+const UsageSettingsView = lazy(() =>
+  import("../UsageSettingsView").then((m) => ({ default: m.UsageSettingsView })),
+);
 import {
   ApprovalCard,
 } from "./ApprovalCard";
@@ -77,12 +78,12 @@ import {
 import {
   IdleView,
 } from "./IdleView";
-import {
-  PlanApprovalCard,
-} from "./PlanApprovalCard";
-import {
-  PlanQuestionCard,
-} from "./PlanQuestionCard";
+const PlanApprovalCard = lazy(() =>
+  import("./PlanApprovalCard").then((m) => ({ default: m.PlanApprovalCard })),
+);
+const PlanQuestionCard = lazy(() =>
+  import("./PlanQuestionCard").then((m) => ({ default: m.PlanQuestionCard })),
+);
 import {
   SessionChatView,
 } from "./SessionChatView";
@@ -150,6 +151,12 @@ interface IslandPanelRouterProps {
 
   // Approvals
   selectedAgentRequest: PermissionRequest | null;
+  pendingQueueIndex?: number;
+  pendingQueueLength?: number;
+  safeQueueCount?: number;
+  onSelectPrevPending?: () => void;
+  onSelectNextPending?: () => void;
+  onApproveAllSafe?: () => void;
   busyDecision: Decision | null;
   filteredSessions: SessionSummary[];
   resolveActive: (
@@ -158,6 +165,7 @@ interface IslandPanelRouterProps {
     alwaysAllow?: boolean,
     note?: string,
     ruleScope?: import("../tauri").ApprovalRuleScope,
+    updatedInput?: unknown,
   ) => void;
   collapseIsland: (skipAnimation?: boolean) => void;
   justResolved: boolean;
@@ -245,6 +253,11 @@ interface IslandPanelRouterProps {
   handleChangeClipboardEnabled: (enabled: boolean) => void;
   clipboardAutoStage: boolean;
   handleChangeClipboardAutoStage: (enabled: boolean) => void;
+  clipboardSensitiveFilter?: boolean;
+  handleChangeClipboardSensitiveFilter?: (enabled: boolean) => void;
+  offlineMode?: boolean;
+  handleChangeOfflineMode?: (enabled: boolean) => void;
+  handleExportDiagnostics?: () => Promise<string | null>;
   retentionMinutes: number;
   setRetentionMinutes: (minutes: number) => void;
   subagentRetentionMinutes: number;
@@ -381,6 +394,11 @@ export function IslandPanelRouter(props: IslandPanelRouterProps) {
     handleChangeClipboardEnabled,
     clipboardAutoStage,
     handleChangeClipboardAutoStage,
+    clipboardSensitiveFilter,
+    handleChangeClipboardSensitiveFilter,
+    offlineMode,
+    handleChangeOfflineMode,
+    handleExportDiagnostics,
     retentionMinutes,
     setRetentionMinutes,
     subagentRetentionMinutes,
@@ -631,6 +649,7 @@ export function IslandPanelRouter(props: IslandPanelRouterProps) {
 
   if (panelView.kind === "clipboard") {
     return (
+      <Suspense fallback={null}>
       <ClipboardHistoryView
         entries={clipboardHistory}
         enabled={clipboardEnabled}
@@ -653,11 +672,13 @@ export function IslandPanelRouter(props: IslandPanelRouterProps) {
         }}
         onStageEntry={stageClipboardEntry}
       />
+      </Suspense>
     );
   }
 
   if (panelView.kind === "fileStation") {
     return (
+      <Suspense fallback={null}>
       <FileStationView
         files={stagedFiles}
         onCopy={(id, originRect) => {
@@ -687,11 +708,16 @@ export function IslandPanelRouter(props: IslandPanelRouterProps) {
             .catch(() => undefined);
         }}
       />
+      </Suspense>
     );
   }
 
   if (panelView.kind === "history") {
-    return <ApprovalHistoryView />;
+    return (
+      <Suspense fallback={null}>
+        <ApprovalHistoryView />
+      </Suspense>
+    );
   }
 
   if (panelView.kind === "settings") {
@@ -709,34 +735,38 @@ export function IslandPanelRouter(props: IslandPanelRouterProps) {
 
     if (panelView.page === "tokens") {
       return (
-        <TokenHeatmapView
-          presentationReady={props.presentationReady}
-          todayTokens={dailyTokens}
-          todayTokensByModel={dailyTokensByModel}
-          todayTokensByAgent={dailyTokensByAgent}
-          displayMode={heatmapDisplay}
-          pricingRates={pricingRates}
-          salarySettings={salarySettings}
-        />
+        <Suspense fallback={null}>
+          <TokenHeatmapView
+            presentationReady={props.presentationReady}
+            todayTokens={dailyTokens}
+            todayTokensByModel={dailyTokensByModel}
+            todayTokensByAgent={dailyTokensByAgent}
+            displayMode={heatmapDisplay}
+            pricingRates={pricingRates}
+            salarySettings={salarySettings}
+          />
+        </Suspense>
       );
     }
 
     if (panelView.page === "usage") {
       return (
-        <UsageSettingsView
-          foldedCounterDisplay={foldedCounterDisplay}
-          expandedCounterDisplay={expandedCounterDisplay}
-          settingsBadgeDisplay={settingsBadgeDisplay}
-          heatmapDisplay={heatmapDisplay}
-          onChangeFoldedCounterDisplay={setFoldedCounterDisplay}
-          onChangeExpandedCounterDisplay={setExpandedCounterDisplay}
-          onChangeSettingsBadgeDisplay={setSettingsBadgeDisplay}
-          onChangeHeatmapDisplay={setHeatmapDisplay}
-          salarySettings={salarySettings}
-          onChangeSalarySettings={setSalarySettings}
-          pricingModels={pricingModels}
-          onPricingModelsChange={setPricingModels}
-        />
+        <Suspense fallback={null}>
+          <UsageSettingsView
+            foldedCounterDisplay={foldedCounterDisplay}
+            expandedCounterDisplay={expandedCounterDisplay}
+            settingsBadgeDisplay={settingsBadgeDisplay}
+            heatmapDisplay={heatmapDisplay}
+            onChangeFoldedCounterDisplay={setFoldedCounterDisplay}
+            onChangeExpandedCounterDisplay={setExpandedCounterDisplay}
+            onChangeSettingsBadgeDisplay={setSettingsBadgeDisplay}
+            onChangeHeatmapDisplay={setHeatmapDisplay}
+            salarySettings={salarySettings}
+            onChangeSalarySettings={setSalarySettings}
+            pricingModels={pricingModels}
+            onPricingModelsChange={setPricingModels}
+          />
+        </Suspense>
       );
     }
 
@@ -801,6 +831,8 @@ export function IslandPanelRouter(props: IslandPanelRouterProps) {
           onChangeClipboardLimit={handleChangeClipboardLimit}
           clipboardAutoStage={clipboardAutoStage}
           onChangeClipboardAutoStage={handleChangeClipboardAutoStage}
+          clipboardSensitiveFilter={clipboardSensitiveFilter}
+          onChangeClipboardSensitiveFilter={handleChangeClipboardSensitiveFilter}
         />
       );
     }
@@ -841,7 +873,11 @@ export function IslandPanelRouter(props: IslandPanelRouterProps) {
     }
 
     if (panelView.page === "rules") {
-      return <RulesSettingsView />;
+      return (
+        <Suspense fallback={null}>
+          <RulesSettingsView />
+        </Suspense>
+      );
     }
 
     if (panelView.page === "shortcuts") {
@@ -869,43 +905,48 @@ export function IslandPanelRouter(props: IslandPanelRouterProps) {
     }
 
     return (
-      <SettingsView
-        launchAtLogin={launchAtLogin}
-        launchAtLoginBusy={launchAtLoginBusy}
-        onChangeLaunchAtLogin={handleChangeLaunchAtLogin}
-        language={language}
-        onChangeLanguage={handleChangeLanguage}
-        onOpenHooks={handleOpenHooksFromSettings}
-        onOpenTokens={handleOpenTokensFromSettings}
-        onOpenUsage={handleOpenUsageFromSettings}
-        onOpenIsland={() => openSettingsSubpage("island")}
-        onOpenMedia={() => openSettingsSubpage("media")}
-        onOpenBluetooth={() => openSettingsSubpage("bluetooth")}
-        onOpenClipboard={() => openSettingsSubpage("clipboard")}
-        onOpenSessions={() => openSettingsSubpage("sessions")}
-        onOpenMascot={() => openSettingsSubpage("mascot")}
-        onOpenNotifications={() => openSettingsSubpage("notifications")}
-        onOpenRules={() => openSettingsSubpage("rules")}
-        onOpenShortcuts={() => openSettingsSubpage("shortcuts")}
-        noticeModeLabel={tSettings(
-          approvalNoticeMode === "notify"
-            ? "notice.modeNotify"
-            : "notice.modeInterrupt",
-        )}
-        todayLabel={settingsTodayLabel}
-        todayBadgeMode={settingsBadgeDisplay}
-        salarySettings={salarySettings}
-        usageDisplaySummary={usageDisplaySummary}
-        hooksSummary={hooksSetupSummary}
-        hooksNeedAttention={hooksNeedAttention}
-        hooksAllConnected={hookHealthAnalysis.allConnected}
-        showMediaSettings={IS_MACOS}
-        showBluetoothSettings={IS_MACOS}
-        mediaCardEnabled={mediaCardEnabled}
-        bluetoothCardEnabled={bluetoothCardEnabled}
-        clipboardHistoryEnabled={clipboardEnabled}
-        shortcutsEnabled={globalShortcutView?.config.enabled ?? true}
-      />
+      <Suspense fallback={null}>
+        <SettingsView
+          launchAtLogin={launchAtLogin}
+          launchAtLoginBusy={launchAtLoginBusy}
+          onChangeLaunchAtLogin={handleChangeLaunchAtLogin}
+          language={language}
+          onChangeLanguage={handleChangeLanguage}
+          onOpenHooks={handleOpenHooksFromSettings}
+          onOpenTokens={handleOpenTokensFromSettings}
+          onOpenUsage={handleOpenUsageFromSettings}
+          onOpenIsland={() => openSettingsSubpage("island")}
+          onOpenMedia={() => openSettingsSubpage("media")}
+          onOpenBluetooth={() => openSettingsSubpage("bluetooth")}
+          onOpenClipboard={() => openSettingsSubpage("clipboard")}
+          onOpenSessions={() => openSettingsSubpage("sessions")}
+          onOpenMascot={() => openSettingsSubpage("mascot")}
+          onOpenNotifications={() => openSettingsSubpage("notifications")}
+          onOpenRules={() => openSettingsSubpage("rules")}
+          onOpenShortcuts={() => openSettingsSubpage("shortcuts")}
+          noticeModeLabel={tSettings(
+            approvalNoticeMode === "notify"
+              ? "notice.modeNotify"
+              : "notice.modeInterrupt",
+          )}
+          todayLabel={settingsTodayLabel}
+          todayBadgeMode={settingsBadgeDisplay}
+          salarySettings={salarySettings}
+          usageDisplaySummary={usageDisplaySummary}
+          hooksSummary={hooksSetupSummary}
+          hooksNeedAttention={hooksNeedAttention}
+          hooksAllConnected={hookHealthAnalysis.allConnected}
+          showMediaSettings={true}
+          showBluetoothSettings={IS_MACOS}
+          mediaCardEnabled={mediaCardEnabled}
+          bluetoothCardEnabled={bluetoothCardEnabled}
+          clipboardHistoryEnabled={clipboardEnabled}
+          shortcutsEnabled={globalShortcutView?.config.enabled ?? true}
+          offlineMode={offlineMode}
+          onChangeOfflineMode={handleChangeOfflineMode}
+          onExportDiagnostics={handleExportDiagnostics}
+        />
+      </Suspense>
     );
   }
 
@@ -925,19 +966,23 @@ export function IslandPanelRouter(props: IslandPanelRouterProps) {
 
     if (planModeType === "question") {
       return (
-        <PlanQuestionCard
-          request={selectedAgentRequest}
-          onResolve={handlePlanResolve}
-        />
+        <Suspense fallback={null}>
+          <PlanQuestionCard
+            request={selectedAgentRequest}
+            onResolve={handlePlanResolve}
+          />
+        </Suspense>
       );
     }
 
     if (planModeType === "exitPlan") {
       return (
-        <PlanApprovalCard
-          request={selectedAgentRequest}
-          onResolve={handlePlanResolve}
-        />
+        <Suspense fallback={null}>
+          <PlanApprovalCard
+            request={selectedAgentRequest}
+            onResolve={handlePlanResolve}
+          />
+        </Suspense>
       );
     }
 
@@ -947,10 +992,19 @@ export function IslandPanelRouter(props: IslandPanelRouterProps) {
         busyDecision={busyDecision}
         sessions={filteredSessions}
         onApprove={() => resolveActive(selectedAgentRequest, "approved")}
-        onDeny={() => resolveActive(selectedAgentRequest, "denied")}
+        onApproveWithInput={(updatedInput) =>
+          resolveActive(selectedAgentRequest, "approved", false, "", undefined, updatedInput)
+        }
+        onDeny={(note) => resolveActive(selectedAgentRequest, "denied", false, note ?? "")}
         onAlwaysApprove={() => resolveActive(selectedAgentRequest, "approved", true)}
         onCreateRule={(scope) => resolveActive(selectedAgentRequest, "approved", false, "", scope)}
         onViewSession={navigateToSession}
+        queueIndex={props.pendingQueueIndex}
+        queueLength={props.pendingQueueLength}
+        safeQueueCount={props.safeQueueCount}
+        onSelectPrev={props.onSelectPrevPending}
+        onSelectNext={props.onSelectNextPending}
+        onApproveAllSafe={props.onApproveAllSafe}
       />
     );
   }
