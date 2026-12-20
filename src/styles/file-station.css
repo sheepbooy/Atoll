@@ -12,7 +12,7 @@
 .fs-count {
   font-size: 12px;
   font-variant-numeric: tabular-nums;
-  color: var(--fg-dim, #9aa0a6);
+  color: var(--text-secondary);
   background: rgba(255, 255, 255, 0.05);
   border: 1px solid rgba(255, 255, 255, 0.07);
   border-radius: 999px;
@@ -57,7 +57,10 @@
   background: rgba(255, 255, 255, 0.03);
   border: 1px solid rgba(255, 255, 255, 0.05);
   cursor: pointer;
-  transition: background 0.12s, border-color 0.12s;
+  transition:
+    background var(--duration-fast) ease,
+    border-color var(--duration-fast) ease,
+    transform var(--duration-instant) var(--ease-out);
   text-align: left;
   width: 100%;
 }
@@ -65,6 +68,10 @@
 .fs-entry:hover:not(:disabled) {
   background: rgba(111, 220, 255, 0.08);
   border-color: rgba(111, 220, 255, 0.15);
+}
+
+.fs-entry:active:not(:disabled) {
+  transform: scale(0.99);
 }
 
 .fs-entry.is-copied {
@@ -148,15 +155,23 @@
   border-radius: 8px;
   border: 1px solid rgba(255, 255, 255, 0.05);
   background: rgba(255, 255, 255, 0.03);
-  color: var(--fg-dim, #6b7280);
+  color: var(--text-muted);
   cursor: pointer;
-  transition: background 0.12s, color 0.12s, border-color 0.12s;
+  transition:
+    background var(--duration-fast) ease,
+    color var(--duration-fast) ease,
+    border-color var(--duration-fast) ease,
+    transform var(--duration-instant) var(--ease-out);
 }
 
 .fs-row-action:hover:not(:disabled) {
   background: rgba(111, 220, 255, 0.12);
   border-color: rgba(111, 220, 255, 0.2);
   color: rgba(111, 220, 255, 0.9);
+}
+
+.fs-row-action:active:not(:disabled) {
+  transform: scale(0.92);
 }
 
 .fs-row-action.fs-remove:hover:not(:disabled) {
@@ -187,12 +202,12 @@
 
 .fs-empty-icon {
   opacity: 0.3;
-  color: var(--fg-dim, #9aa0a6);
+  color: var(--text-secondary);
 }
 
 .fs-empty p {
   font-size: 13px;
-  color: var(--fg-dim, #9aa0a6);
+  color: var(--text-secondary);
   margin: 0;
   line-height: 1.4;
 }
@@ -204,7 +219,7 @@
 
 .fs-drag-hint {
   font-size: 11px;
-  color: var(--fg-dim, #6b7280);
+  color: var(--text-muted);
   opacity: 0.65;
   margin: 8px 4px 0;
   text-align: center;

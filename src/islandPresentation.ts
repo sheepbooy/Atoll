@@ -5,7 +5,8 @@ export type PresentationPhase =
   | "expanded"
   | "closing";
 
-export const COLLAPSE_ANIMATION_MS = 420;
+export const EXPAND_ANIMATION_MS = 360;
+export const COLLAPSE_ANIMATION_MS = 280;
 /** Fast native resize for file-drag expansions: the drop target must be
  *  large quickly, and a short animation keeps the main thread responsive to
  *  WKWebView drag updates (see set_island_presentation duration_ms). */
@@ -15,9 +16,9 @@ export const DRAG_EXPAND_ANIMATION_MS = 140;
 export const PRESENTATION_SETTLE_FALLBACK_MS = 2000;
 export const IDLE_COLLAPSE_DELAY_MS = 500;
 /** Fade panel content before native window shrink begins. */
-export const PANEL_EXIT_MS = 120;
+export const PANEL_EXIT_MS = 85;
 /** Hold resolve UI feedback before applying the next snapshot. */
-export const RESOLVE_FEEDBACK_MS = 240;
+export const RESOLVE_FEEDBACK_MS = 210;
 export const MICRO_SHRINK_DELAY_MS = 500;
 
 export function beginExpand(phase: PresentationPhase): PresentationPhase {

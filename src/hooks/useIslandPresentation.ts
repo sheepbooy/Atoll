@@ -236,9 +236,15 @@ export function useIslandPresentation({
     }
   }, [foldedIslandSize, supportsMicroIsland]);
 
-  // FSM-aware pre-step shared by the settings-page openers in usePanelNavigation.
+  // FSM-aware pre-step shared by large-panel openers in usePanelNavigation.
   function ensureExpandedSettingsPresentation() {
-    if (phaseRef.current === "expanded" && panelViewRef.current.kind !== "settings") {
+    const isLargePanel =
+      panelViewRef.current.kind === "settings" ||
+      panelViewRef.current.kind === "clipboard" ||
+      panelViewRef.current.kind === "fileStation" ||
+      panelViewRef.current.kind === "history" ||
+      panelViewRef.current.kind === "reminders";
+    if (phaseRef.current === "expanded" && !isLargePanel) {
       const previousKey = lastNativePresentationKeyRef.current;
       lastNativePresentationKeyRef.current = expandedPresentationKey(false, false, true);
       syncNativeIslandPresentation({
@@ -577,7 +583,7 @@ export function useIslandPresentation({
     const next = beginExpand(phaseRef.current);
     if (next === phaseRef.current) {
       // A file drag re-requesting an in-flight expansion shortens the native
-      // animation instead of waiting out the default 420ms one.
+      // animation instead of waiting out the default 360ms one.
       if (options?.fast && phaseRef.current === "opening") {
         startExpandTransition(DRAG_EXPAND_ANIMATION_MS);
       }

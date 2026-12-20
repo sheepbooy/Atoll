@@ -47,7 +47,7 @@ pub(crate) const MIN_COMPACT_WINDOW_WIDTH: f64 = 72.0;
 // into the camera housing.
 pub(crate) const DORMANT_NOTCH_PADDING: f64 = 42.0;
 pub(crate) const MAX_ACTIVE_SUBAGENTS: usize = 512;
-pub(crate) const WINDOW_ANIMATION_DURATION: Duration = Duration::from_millis(420);
+pub(crate) const WINDOW_ANIMATION_DURATION: Duration = Duration::from_millis(360);
 
 pub(crate) fn lock_state<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex

@@ -91,6 +91,7 @@
   height: 100%;
   will-change: border-radius;
   transition:
+    --panel-glow var(--duration-normal) ease,
     border-radius var(--duration-expand) var(--ease-window),
     box-shadow var(--duration-soft) ease;
 }
@@ -98,7 +99,9 @@
 .tauri-runtime .island.is-opening {
   border-radius: 0 0 22px 22px;
   overflow: hidden;
-  background: #000;
+  background:
+    radial-gradient(90% 55% at 50% 110%, var(--panel-glow), transparent 62%),
+    #000;
 }
 
 .tauri-runtime .island.is-opening,
@@ -111,6 +114,11 @@
   border-radius: 0 0 var(--collapsed-radius, 10px) var(--collapsed-radius, 10px);
 }
 
+.island.is-closing:not(.tauri-runtime *) {
+  transition-duration: var(--duration-collapse, var(--duration-expand));
+  transition-timing-function: var(--ease-window-collapse);
+}
+
 .island.is-expanded {
   width: min(560px, 100vw);
   height: min(360px, 100vh);
@@ -118,7 +126,17 @@
   background:
     radial-gradient(90% 55% at 50% 110%, var(--panel-glow), transparent 62%),
     #000;
+  box-shadow:
+    inset 0 -1px 0 rgba(255, 255, 255, 0.08),
+    inset 1px 0 0 rgba(255, 255, 255, 0.045),
+    inset -1px 0 0 rgba(255, 255, 255, 0.045);
   overflow: hidden;
+  transition:
+    --panel-glow var(--duration-normal) ease,
+    width var(--duration-expand) var(--ease-window),
+    height var(--duration-expand) var(--ease-window),
+    border-radius var(--duration-expand) var(--ease-window),
+    box-shadow var(--duration-soft) ease;
 }
 
 .island.is-expanded::after {
@@ -264,40 +282,32 @@
 /* Dormant collapse: the whole island vanishes, fade instead of shrinking. */
 .island-artwork-backdrop.is-exit-fade {
   opacity: 0;
-  transition: opacity var(--duration-expand) ease;
+  transition: opacity var(--duration-collapse, var(--duration-expand)) ease;
 }
 
-/* Percent geometry defaults to full-bleed, so a missing origin (fade-in
-   path) collapses to a no-op instead of a degenerate rect. */
+/* Pure GPU transform geometry defaults to identity so a missing origin (fade-in
+   path) collapses to a no-op instead of reflowing layout bounds per frame. */
 .island-artwork-backdrop-scale {
   position: absolute;
-  left: var(--ab-left, 0%);
-  top: var(--ab-top, 0%);
-  width: var(--ab-w, 100%);
-  height: var(--ab-h, 100%);
-  transition:
-    left var(--duration-expand) var(--ease-window),
-    top var(--duration-expand) var(--ease-window),
-    width var(--duration-expand) var(--ease-window),
-    height var(--duration-expand) var(--ease-window);
+  inset: 0;
+  transform-origin: 0 0;
+  transform: translate3d(var(--ab-tx, 0%), var(--ab-ty, 0%), 0)
+    scale(var(--ab-sx, 1), var(--ab-sy, 1));
+  will-change: transform;
+  transition: transform var(--duration-expand) var(--ease-window);
 }
 
 .island-artwork-backdrop.is-revealed .island-artwork-backdrop-scale {
-  left: 0;
-  top: 0;
-  width: 100%;
-  height: 100%;
+  transform: translate3d(0, 0, 0) scale(1, 1);
 }
 
 .island.is-closing .island-artwork-backdrop-scale {
+  transition-duration: var(--duration-collapse, var(--duration-expand));
   transition-timing-function: var(--ease-window-collapse);
 }
 
 .island-artwork-backdrop.is-exit-fade .island-artwork-backdrop-scale {
-  left: 0;
-  top: 0;
-  width: 100%;
-  height: 100%;
+  transform: translate3d(0, 0, 0) scale(1, 1);
   transition: none;
 }
 
@@ -309,6 +319,14 @@
   background-size: cover;
   background-position: center;
   filter: blur(52px) saturate(1.4) brightness(0.78);
+}
+
+/* Offscreen canvas pre-baked wash eliminates live CSS blur rasterization during
+   native window resizing and collapse transitions. */
+.island-artwork-backdrop.is-prebaked .island-artwork-backdrop-img {
+  inset: 0;
+  filter: none;
+  opacity: 0.78;
 }
 
 /* Faint sharper ghost of the artwork over the wash — the depth cue that
@@ -342,6 +360,11 @@
    the backdrop keeps structure instead of collapsing into a black slab. */
 .island-artwork-backdrop.is-dark-art .island-artwork-backdrop-img {
   filter: blur(52px) saturate(1.45) brightness(0.85);
+}
+
+.island-artwork-backdrop.is-dark-art.is-prebaked .island-artwork-backdrop-img {
+  filter: none;
+  opacity: 0.85;
 }
 
 .island-artwork-backdrop.is-dark-art .island-artwork-backdrop-ghost {
@@ -1001,6 +1024,10 @@
   transition: none;
 }
 
+.is-expanded:not(.is-opening):not(.is-closing) .header-agent-tabs {
+  animation: header-tabs-in var(--duration-normal) var(--ease-out) 40ms both;
+}
+
 @keyframes header-content-in {
   from { opacity: 0; transform: translateY(-3px); }
   to { opacity: 1; transform: translateY(0); }
@@ -1135,13 +1162,11 @@
 @keyframes session-dot-in {
   from {
     opacity: 0;
-    transform: scale(0.6) translateY(2px);
-    filter: blur(1px);
+    transform: scale(0.7) translate3d(0, 2px, 0);
   }
   to {
     opacity: 1;
-    transform: scale(1) translateY(0);
-    filter: blur(0);
+    transform: scale(1) translate3d(0, 0, 0);
   }
 }
 
@@ -1160,6 +1185,7 @@
 }
 
 .agent-tabbar {
+  position: relative;
   display: flex;
   min-width: 0;
   align-items: center;
@@ -1171,7 +1197,42 @@
   display: none;
 }
 
+.agent-tab-indicator {
+  position: absolute;
+  top: 0;
+  left: 0;
+  border-radius: 10px;
+  background-color: #6fdcff;
+  background-image: linear-gradient(135deg, rgba(255, 255, 255, 0.22), rgba(0, 0, 0, 0.08));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.28),
+    0 2px 10px rgba(0, 0, 0, 0.24);
+  pointer-events: none;
+  z-index: 0;
+  transition:
+    transform var(--duration-snappy) var(--ease-spring),
+    width var(--duration-snappy) var(--ease-spring),
+    height var(--duration-snappy) var(--ease-spring),
+    background-color var(--duration-quick) ease;
+  will-change: transform, width;
+}
+
+.agent-tabbar.is-compact .agent-tab-indicator {
+  border-radius: 8px;
+}
+
+.agent-tab-indicator.coral { background-color: #f08074; }
+.agent-tab-indicator.cyan { background-color: #5ccff4; }
+.agent-tab-indicator.sky { background-color: #64bdf4; }
+.agent-tab-indicator.lime { background-color: #a9df74; }
+.agent-tab-indicator.teal { background-color: #64d1c2; }
+.agent-tab-indicator.violet { background-color: #bfb0fa; }
+.agent-tab-indicator.blue { background-color: #71b5d4; }
+.agent-tab-indicator.neutral { background-color: #c2b6fb; }
+
 .agent-tab {
+  position: relative;
+  z-index: 1;
   display: inline-flex;
   min-width: 0;
   height: 28px;
@@ -1186,7 +1247,11 @@
   font-size: 11px;
   font-weight: 650;
   cursor: pointer;
-  transition: background var(--duration-fast) ease, color var(--duration-fast) ease, transform var(--duration-fast) ease;
+  transition:
+    background var(--duration-fast) ease,
+    color var(--duration-fast) ease,
+    box-shadow var(--duration-fast) ease,
+    transform var(--duration-instant) var(--ease-out);
 }
 
 .agent-tab > span {
@@ -1202,32 +1267,50 @@
   color: var(--text-primary);
 }
 
+.agent-tab:not(.is-static):active {
+  transform: scale(0.96);
+}
+
 .agent-tab.is-active {
   color: #0c0d0b;
 }
 
-.agent-tab.coral.is-active {
+.agent-tabbar.has-indicator .agent-tab.is-active,
+.agent-tabbar.has-indicator .agent-tab.is-active:hover {
+  background: transparent;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14);
+}
+
+.agent-tabbar:not(.has-indicator) .agent-tab.coral.is-active,
+.agent-tab.coral.is-active.is-static {
   background: linear-gradient(130deg, #ff9b8f, #e26b5f);
 }
-.agent-tab.cyan.is-active {
+.agent-tabbar:not(.has-indicator) .agent-tab.cyan.is-active,
+.agent-tab.cyan.is-active.is-static {
   background: linear-gradient(130deg, #8ee6ff, #43c3ed);
 }
-.agent-tab.sky.is-active {
+.agent-tabbar:not(.has-indicator) .agent-tab.sky.is-active,
+.agent-tab.sky.is-active.is-static {
   background: linear-gradient(130deg, #b8e4ff, #38a8e8);
 }
-.agent-tab.lime.is-active {
+.agent-tabbar:not(.has-indicator) .agent-tab.lime.is-active,
+.agent-tab.lime.is-active.is-static {
   background: linear-gradient(130deg, #ccf39e, #8dd157);
 }
-.agent-tab.teal.is-active {
+.agent-tabbar:not(.has-indicator) .agent-tab.teal.is-active,
+.agent-tab.teal.is-active.is-static {
   background: linear-gradient(130deg, #b0f0e4, #46bfae);
 }
-.agent-tab.violet.is-active {
+.agent-tabbar:not(.has-indicator) .agent-tab.violet.is-active,
+.agent-tab.violet.is-active.is-static {
   background: linear-gradient(130deg, #ddd4ff, #a78bfa);
 }
-.agent-tab.blue.is-active {
+.agent-tabbar:not(.has-indicator) .agent-tab.blue.is-active,
+.agent-tab.blue.is-active.is-static {
   background: linear-gradient(130deg, #a9d6ec, #4d9abf);
 }
-.agent-tab.neutral.is-active {
+.agent-tabbar:not(.has-indicator) .agent-tab.neutral.is-active,
+.agent-tab.neutral.is-active.is-static {
   background: linear-gradient(130deg, #ddd4ff, #ad9eff);
 }
 
@@ -1305,3 +1388,4 @@
 .agent-theater-actor.is-subagentEnded { opacity: .45; }
 
 .island.is-energy-saving .compact-session-dot:not(.agent-theater-actor) { animation: none; }
+.island.is-energy-saving .agent-tab-indicator { transition: none; }

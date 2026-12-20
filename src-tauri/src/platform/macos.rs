@@ -6,8 +6,8 @@ use tauri::{AppHandle, Emitter, LogicalPosition, LogicalSize, Manager, WebviewWi
 use super::ScreenGeometry;
 use crate::{
     collapsed_band_height, collapsed_corner_radius, lock_state, AppState, HomeWindowBounds,
-    NotchMetrics, EXPANDED_WINDOW_CORNER_RADIUS, EXPANDED_WINDOW_HEIGHT,
-    FALLBACK_NOTCH_CORNER_RADIUS, FALLBACK_NOTCH_HEIGHT, FALLBACK_NOTCH_WIDTH, NOTCH_WIDTH_SLOP,
+    NotchMetrics, EXPANDED_WINDOW_HEIGHT, FALLBACK_NOTCH_CORNER_RADIUS, FALLBACK_NOTCH_HEIGHT,
+    FALLBACK_NOTCH_WIDTH, NOTCH_WIDTH_SLOP,
 };
 
 mod panel_store {
@@ -583,6 +583,7 @@ pub fn set_island_window_frame_now(
     size: LogicalSize<f64>,
     _scale_factor: f64,
     home: HomeWindowBounds,
+    corner_reference_height: Option<f64>,
 ) -> tauri::Result<()> {
     use objc2_app_kit::NSWindow;
 
@@ -612,24 +613,29 @@ pub fn set_island_window_frame_now(
         frame.size.width = logical_size.width;
         frame.size.height = logical_size.height;
 
-        ns_window.setFrame_display(frame, true);
-
         let collapsed_height = collapsed_band_height(&home.notch);
-        let height_progress = ((logical_size.height - collapsed_height)
-            / (EXPANDED_WINDOW_HEIGHT - collapsed_height))
-            .clamp(0.0, 1.0);
-        let collapsed_radius = collapsed_corner_radius(&home.notch);
-        let corner_radius =
-            collapsed_radius + (EXPANDED_WINDOW_CORNER_RADIUS - collapsed_radius) * height_progress;
+        let reference_height = corner_reference_height.unwrap_or(EXPANDED_WINDOW_HEIGHT);
+        let corner_radius = crate::island_corner_radius(
+            logical_size.height,
+            collapsed_height,
+            reference_height,
+            collapsed_corner_radius(&home.notch),
+        );
 
         let panel_ptr = panel_store::get_raw();
-        if !panel_ptr.is_null() {
-            let panel = &*(panel_ptr as *const NSWindow);
-            panel.setFrame_display(frame, true);
-            apply_content_view_corner_mask(panel, corner_radius);
-        } else {
-            apply_content_view_corner_mask(ns_window, corner_radius);
-        }
+        with_disabled_ca_actions(|| {
+            if !panel_ptr.is_null() {
+                // Keep the hidden Tauri NSWindow geometry in sync for hit-testing
+                // without scheduling a redundant display pass on its empty contentView.
+                ns_window.setFrame_display(frame, false);
+                let panel = &*(panel_ptr as *const NSWindow);
+                panel.setFrame_display(frame, true);
+                apply_content_view_corner_mask(panel, corner_radius);
+            } else {
+                ns_window.setFrame_display(frame, true);
+                apply_content_view_corner_mask(ns_window, corner_radius);
+            }
+        });
     }
 
     Ok(())
@@ -649,7 +655,14 @@ pub fn set_island_window_frame(
 
     let frame_window = window.clone();
     window.run_on_main_thread(move || {
-        let _ = set_island_window_frame_now(&frame_window, position, size, scale_factor, home);
+        let _ = set_island_window_frame_now(
+            &frame_window,
+            position,
+            size,
+            scale_factor,
+            home,
+            None,
+        );
     })?;
 
     Ok(())
@@ -1017,22 +1030,80 @@ fn apply_macos_unconstrained_window_class(ns_window: &objc2_app_kit::NSWindow) {
     });
 }
 
+unsafe fn with_disabled_ca_actions(f: impl FnOnce()) {
+    use objc2::runtime::{AnyClass, Bool};
+
+    if let Some(cls) = AnyClass::get(c"CATransaction") {
+        let _: () = objc2::msg_send![cls, begin];
+        let _: () = objc2::msg_send![cls, setDisableActions: Bool::YES];
+        f();
+        let _: () = objc2::msg_send![cls, commit];
+    } else {
+        f();
+    }
+}
+
 unsafe fn apply_content_view_corner_mask(ns_window: &objc2_app_kit::NSWindow, radius: f64) {
-    use objc2::runtime::AnyObject;
+    use objc2::runtime::{AnyObject, Bool};
+    use objc2::sel;
+    use objc2_foundation::NSString;
 
     let cv: *mut AnyObject = objc2::msg_send![ns_window, contentView];
     if cv.is_null() {
         return;
     }
-    let _: () = objc2::msg_send![cv, setWantsLayer: true];
-    let layer: *mut AnyObject = objc2::msg_send![cv, layer];
+    let mut layer: *mut AnyObject = objc2::msg_send![cv, layer];
     if layer.is_null() {
-        return;
+        let _: () = objc2::msg_send![cv, setWantsLayer: Bool::YES];
+        layer = objc2::msg_send![cv, layer];
+        if layer.is_null() {
+            return;
+        }
     }
-    let _: () = objc2::msg_send![layer, setCornerRadius: radius];
-    let _: () = objc2::msg_send![layer, setMasksToBounds: true];
-    // kCALayerMinXMinYCorner(1) | kCALayerMaxXMinYCorner(2) = bottom corners in CG coords
-    let _: () = objc2::msg_send![layer, setMaskedCorners: 3_usize];
+
+    let masked_corners: usize = objc2::msg_send![layer, maskedCorners];
+    if masked_corners != 3_usize {
+        let _: () = objc2::msg_send![layer, setMasksToBounds: Bool::YES];
+        // kCALayerMinXMinYCorner(1) | kCALayerMaxXMinYCorner(2) = bottom corners in CG coords
+        let _: () = objc2::msg_send![layer, setMaskedCorners: 3_usize];
+        let responds: Bool = objc2::msg_send![layer, respondsToSelector: sel!(setCornerCurve:)];
+        if responds.as_bool() {
+            let continuous = NSString::from_str("continuous");
+            let _: () = objc2::msg_send![layer, setCornerCurve: &*continuous];
+        }
+    }
+
+    let current_radius: f64 = objc2::msg_send![layer, cornerRadius];
+    if (current_radius - radius).abs() >= 0.05 {
+        with_disabled_ca_actions(|| {
+            let _: () = objc2::msg_send![layer, setCornerRadius: radius];
+        });
+    }
+}
+
+/// Shortest distance (in AppKit logical points) from the global cursor to the
+/// island window frame; 0.0 when inside the rect.
+pub fn cursor_distance_to_island_points(window: &WebviewWindow) -> Option<f64> {
+    let (min_x, min_y, max_x, max_y) = island_window_frame_points(window)?;
+    let (cursor_x, cursor_y) = global_cursor_point_appkit();
+    if !cursor_x.is_finite() || !cursor_y.is_finite() {
+        return None;
+    }
+    let dx = if cursor_x < min_x {
+        min_x - cursor_x
+    } else if cursor_x > max_x {
+        cursor_x - max_x
+    } else {
+        0.0
+    };
+    let dy = if cursor_y < min_y {
+        min_y - cursor_y
+    } else if cursor_y > max_y {
+        cursor_y - max_y
+    } else {
+        0.0
+    };
+    Some(dx.hypot(dy))
 }
 
 pub fn screen_geometry_for_monitor(

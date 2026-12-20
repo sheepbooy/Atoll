@@ -9,6 +9,7 @@
   opacity: 0;
   overflow: hidden;
   pointer-events: none;
+  transform-origin: top center;
   transform: translate3d(0, -8px, 0);
   backface-visibility: hidden;
   will-change: opacity, transform;
@@ -157,7 +158,17 @@
 
 .tauri-runtime.has-notch .island.is-opening,
 .tauri-runtime.has-notch .island.is-expanded {
-  background: #000;
+  background:
+    radial-gradient(90% 55% at 50% 114%, var(--panel-glow), transparent 60%),
+    #000;
+}
+
+.tauri-runtime.has-notch .island.is-expanded {
+  /* Keep top edge pure #000 so the notch area fuses seamlessly with camera hardware. */
+  box-shadow:
+    inset 0 -1px 0 rgba(255, 255, 255, 0.08),
+    inset 1px 0 0 rgba(255, 255, 255, 0.045),
+    inset -1px 0 0 rgba(255, 255, 255, 0.045);
 }
 
 /* Collapsed capsule: solid black so the transparent window reads as opaque

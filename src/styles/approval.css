@@ -13,9 +13,18 @@
 }
 
 .approval-view.is-arrive {
-  animation:
-    scale-in var(--duration-snappy) var(--ease-pop) both,
-    approval-glow-pulse 720ms var(--ease-out);
+  animation: scale-in var(--duration-snappy) var(--ease-pop) both;
+}
+
+.approval-view.is-arrive::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  box-shadow: 0 0 0 4px var(--approval-glow, rgba(111, 220, 255, 0.35));
+  animation: approval-glow-pulse 720ms var(--ease-out) both;
+  will-change: transform, opacity;
 }
 
 .approval-view.is-danger {
@@ -159,6 +168,7 @@
   border-radius: var(--radius-md);
   color: #f3efe5;
   background: linear-gradient(180deg, rgba(255, 255, 255, 0.05), rgba(255, 255, 255, 0.02));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
   font-family: var(--font-mono);
   font-size: 12px;
   line-height: 1.6;
@@ -258,12 +268,17 @@
   cursor: pointer;
   transition:
     border-color var(--duration-fast) ease,
-    background var(--duration-fast) ease;
+    background var(--duration-fast) ease,
+    transform var(--duration-instant) var(--ease-out);
 }
 
 .plan-option:hover:not(:disabled) {
   border-color: rgba(255, 255, 255, 0.14);
   background: rgba(255, 255, 255, 0.05);
+}
+
+.plan-option:active:not(:disabled) {
+  transform: scale(0.99);
 }
 
 .plan-option.selected,
@@ -540,17 +555,19 @@
 .decision-button.approve {
   color: var(--color-approve-ink);
   background: linear-gradient(135deg, var(--color-approve-strong), var(--color-approve));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28);
 }
 .decision-button.approve:hover:not(:disabled) {
-  box-shadow: 0 5px 18px rgba(158, 233, 184, 0.32);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.34), 0 5px 18px rgba(158, 233, 184, 0.32);
 }
 
 .decision-button.always-approve {
   color: var(--color-approve-ink);
   background: linear-gradient(135deg, var(--color-always-a), var(--color-always-b));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28);
 }
 .decision-button.always-approve:hover:not(:disabled) {
-  box-shadow: 0 5px 18px rgba(124, 215, 242, 0.32);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.34), 0 5px 18px rgba(124, 215, 242, 0.32);
 }
 
 /* When danger, nudge the user away from a one-tap approve */
@@ -636,6 +653,7 @@
   flex-wrap: wrap;
   gap: 6px;
   margin-top: 8px;
+  animation: fade-in-up var(--duration-quick) var(--ease-out) both;
 }
 
 .rule-scope-pill {
@@ -652,12 +670,17 @@
   cursor: pointer;
   transition:
     filter var(--duration-fast) ease,
-    background var(--duration-fast) ease;
+    background var(--duration-fast) ease,
+    transform var(--duration-instant) var(--ease-out);
 }
 
 .rule-scope-pill:hover:not(:disabled) {
   background: rgba(111, 220, 255, 0.16);
   filter: brightness(1.08);
+}
+
+.rule-scope-pill:active:not(:disabled) {
+  transform: scale(0.96);
 }
 
 .rule-scope-pill:disabled {

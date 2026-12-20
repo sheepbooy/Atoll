@@ -7,6 +7,7 @@ import {
 } from "./atollTransitions";
 import {
   COLLAPSE_ANIMATION_MS,
+  EXPAND_ANIMATION_MS,
   PANEL_EXIT_MS,
   RESOLVE_FEEDBACK_MS,
 } from "./islandPresentation";
@@ -79,7 +80,8 @@ export const ANIMATION_TIMING_VARS = {
   "--shape-coil-ms": ms(ISLAND_SHAPE_MS.coil),
   "--shape-launch-ms": ms(ISLAND_SHAPE_MS.launch),
   "--shape-wobble-ms": ms(ISLAND_SHAPE_MS.wobble),
-  "--duration-expand": ms(COLLAPSE_ANIMATION_MS),
+  "--duration-expand": ms(EXPAND_ANIMATION_MS),
+  "--duration-collapse": ms(COLLAPSE_ANIMATION_MS),
   "--panel-exit-ms": ms(PANEL_EXIT_MS),
   "--resolve-feedback-ms": ms(RESOLVE_FEEDBACK_MS),
 } as const;

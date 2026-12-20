@@ -222,6 +222,18 @@ pub fn island_window_frame_points(window: &WebviewWindow) -> Option<(f64, f64, f
     }
 }
 
+pub fn cursor_distance_to_island_points(window: &WebviewWindow) -> Option<f64> {
+    #[cfg(target_os = "macos")]
+    {
+        return macos::cursor_distance_to_island_points(window);
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = window;
+        None
+    }
+}
+
 pub fn set_island_cursor_events_ignored(window: &WebviewWindow, ignore: bool) {
     #[cfg(target_os = "macos")]
     {
@@ -298,17 +310,33 @@ pub fn set_island_window_frame_now(
     size: LogicalSize<f64>,
     scale_factor: f64,
     home: HomeWindowBounds,
+    corner_reference_height: Option<f64>,
 ) -> tauri::Result<()> {
     #[cfg(target_os = "macos")]
     {
-        return macos::set_island_window_frame_now(window, position, size, scale_factor, home);
+        return macos::set_island_window_frame_now(
+            window,
+            position,
+            size,
+            scale_factor,
+            home,
+            corner_reference_height,
+        );
     }
     #[cfg(target_os = "windows")]
     {
-        return windows::set_island_window_frame_now(window, position, size, scale_factor, home);
+        return windows::set_island_window_frame_now(
+            window,
+            position,
+            size,
+            scale_factor,
+            home,
+            corner_reference_height,
+        );
     }
     #[cfg(not(any(target_os = "macos", target_os = "windows")))]
     {
+        let _ = (scale_factor, home, corner_reference_height);
         window.set_size(size)?;
         window.set_position(position)
     }

@@ -88,6 +88,8 @@ describe("NowPlayingCard progress sync", () => {
   function barWidthPct(container: HTMLElement): number {
     const bar = container.querySelector<HTMLElement>(".np-progress-bar");
     expect(bar).not.toBeNull();
+    const match = (bar as HTMLElement).style.transform.match(/scaleX\(([^)]+)\)/);
+    if (match) return parseFloat(match[1]) * 100;
     return parseFloat((bar as HTMLElement).style.width);
   }
 

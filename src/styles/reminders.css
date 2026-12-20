@@ -53,11 +53,20 @@
   align-items: center;
   justify-content: center;
   gap: 5px;
+  transition:
+    background var(--duration-fast) ease,
+    border-color var(--duration-fast) ease,
+    color var(--duration-fast) ease,
+    transform var(--duration-instant) var(--ease-out);
 }
 .reminders-view button:hover,
 .reminder-alert button:hover {
   background: rgba(122, 224, 223, 0.13);
   border-color: rgba(122, 224, 223, 0.3);
+}
+.reminders-view button:active:not(:disabled),
+.reminder-alert button:active:not(:disabled) {
+  transform: scale(0.95);
 }
 .reminders-view button:disabled,
 .reminder-alert button:disabled {
@@ -129,6 +138,13 @@
   border-radius: 11px;
   background: rgba(255, 255, 255, 0.025);
   flex-wrap: wrap;
+  transition:
+    background var(--duration-fast) ease,
+    border-color var(--duration-fast) ease;
+}
+.reminder-item:hover {
+  background: rgba(255, 255, 255, 0.04);
+  border-color: rgba(255, 255, 255, 0.11);
 }
 .reminder-item.is-due {
   border-color: rgba(245, 190, 103, 0.3);
@@ -231,6 +247,15 @@
   cursor: pointer;
   max-width: 104px;
   flex-shrink: 0;
+  transition:
+    background var(--duration-fast) ease,
+    transform var(--duration-instant) var(--ease-out);
+}
+.compact-reminder:hover {
+  background: rgba(123, 223, 221, 0.16);
+}
+.compact-reminder:active {
+  transform: scale(0.95);
 }
 .compact-reminder-label {
   overflow: hidden;
@@ -287,6 +312,9 @@
 .reminder-panel-host {
   min-height: 0;
   overflow: hidden;
+}
+.reminder-panel-host.is-visible .reminders-view {
+  animation: fade-in-up var(--duration-snappy) var(--ease-out) both;
 }
 .reminder-alert-error {
   color: #ffb09b;

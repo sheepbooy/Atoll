@@ -226,11 +226,11 @@ fn window_animation_interpolates_to_exact_endpoints() {
 
 #[test]
 fn animation_duration_resolves_per_call_with_default_and_clamp() {
-    // Default: the signature 420ms window spring.
-    assert_eq!(resolve_animation_duration(None), Duration::from_millis(420));
+    // Default: crisp 360ms window spring.
+    assert_eq!(resolve_animation_duration(None), Duration::from_millis(360));
     assert_eq!(
         resolve_animation_duration(Some(0)),
-        Duration::from_millis(420)
+        Duration::from_millis(360)
     );
     // Per-call override (fast file-drag expansion).
     assert_eq!(
@@ -572,4 +572,37 @@ fn queued_animation_frames_are_invalidated_by_either_generation() {
     presentation.store(4, Ordering::SeqCst);
     pulse.fetch_add(1, Ordering::SeqCst);
     assert!(!animation_generations_current(&guards));
+}
+
+#[test]
+fn corner_radius_interpolates_full_range_across_all_expanded_heights() {
+    let collapsed_h = 38.0;
+    let collapsed_r = 10.0;
+
+    // Collapsed -> Idle (240pt): lands at exact 22pt instead of stopping at ~18.6pt.
+    let ref_idle = animation_corner_reference_height(collapsed_h, 240.0, collapsed_h);
+    assert_eq!(island_corner_radius(collapsed_h, collapsed_h, ref_idle, collapsed_r), 10.0);
+    assert_eq!(island_corner_radius(240.0, collapsed_h, ref_idle, collapsed_r), 22.0);
+
+    // Collapsed -> Plan/Settings (680pt): scales smoothly across full travel.
+    let ref_plan = animation_corner_reference_height(collapsed_h, 680.0, collapsed_h);
+    let mid_r = island_corner_radius((collapsed_h + 680.0) / 2.0, collapsed_h, ref_plan, collapsed_r);
+    assert!((mid_r - 16.0).abs() < 1e-6);
+    assert_eq!(island_corner_radius(680.0, collapsed_h, ref_plan, collapsed_r), 22.0);
+
+    // Expanded -> Expanded (240pt -> 680pt): corners stay locked at 22pt throughout.
+    let ref_resize = animation_corner_reference_height(240.0, 680.0, collapsed_h);
+    assert_eq!(island_corner_radius(240.0, collapsed_h, ref_resize, collapsed_r), 22.0);
+    assert_eq!(island_corner_radius(460.0, collapsed_h, ref_resize, collapsed_r), 22.0);
+    assert_eq!(island_corner_radius(680.0, collapsed_h, ref_resize, collapsed_r), 22.0);
+}
+
+#[test]
+fn adaptive_hover_polling_accelerates_near_island() {
+    assert_eq!(adaptive_hover_poll_interval(true, None), Duration::from_millis(16));
+    assert_eq!(adaptive_hover_poll_interval(false, Some(0.0)), Duration::from_millis(16));
+    assert_eq!(adaptive_hover_poll_interval(false, Some(40.0)), Duration::from_millis(16));
+    assert_eq!(adaptive_hover_poll_interval(false, Some(80.0)), Duration::from_millis(16));
+    assert_eq!(adaptive_hover_poll_interval(false, Some(120.0)), Duration::from_millis(80));
+    assert_eq!(adaptive_hover_poll_interval(false, None), Duration::from_millis(80));
 }

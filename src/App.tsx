@@ -165,6 +165,7 @@ export function App() {
     mediaCardEnabled,
     artworkBackdropEnabled,
     artworkIsDark,
+    artworkWashUrl,
     handleChangeMediaCardEnabled,
     handleChangeArtworkBackdropEnabled,
   } = useNowPlaying();
@@ -1144,6 +1145,7 @@ export function App() {
             artworkBackdropRevealed={artworkBackdropRevealed}
             artworkBackdropExitFade={artworkBackdropExitFade}
             artworkIsDark={artworkIsDark}
+            artworkWashUrl={artworkWashUrl}
           />
         ) : null}
         <IslandHeader
@@ -1408,7 +1410,12 @@ export function App() {
             ) : null}
           </div>
         ) : null}
-        <div className="island-panel reminder-panel-host" style={{ display: isExpandedChrome && panelView.kind === "reminders" ? undefined : "none" }}>
+        <div
+          className={`island-panel reminder-panel-host${
+            isExpandedChrome && panelView.kind === "reminders" ? " is-visible" : ""
+          }`}
+          style={{ display: isExpandedChrome && panelView.kind === "reminders" ? undefined : "none" }}
+        >
           <RemindersView snapshot={reminders} onChange={setReminders} focusToken={reminderFocusToken}
             visible={isExpandedChrome && panelView.kind === "reminders"} onCreated={() => { reminderCreated(); setReminderSaved(true); }}
             onAutostart={handleOpenSettings} loadError={reminderError}/>

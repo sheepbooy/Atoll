@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   ChevronDown,
-  ChevronUp,
   FileJson,
   FileSpreadsheet,
   FolderOpen,
@@ -153,11 +152,10 @@ function HistoryEntryRow({
             {requestedLabel}
           </span>
         </span>
-        {expanded ? (
-          <ChevronUp size={14} className="history-chevron" />
-        ) : (
-          <ChevronDown size={14} className="history-chevron" />
-        )}
+        <ChevronDown
+          size={14}
+          className={`history-chevron${expanded ? " is-expanded" : ""}`}
+        />
       </button>
       {expanded ? (
         <div className="history-entry-details">

@@ -103,12 +103,13 @@
 }
 
 .is-expanded .session-item-actions {
-  opacity: 1;
+  opacity: 0.42;
   pointer-events: auto;
 }
 
 .session-item:hover .session-item-actions,
-.session-item.is-hovered .session-item-actions {
+.session-item.is-hovered .session-item-actions,
+.session-item:focus-within .session-item-actions {
   opacity: 1;
   pointer-events: auto;
 }
@@ -123,12 +124,19 @@
   color: var(--text-tertiary);
   background: transparent;
   cursor: pointer;
-  transition: color var(--duration-fast) ease, background var(--duration-fast) ease;
+  transition:
+    color var(--duration-fast) ease,
+    background var(--duration-fast) ease,
+    transform var(--duration-instant) var(--ease-out);
 }
 
 .session-action-btn:hover {
   color: var(--text-primary);
   background: var(--surface-strong);
+}
+
+.session-action-btn:active {
+  transform: scale(0.9);
 }
 
 .pin-indicator {
@@ -226,12 +234,19 @@
   font-size: 11px;
   color: var(--text-secondary, rgba(255, 255, 255, 0.6));
   cursor: pointer;
-  transition: background 0.15s, border-color 0.15s;
+  transition:
+    background var(--duration-fast) ease,
+    border-color var(--duration-fast) ease,
+    transform var(--duration-instant) var(--ease-out);
 }
 
 .subagent-chip:hover {
   background: var(--surface-hover, rgba(255, 255, 255, 0.1));
   border-color: var(--border-hover, rgba(255, 255, 255, 0.15));
+}
+
+.subagent-chip:active {
+  transform: scale(0.95);
 }
 
 .subagent-chip-label {
@@ -270,7 +285,11 @@
   background: var(--surface-secondary, rgba(255, 255, 255, 0.06));
   color: var(--text-secondary, rgba(255, 255, 255, 0.6));
   cursor: pointer;
-  transition: background 0.15s, border-color 0.15s, opacity 0.15s;
+  transition:
+    background var(--duration-fast) ease,
+    border-color var(--duration-fast) ease,
+    opacity var(--duration-fast) ease,
+    transform var(--duration-instant) var(--ease-out);
 }
 
 .subagent-view-all-btn:hover,
@@ -278,6 +297,11 @@
   background: var(--surface-hover, rgba(255, 255, 255, 0.1));
   border-color: var(--border-hover, rgba(255, 255, 255, 0.15));
   color: var(--text-primary, rgba(255, 255, 255, 0.9));
+}
+
+.subagent-view-all-btn:active,
+.subagent-bulk-archive-btn:active:not(:disabled) {
+  transform: scale(0.92);
 }
 
 .subagent-bulk-archive-btn:disabled {
@@ -704,9 +728,16 @@
   color: var(--text-secondary);
 }
 
+.session-item-trail > svg:last-child {
+  transition:
+    opacity var(--duration-fast) ease,
+    transform var(--duration-fast) var(--ease-out);
+}
+
 .session-item:hover .session-item-trail > svg:last-child,
 .session-item.is-hovered .session-item-trail > svg:last-child {
   opacity: 0;
+  transform: translate3d(4px, 0, 0);
 }
 
 .session-pending-badge {

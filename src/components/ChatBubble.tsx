@@ -1,4 +1,5 @@
 import {
+  memo,
   useMemo,
   MouseEvent,
 } from "react";
@@ -51,7 +52,9 @@ export function ChatBubbleQuestionReadonly({
   );
 }
 
-export function ChatBubble({ message }: { message: ChatMessage }) {
+const REMARK_PLUGINS = [remarkGfm];
+
+export const ChatBubble = memo(function ChatBubble({ message }: { message: ChatMessage }) {
   const text =
     message.content ||
     (message.toolName
@@ -78,11 +81,11 @@ export function ChatBubble({ message }: { message: ChatMessage }) {
         <ChatBubbleQuestionReadonly toolInput={message.toolInput} toolOutput={message.toolOutput} />
       ) : hasMarkdown ? (
         <div className="chat-bubble-md">
-          <ReactMarkdown remarkPlugins={[remarkGfm]}>{text}</ReactMarkdown>
+          <ReactMarkdown remarkPlugins={REMARK_PLUGINS}>{text}</ReactMarkdown>
         </div>
       ) : (
         <span className="chat-bubble-text">{text}</span>
       )}
     </div>
   );
-}
+});

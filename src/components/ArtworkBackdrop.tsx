@@ -11,6 +11,7 @@ interface ArtworkBackdropProps {
   artworkBackdropRevealed: boolean;
   artworkBackdropExitFade: boolean;
   artworkIsDark: boolean;
+  artworkWashUrl?: string | null;
 }
 
 export function ArtworkBackdrop({
@@ -19,23 +20,26 @@ export function ArtworkBackdrop({
   artworkBackdropRevealed,
   artworkBackdropExitFade,
   artworkIsDark,
+  artworkWashUrl,
 }: ArtworkBackdropProps) {
+  const bgUrl = artworkWashUrl ?? `data:image/jpeg;base64,${nowPlayingTrack.artworkBase64}`;
   return (
     <div
       className={`island-artwork-backdrop${artworkBackdropOrigin ? " has-origin" : ""}${
         artworkBackdropRevealed ? " is-revealed" : ""
-      }${artworkBackdropExitFade ? " is-exit-fade" : ""}${artworkIsDark ? " is-dark-art" : ""}`}
+      }${artworkBackdropExitFade ? " is-exit-fade" : ""}${artworkIsDark ? " is-dark-art" : ""}${
+        artworkWashUrl ? " is-prebaked" : ""
+      }`}
       style={
         artworkBackdropOrigin
           ? ({
-              // Percent geometry relative to the live window: as the
-              // native window shrinks during collapse, the backdrop
-              // rides proportionally toward the thumb instead of
-              // snapping to pixel coordinates measured pre-expand.
-              "--ab-left": `${(artworkBackdropOrigin.x / artworkBackdropOrigin.winW) * 100}%`,
-              "--ab-top": `${(artworkBackdropOrigin.y / artworkBackdropOrigin.winH) * 100}%`,
-              "--ab-w": `${(artworkBackdropOrigin.w / artworkBackdropOrigin.winW) * 100}%`,
-              "--ab-h": `${(artworkBackdropOrigin.h / artworkBackdropOrigin.winH) * 100}%`,
+              // Transform ratios relative to the live window: as the native
+              // window shrinks during collapse, translate3d(%) + scale() ride
+              // on the GPU compositor without mutating layout geometry.
+              "--ab-tx": `${(artworkBackdropOrigin.x / artworkBackdropOrigin.winW) * 100}%`,
+              "--ab-ty": `${(artworkBackdropOrigin.y / artworkBackdropOrigin.winH) * 100}%`,
+              "--ab-sx": `${artworkBackdropOrigin.w / artworkBackdropOrigin.winW}`,
+              "--ab-sy": `${artworkBackdropOrigin.h / artworkBackdropOrigin.winH}`,
             } as CSSProperties)
           : undefined
       }
@@ -45,15 +49,17 @@ export function ArtworkBackdrop({
         <div
           className="island-artwork-backdrop-img"
           style={{
-            backgroundImage: `url(data:image/jpeg;base64,${nowPlayingTrack.artworkBase64})`,
+            backgroundImage: `url(${bgUrl})`,
           }}
         />
-        <div
-          className="island-artwork-backdrop-ghost"
-          style={{
-            backgroundImage: `url(data:image/jpeg;base64,${nowPlayingTrack.artworkBase64})`,
-          }}
-        />
+        {!artworkWashUrl ? (
+          <div
+            className="island-artwork-backdrop-ghost"
+            style={{
+              backgroundImage: `url(data:image/jpeg;base64,${nowPlayingTrack.artworkBase64})`,
+            }}
+          />
+        ) : null}
         <div className="island-artwork-backdrop-scrim" />
       </div>
     </div>

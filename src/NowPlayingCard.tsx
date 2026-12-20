@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Music, Pause, Play, SkipBack, SkipForward } from "lucide-react";
-import type { CSSProperties } from "react";
 import type { MediaCommand, NowPlayingTrack } from "./tauri";
 
 /**
@@ -31,8 +30,13 @@ interface PositionAnchor {
   at: number;
 }
 
-export function NowPlayingCard({ track, livePosition, onCommand }: NowPlayingCardProps) {
-  const { t } = useTranslation("common");
+function NowPlayingProgress({
+  track,
+  livePosition,
+}: {
+  track: NowPlayingTrack;
+  livePosition?: LivePositionSample | null;
+}) {
   const [anchor, setAnchor] = useState<PositionAnchor | null>(() => {
     if (livePosition) {
       return { position: livePosition.position, at: livePosition.receivedAt };
@@ -40,8 +44,8 @@ export function NowPlayingCard({ track, livePosition, onCommand }: NowPlayingCar
     const pos = track.position;
     return pos != null ? { position: pos, at: Date.now() } : null;
   });
-  // Re-render on a sub-second cadence so the wall-clock interpolation below
-  // renders smoothly while playing.
+  // Re-render only this progress bar on a sub-second cadence so wall-clock
+  // interpolation glides without re-rendering album artwork or card buttons.
   const [, setTick] = useState(0);
 
   // `track` gets a new object identity on every `now-playing-changed` event;
@@ -82,10 +86,23 @@ export function NowPlayingCard({ track, livePosition, onCommand }: NowPlayingCar
   }
   position = Math.max(0, position);
 
-  const progressPct =
+  const progressRatio =
     track.duration != null && track.duration > 0
-      ? Math.min(100, (position / track.duration) * 100)
+      ? Math.min(1, position / track.duration)
       : 0;
+
+  return (
+    <div className="np-progress">
+      <div
+        className="np-progress-bar"
+        style={{ transform: `scaleX(${progressRatio})` }}
+      />
+    </div>
+  );
+}
+
+export function NowPlayingCard({ track, livePosition, onCommand }: NowPlayingCardProps) {
+  const { t } = useTranslation("common");
   const artworkSrc = track.artworkBase64
     ? `data:image/jpeg;base64,${track.artworkBase64}`
     : null;
@@ -108,9 +125,7 @@ export function NowPlayingCard({ track, livePosition, onCommand }: NowPlayingCar
         </div>
         <span className="np-artist">{track.artist ?? ""}</span>
         {track.duration != null ? (
-          <div className="np-progress">
-            <div className="np-progress-bar" style={{ width: `${progressPct}%` }} />
-          </div>
+          <NowPlayingProgress track={track} livePosition={livePosition} />
         ) : null}
       </div>
       <div className="np-controls">

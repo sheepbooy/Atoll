@@ -51,13 +51,13 @@
 }
 
 @keyframes slide-in-right {
-  from { opacity: 0; transform: translate3d(8px, 0, 0); }
-  to { opacity: 1; transform: translate3d(0, 0, 0); }
+  from { opacity: 0; transform: translate3d(12px, 0, 0) scale(0.992); }
+  to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
 }
 
 @keyframes slide-in-left {
-  from { opacity: 0; transform: translate3d(-8px, 0, 0); }
-  to { opacity: 1; transform: translate3d(0, 0, 0); }
+  from { opacity: 0; transform: translate3d(-12px, 0, 0) scale(0.992); }
+  to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
 }
 
 @keyframes sheen-sweep {
@@ -67,9 +67,9 @@
 }
 
 @keyframes approval-glow-pulse {
-  0% { box-shadow: 0 0 0 0 var(--approval-glow, rgba(111, 220, 255, 0.35)); }
-  70% { box-shadow: 0 0 0 10px transparent; }
-  100% { box-shadow: 0 0 0 0 transparent; }
+  0% { opacity: 0.78; transform: scale(0.985); }
+  70% { opacity: 0; transform: scale(1.018); }
+  100% { opacity: 0; transform: scale(1.018); }
 }
 
 @keyframes approval-resolve-out {
@@ -78,13 +78,13 @@
 }
 
 @keyframes panel-exit {
-  from { opacity: 1; transform: translate3d(var(--panel-offset-x, 0px), 0, 0); }
-  to { opacity: 0; transform: translate3d(var(--panel-offset-x, 0px), 6px, 0); }
+  from { opacity: 1; transform: translate3d(var(--panel-offset-x, 0px), 0, 0) scale(1); }
+  to { opacity: 0; transform: translate3d(var(--panel-offset-x, 0px), 5px, 0) scale(0.988); }
 }
 
 @keyframes panel-enter {
-  from { opacity: 0; transform: translate3d(var(--panel-offset-x, 0px), -8px, 0); }
-  to { opacity: 1; transform: translate3d(var(--panel-offset-x, 0px), 0, 0); }
+  from { opacity: 0; transform: translate3d(var(--panel-offset-x, 0px), -6px, 0) scale(0.988); }
+  to { opacity: 1; transform: translate3d(var(--panel-offset-x, 0px), 0, 0) scale(1); }
 }
 
 @keyframes panel-footer-enter {
@@ -119,4 +119,25 @@
 @keyframes menu-scale-in {
   from { opacity: 0; transform: scale(0.94) translate3d(0, -4px, 0); }
   to { opacity: 1; transform: scale(1) translate3d(0, 0, 0); }
+}
+
+@keyframes header-actions-in {
+  from { opacity: 0; transform: translate3d(6px, 0, 0); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+
+@keyframes header-tabs-in {
+  from { opacity: 0; transform: translate3d(-4px, 0, 0) scale(0.98); }
+  to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+}
+
+@keyframes np-item-in {
+  from { opacity: 0; transform: translate3d(0, 6px, 0) scale(0.98); }
+  to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+}
+
+@keyframes star-pop {
+  0% { transform: scale(1); }
+  45% { transform: scale(1.32); }
+  100% { transform: scale(1); }
 }

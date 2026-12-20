@@ -1,6 +1,12 @@
 /* ─── tokens.css — design tokens: palette, easing, durations, radii, GIF-capture chrome ───────────────────────────── */
 /* ─── Design Tokens ────────────────────────────────────────────── */
 
+@property --panel-glow {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: rgba(111, 220, 255, 0.14);
+}
+
 :root {
   /* Surface palette — deep, slightly warm near-black with cool undertone */
   --surface-base: #0a0b0d;
@@ -249,5 +255,29 @@ button {
 
 kbd {
   font-family: var(--font-sans);
+}
+
+/* Unified subtle dark scrollbar across scrollable panels */
+:where(.island *) {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.14) transparent;
+}
+
+:where(.island *)::-webkit-scrollbar {
+  width: 5px;
+  height: 5px;
+}
+
+:where(.island *)::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+:where(.island *)::-webkit-scrollbar-thumb {
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.14);
+}
+
+:where(.island *)::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.26);
 }
 

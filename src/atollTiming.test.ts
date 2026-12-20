@@ -77,7 +77,7 @@ describe("atoll logo CSS/TS timing sync", () => {
   it("coupled durations are not hardcoded in CSS sources", () => {
     // 与 JS 定时器共享的时长只允许出现在 animationTiming.ts；CSS 侧一旦
     // 重新出现字面量定义（含 tokens 兜底）即视为同步漂移。
-    for (const name of ["--duration-expand", "--panel-exit-ms", "--resolve-feedback-ms"]) {
+    for (const name of ["--duration-expand", "--duration-collapse", "--panel-exit-ms", "--resolve-feedback-ms"]) {
       expect(css, name).not.toMatch(new RegExp(`${name}\\s*:\\s*\\d`));
     }
     // 吉祥物 enter/exit 与反应时长不得再以裸数字出现在规则里。

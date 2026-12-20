@@ -116,6 +116,7 @@ pub(crate) fn set_windows_edge_position(
                             size,
                             edge.scale_factor,
                             home,
+                            None,
                         );
                     }
                 }
@@ -548,9 +549,17 @@ fn animate_island_shape_pulse(
         .map(|edge| edge.position(target_size))
         .unwrap_or(target_position);
     let animation_frame = platform::display_animation_frame_interval(window);
+    let notch = home_bounds.map(|home| home.notch).unwrap_or_default();
+    let corner_ref = Some(animation_corner_reference_height(
+        start_size.height,
+        start_size.height,
+        collapsed_band_height(&notch),
+    ));
     let total = out + back;
     let started_at = Instant::now();
     let mut next_frame_at = started_at;
+    let mut reduced_motion = platform::prefers_reduced_motion();
+    let mut frame_index: u32 = 0;
 
     loop {
         if shape_pulse_generation.load(Ordering::SeqCst) != generation
@@ -558,7 +567,10 @@ fn animate_island_shape_pulse(
         {
             return Ok(());
         }
-        let reduced_motion = platform::prefers_reduced_motion();
+        if frame_index > 0 && frame_index % 12 == 0 {
+            reduced_motion = platform::prefers_reduced_motion();
+        }
+        frame_index = frame_index.wrapping_add(1);
         let elapsed = if reduced_motion {
             total
         } else {
@@ -598,6 +610,7 @@ fn animate_island_shape_pulse(
             size,
             scale_factor,
             home_bounds,
+            corner_ref,
             vec![
                 (Arc::clone(shape_pulse_generation), generation),
                 (
@@ -614,8 +627,11 @@ fn animate_island_shape_pulse(
             break;
         }
         next_frame_at += animation_frame;
-        if let Some(delay) = next_frame_at.checked_duration_since(Instant::now()) {
+        let now = Instant::now();
+        if let Some(delay) = next_frame_at.checked_duration_since(now) {
             thread::sleep(delay);
+        } else {
+            next_frame_at = now;
         }
     }
     Ok(())
@@ -634,6 +650,7 @@ fn queue_animation_frame(
     size: LogicalSize<f64>,
     scale_factor: f64,
     home: Option<HomeWindowBounds>,
+    corner_reference_height: Option<f64>,
     guards: Vec<(Arc<AtomicU64>, u64)>,
 ) -> tauri::Result<std::sync::mpsc::Receiver<tauri::Result<()>>> {
     let (tx, rx) = std::sync::mpsc::sync_channel(1);
@@ -647,6 +664,7 @@ fn queue_animation_frame(
                     size,
                     scale_factor,
                     home,
+                    corner_reference_height,
                 )
             } else {
                 frame_window
@@ -802,17 +820,30 @@ pub(crate) fn send_approval_notification(
         eprintln!("[Atoll] approval notification failed: {error}");
     }
 }
+pub(crate) fn adaptive_hover_poll_interval(
+    cursor_over_window: bool,
+    distance_pt: Option<f64>,
+) -> Duration {
+    if cursor_over_window || distance_pt.is_some_and(|distance| distance <= 80.0) {
+        Duration::from_millis(16)
+    } else {
+        Duration::from_millis(80)
+    }
+}
+
 pub(crate) fn start_island_hover_monitor(app: AppHandle) {
     thread::spawn(move || {
         let mut last_hovering = false;
         let mut last_cursor_over = false;
         let mut last_client: Option<(f64, f64)> = None;
+        #[cfg(not(target_os = "windows"))]
+        let mut poll_interval = Duration::from_millis(80);
 
         loop {
             #[cfg(target_os = "windows")]
             thread::sleep(Duration::from_millis(16));
             #[cfg(not(target_os = "windows"))]
-            thread::sleep(Duration::from_millis(80));
+            thread::sleep(poll_interval);
 
             let Some(window) = app.get_webview_window("main") else {
                 continue;
@@ -820,6 +851,16 @@ pub(crate) fn start_island_hover_monitor(app: AppHandle) {
 
             let cursor_over_window = is_cursor_over_window(&window).unwrap_or(false);
             let hovering = cursor_over_window;
+
+            #[cfg(target_os = "macos")]
+            {
+                let distance = if cursor_over_window {
+                    Some(0.0)
+                } else {
+                    platform::cursor_distance_to_island_points(&window)
+                };
+                poll_interval = adaptive_hover_poll_interval(cursor_over_window, distance);
+            }
 
             let client = if hovering {
                 cursor_client_point(&window)
@@ -891,6 +932,7 @@ pub(crate) fn start_windows_edge_display_monitor(app: AppHandle) {
                     size,
                     edge.scale_factor,
                     home,
+                    None,
                 );
             }
         });
@@ -1047,6 +1089,7 @@ pub(crate) fn apply_island_window_mode(
         logical_window_size,
         scale_factor,
         home,
+        Some(logical_window_size.height),
     )?;
     platform::ensure_island_on_top(window);
     Ok(Some(home))
@@ -1145,26 +1188,38 @@ pub(crate) fn animate_island_window_mode(
     // Frame pacing from the live display: ProMotion panels animate at 120 Hz
     // instead of the 60 Hz default, halving per-frame visual stepping.
     let animation_frame = platform::display_animation_frame_interval(window);
+    let collapsed_height = collapsed_band_height(&notch);
+    // Overshoot only when growing out of the menu-bar pill. Resizing between
+    // already-expanded sizes (idle → settings/tokens) stays cubic so AppKit
+    // never has to grow past the target and shrink back — that path felt
+    // stuttery under heavy WebView content.
+    let from_collapsed = start_logical_size.height <= collapsed_height + 1.0;
+    let expanding = target_logical_size.width > start_logical_size.width
+        || target_logical_size.height > start_logical_size.height;
+    let corner_ref = Some(animation_corner_reference_height(
+        start_logical_size.height,
+        target_logical_size.height,
+        collapsed_height,
+    ));
     let started_at = Instant::now();
     let mut next_frame_at = started_at;
+    let mut reduced_motion = platform::prefers_reduced_motion();
+    let mut frame_index: u32 = 0;
 
     loop {
         if presentation_generation.load(Ordering::SeqCst) != generation {
             return Ok(());
         }
+        if frame_index > 0 && frame_index % 12 == 0 {
+            reduced_motion = platform::prefers_reduced_motion();
+        }
+        frame_index = frame_index.wrapping_add(1);
 
-        let progress = if platform::prefers_reduced_motion() {
+        let progress = if reduced_motion {
             1.0
         } else {
             (started_at.elapsed().as_secs_f64() / duration.as_secs_f64()).min(1.0)
         };
-        // Overshoot only when growing out of the menu-bar pill. Resizing between
-        // already-expanded sizes (idle → settings/tokens) stays cubic so AppKit
-        // never has to grow past the target and shrink back — that path felt
-        // stuttery under heavy WebView content.
-        let from_collapsed = start_logical_size.height <= collapsed_band_height(&notch) + 1.0;
-        let expanding = target_logical_size.width > start_logical_size.width
-            || target_logical_size.height > start_logical_size.height;
         let eased = if expanding && from_collapsed {
             ease_out_spring(progress)
         } else {
@@ -1189,6 +1244,7 @@ pub(crate) fn animate_island_window_mode(
             size,
             scale_factor,
             home_bounds,
+            corner_ref,
             vec![(Arc::clone(presentation_generation), generation)],
         )?;
         loop {
@@ -1226,8 +1282,11 @@ pub(crate) fn animate_island_window_mode(
         }
 
         next_frame_at += animation_frame;
-        if let Some(delay) = next_frame_at.checked_duration_since(Instant::now()) {
+        let now = Instant::now();
+        if let Some(delay) = next_frame_at.checked_duration_since(now) {
             thread::sleep(delay);
+        } else {
+            next_frame_at = now;
         }
     }
 
@@ -1259,6 +1318,36 @@ pub(crate) fn animate_island_window_mode(
 }
 pub(crate) fn interpolate_f64(start: f64, end: f64, progress: f64) -> f64 {
     start + (end - start) * progress
+}
+
+/// Reference height used to map current animated height onto `[collapsed_radius, 22pt]`.
+/// When transitioning between collapsed and any expanded height (idle 240, default 320,
+/// plan/settings 680), using `max(start_h, target_h)` guarantees the corner smoothly
+/// sweeps the full range and lands at exact 22pt/collapsed_radius; when resizing
+/// between two already-expanded heights, `min(start_h, target_h)` locks corners at 22pt.
+pub(crate) fn animation_corner_reference_height(
+    start_height: f64,
+    target_height: f64,
+    collapsed_height: f64,
+) -> f64 {
+    let start_expanded = start_height > collapsed_height + 1.0;
+    let target_expanded = target_height > collapsed_height + 1.0;
+    if start_expanded && target_expanded {
+        start_height.min(target_height)
+    } else {
+        start_height.max(target_height)
+    }
+}
+
+pub(crate) fn island_corner_radius(
+    current_height: f64,
+    collapsed_height: f64,
+    reference_expanded_height: f64,
+    collapsed_radius: f64,
+) -> f64 {
+    let span = (reference_expanded_height - collapsed_height).max(1.0);
+    let progress = ((current_height - collapsed_height) / span).clamp(0.0, 1.0);
+    collapsed_radius + (EXPANDED_WINDOW_CORNER_RADIUS - collapsed_radius) * progress
 }
 pub(crate) fn expanded_window_width(expanded_plan: bool, expanded_settings: bool) -> f64 {
     if expanded_plan {

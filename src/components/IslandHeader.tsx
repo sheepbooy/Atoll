@@ -584,7 +584,7 @@ export function IslandHeader(props: IslandHeaderProps) {
           />
         ) : null}
         <button
-          className={`icon-button header-stash-btn${stagedCount > 0 ? " has-stash" : ""}`}
+          className={`icon-button header-stash-btn${stagedCount > 0 ? " has-stash" : ""}${props.panelView.kind === "fileStation" ? " is-active" : ""}`}
           type="button"
           onClick={handleOpenFileStation}
           aria-label={t("fileStation.title")}
@@ -598,7 +598,7 @@ export function IslandHeader(props: IslandHeaderProps) {
           ) : null}
         </button>
         <button
-          className="icon-button"
+          className={`icon-button${props.panelView.kind === "clipboard" ? " is-active" : ""}`}
           type="button"
           onClick={handleOpenClipboard}
           aria-label={t("clipboard.title")}
@@ -606,9 +606,9 @@ export function IslandHeader(props: IslandHeaderProps) {
         >
           <ClipboardList size={16} />
         </button>
-        <button type="button" className="icon-button" onClick={props.onOpenReminders} onMouseDown={handleControlMouseDown} aria-label={t("reminders.title")} title={t("reminders.title")} tabIndex={isExpandedChrome ? 0 : -1} data-no-drag><Bell size={17}/></button>
+        <button type="button" className={`icon-button${props.panelView.kind === "reminders" ? " is-active" : ""}`} onClick={props.onOpenReminders} onMouseDown={handleControlMouseDown} aria-label={t("reminders.title")} title={t("reminders.title")} tabIndex={isExpandedChrome ? 0 : -1} data-no-drag><Bell size={17}/></button>
         <button
-          className="icon-button"
+          className={`icon-button${props.panelView.kind === "history" ? " is-active" : ""}`}
           type="button"
           onClick={handleOpenHistory}
           aria-label={t("history.title")}

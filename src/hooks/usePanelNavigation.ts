@@ -174,6 +174,7 @@ export function usePanelNavigation({
     closeMenu();
     setNavDirection("forward");
     setPanelAnimKey((key) => key + 1);
+    ensureExpandedSettingsPresentation();
     setPanelView({ kind: "clipboard" });
     refreshClipboardHistory();
   }
@@ -186,6 +187,7 @@ export function usePanelNavigation({
     closeMenu();
     setNavDirection("forward");
     setPanelAnimKey((key) => key + 1);
+    ensureExpandedSettingsPresentation();
     setPanelView({ kind: "fileStation" });
   }
 
@@ -197,6 +199,7 @@ export function usePanelNavigation({
     closeMenu();
     setNavDirection("forward");
     setPanelAnimKey((key) => key + 1);
+    ensureExpandedSettingsPresentation();
     setPanelView({ kind: "history" });
   }
 
@@ -208,9 +211,7 @@ export function usePanelNavigation({
     closeMenu();
     setNavDirection("forward");
     setPanelAnimKey((key) => key + 1);
-    if (panelView.kind !== "settings") {
-      ensureExpandedSettingsPresentation();
-    }
+    ensureExpandedSettingsPresentation();
     setPanelView({ kind: "settings", page: "main" });
   }
 
@@ -233,6 +234,7 @@ export function usePanelNavigation({
     setHooksBackTarget(backTarget);
     setNavDirection("forward");
     setPanelAnimKey((key) => key + 1);
+    ensureExpandedSettingsPresentation();
     setPanelView({ kind: "settings", page: "hooks" });
   }
 

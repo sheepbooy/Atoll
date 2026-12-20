@@ -190,7 +190,6 @@
   border: none;
   border-radius: 3px;
   background-color: rgba(var(--heatmap-cell-color, 255, 255, 255), var(--heatmap-cell-intensity, 0.08));
-  image-rendering: pixelated;
   transition: background-color var(--duration-normal) var(--ease-out);
 }
 
@@ -198,7 +197,7 @@
 .token-heatmap-view.is-settled .token-heatmap-cell {
   animation: heatmap-cell-in var(--duration-normal) var(--ease-out) both;
   animation-delay: calc(
-    (var(--heat-row, 0) * 7 + var(--heat-col, 0)) * 8ms + 40ms
+    (var(--heat-col, 0) * 10ms) + (var(--heat-row, 0) * 14ms) + 30ms
   );
 }
 

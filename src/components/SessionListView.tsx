@@ -1,5 +1,8 @@
 import {
+  memo,
+  useCallback,
   useEffect,
+  useMemo,
   useRef,
   useState,
   CSSProperties,
@@ -52,6 +55,14 @@ export function sessionIdAtClientPoint(
   listEl: HTMLElement | null,
 ): string | null {
   if (!listEl) return null;
+  if (typeof document.elementFromPoint === "function") {
+    const hit = document.elementFromPoint(x, y);
+    if (hit) {
+      if (!listEl.contains(hit)) return null;
+      const item = (hit as HTMLElement).closest<HTMLElement>("[data-session-id]");
+      return item?.dataset.sessionId ?? null;
+    }
+  }
   for (const item of listEl.querySelectorAll<HTMLElement>("[data-session-id]")) {
     const rect = item.getBoundingClientRect();
     if (x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom) {
@@ -89,6 +100,202 @@ export function partitionSubagents(subagents: SubagentSummary[], limit: number) 
   return { visible, overflowCount, hidden: sorted.slice(limit) };
 }
 
+interface SessionItemRowProps {
+  session: SessionSummary;
+  sessionIndex: number;
+  isHovered: boolean;
+  activeRequest: PermissionRequest | null;
+  justResolved: boolean;
+  maxSubagentDisplay: number;
+  onSelectSession: (sessionId: string) => void;
+  onSelectSubagent: (sessionId: string, agentId: string) => void;
+  onArchiveSession: (sessionId: string) => void;
+  onArchiveCompletedSubagents: (sessionId: string) => void;
+  onPinSession: (sessionId: string, pinned: boolean) => void;
+  onViewSubagentList: (sessionId: string) => void;
+  onKeyDown: (event: ReactKeyboardEvent<HTMLDivElement>, sessionId: string) => void;
+}
+
+const SessionItemRow = memo(function SessionItemRow({
+  session,
+  sessionIndex,
+  isHovered,
+  activeRequest,
+  justResolved,
+  maxSubagentDisplay,
+  onSelectSession,
+  onSelectSubagent,
+  onArchiveSession,
+  onArchiveCompletedSubagents,
+  onPinSession,
+  onViewSubagentList,
+  onKeyDown,
+}: SessionItemRowProps) {
+  const { t } = useTranslation();
+  const sessionColor = getSessionColor(session.sessionId);
+  const subagents = session.activeSubagents;
+  const subagentPartition = useMemo(
+    () =>
+      subagents && subagents.length > 0
+        ? partitionSubagents(subagents, maxSubagentDisplay)
+        : null,
+    [subagents, maxSubagentDisplay],
+  );
+  const hasCompletedSubagents = useMemo(
+    () => Boolean(subagents?.some((sub) => Boolean(sub.completedAt))),
+    [subagents],
+  );
+
+  return (
+    <div
+      data-session-id={session.sessionId}
+      className={`session-item ${session.pinned ? "is-pinned" : ""} ${isHovered ? "is-hovered" : ""}`}
+      style={{ "--stagger-i": Math.min(sessionIndex, 8) } as CSSProperties}
+    >
+      <div
+        className="session-item-main"
+        role="button"
+        tabIndex={0}
+        onClick={() => onSelectSession(session.sessionId)}
+        onKeyDown={(event) => onKeyDown(event, session.sessionId)}
+      >
+        <div className="session-item-left">
+          <span className="session-clawd">
+            <AgentMascot
+              agent={session.agent}
+              instanceKey={session.sessionId}
+              size={30}
+              mood={deriveSessionMood(session, activeRequest, justResolved)}
+              accent={sessionColor.accent}
+              accentDark={sessionColor.accentDark}
+            />
+          </span>
+          <div className="session-item-info">
+            <span className="session-item-name">
+              {session.pinned ? <Pin size={10} className="pin-indicator" /> : null}
+              {sessionDisplayName(session.cwd, session.agent)}
+            </span>
+            <span className="session-item-meta">
+              {session.cwd}
+              <span className="meta-divider">·</span>
+              <span className={`session-agent-pill ${sessionColor.tone}`}>
+                {agentLabels[session.agent]}
+              </span>
+              <span className="meta-divider">·</span>
+              {timeAgo(session.lastActivity)}
+            </span>
+            {subagents && subagents.length > 0 && subagentPartition ? (
+              <div className="session-subagents">
+                <div className="session-subagents-chips">
+                  {subagentPartition.visible.map((sub) => {
+                    const subagentColor = getSubagentColor(sub.agentId);
+                    const subagentMood = getSubagentMood(sub.agentId, Boolean(sub.completedAt));
+                    return (
+                      <button
+                        key={sub.agentId}
+                        className={`subagent-chip ${subagentColor.tone} ${sub.completedAt ? "is-completed" : ""}`}
+                        type="button"
+                        title={
+                          sub.completedAt
+                            ? t("session.subagentDone", {
+                                agentType: sub.agentType,
+                              })
+                            : sub.agentType
+                        }
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onSelectSubagent(session.sessionId, sub.agentId);
+                        }}
+                      >
+                        <AgentMascot
+                          agent={session.agent}
+                          size={14}
+                          instanceKey={sub.agentId}
+                          activity={sub.completedAt ? "rest" : "working"}
+                          mood={subagentMood}
+                          accent={subagentColor.accent}
+                          accentDark={subagentColor.accentDark}
+                        />
+                        <span className="subagent-chip-label">{sub.agentType}</span>
+                        {sub.completedAt ? <Check size={10} /> : null}
+                      </button>
+                    );
+                  })}
+                  {subagentPartition.overflowCount > 0 ? (
+                    <span
+                      className="subagent-chip-overflow"
+                      title={subagentPartition.hidden.map((sub) => sub.agentType).join(", ")}
+                    >
+                      +{subagentPartition.overflowCount}
+                    </span>
+                  ) : null}
+                </div>
+                <div className="session-subagents-actions">
+                  {subagents.length >= 2 ? (
+                    <button
+                      type="button"
+                      className="subagent-view-all-btn"
+                      title={t("session.viewAllSubagents")}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onViewSubagentList(session.sessionId);
+                      }}
+                    >
+                      <Layers size={12} />
+                    </button>
+                  ) : null}
+                  <button
+                    type="button"
+                    className="subagent-bulk-archive-btn"
+                    title={t("session.archiveCompletedSubagents")}
+                    disabled={!hasCompletedSubagents}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onArchiveCompletedSubagents(session.sessionId);
+                    }}
+                  >
+                    <Archive size={12} />
+                  </button>
+                </div>
+              </div>
+            ) : null}
+          </div>
+        </div>
+        <div className="session-item-trail">
+          {session.pendingCount > 0 ? (
+            <span className="session-pending-badge">{session.pendingCount}</span>
+          ) : null}
+          <ChevronRight size={14} />
+        </div>
+      </div>
+      <div className="session-item-actions">
+        <button
+          type="button"
+          className="session-action-btn"
+          title={session.pinned ? t("session.unpin") : t("session.pin")}
+          onClick={(e) => {
+            e.stopPropagation();
+            onPinSession(session.sessionId, !session.pinned);
+          }}
+        >
+          {session.pinned ? <PinOff size={12} /> : <Pin size={12} />}
+        </button>
+        <button
+          type="button"
+          className="session-action-btn"
+          title={t("session.archive")}
+          onClick={(e) => {
+            e.stopPropagation();
+            onArchiveSession(session.sessionId);
+          }}
+        >
+          <Archive size={12} />
+        </button>
+      </div>
+    </div>
+  );
+});
+
 export function SessionListView({
   sessions,
   activeRequest,
@@ -108,7 +315,7 @@ export function SessionListView({
 
   useEffect(() => {
     if (!isExpanded) {
-      setHoveredSessionId(null);
+      setHoveredSessionId((prev) => (prev === null ? prev : null));
       return;
     }
 
@@ -116,11 +323,12 @@ export function SessionListView({
       onIslandHoverChanged(({ hovering, clientX, clientY }) => {
         if (!hovering || clientX == null || clientY == null) {
           if (!hovering) {
-            setHoveredSessionId(null);
+            setHoveredSessionId((prev) => (prev === null ? prev : null));
           }
           return;
         }
-        setHoveredSessionId(sessionIdAtClientPoint(clientX, clientY, listRef.current));
+        const next = sessionIdAtClientPoint(clientX, clientY, listRef.current);
+        setHoveredSessionId((prev) => (prev === next ? prev : next));
       }),
     );
 
@@ -129,19 +337,24 @@ export function SessionListView({
     };
   }, [isExpanded, sessions.length]);
 
-  function handleListPointerMove(event: ReactPointerEvent<HTMLDivElement>) {
+  const handleListPointerMove = useCallback((event: ReactPointerEvent<HTMLDivElement>) => {
     const item = (event.target as HTMLElement).closest<HTMLElement>("[data-session-id]");
-    setHoveredSessionId(item?.dataset.sessionId ?? null);
-  }
+    const next = item?.dataset.sessionId ?? null;
+    setHoveredSessionId((prev) => (prev === next ? prev : next));
+  }, []);
 
-  function handleSessionMainKeyDown(
-    event: ReactKeyboardEvent<HTMLDivElement>,
-    sessionId: string,
-  ) {
-    if (event.key !== "Enter" && event.key !== " ") return;
-    event.preventDefault();
-    onSelectSession(sessionId);
-  }
+  const handleListPointerLeave = useCallback(() => {
+    setHoveredSessionId((prev) => (prev === null ? prev : null));
+  }, []);
+
+  const handleSessionMainKeyDown = useCallback(
+    (event: ReactKeyboardEvent<HTMLDivElement>, sessionId: string) => {
+      if (event.key !== "Enter" && event.key !== " ") return;
+      event.preventDefault();
+      onSelectSession(sessionId);
+    },
+    [onSelectSession],
+  );
 
   return (
     <div className="session-list-view">
@@ -153,166 +366,26 @@ export function SessionListView({
         ref={listRef}
         className="session-list"
         onPointerMove={handleListPointerMove}
-        onPointerLeave={() => setHoveredSessionId(null)}
+        onPointerLeave={handleListPointerLeave}
       >
-        {sessions.map((session, sessionIndex) => {
-          const sessionColor = getSessionColor(session.sessionId);
-          const isHovered = hoveredSessionId === session.sessionId;
-          return (
-            <div
-              key={session.sessionId}
-              data-session-id={session.sessionId}
-              className={`session-item ${session.pinned ? "is-pinned" : ""} ${isHovered ? "is-hovered" : ""}`}
-              style={{ "--stagger-i": Math.min(sessionIndex, 8) } as CSSProperties}
-            >
-              <div
-                className="session-item-main"
-                role="button"
-                tabIndex={0}
-                onClick={() => onSelectSession(session.sessionId)}
-                onKeyDown={(event) => handleSessionMainKeyDown(event, session.sessionId)}
-              >
-                <div className="session-item-left">
-                  <span className="session-clawd">
-                    <AgentMascot
-                      agent={session.agent}
-                      instanceKey={session.sessionId}
-                      size={30}
-                      mood={deriveSessionMood(session, activeRequest, justResolved)}
-                      accent={sessionColor.accent}
-                      accentDark={sessionColor.accentDark}
-                    />
-                  </span>
-                  <div className="session-item-info">
-                    <span className="session-item-name">
-                      {session.pinned ? <Pin size={10} className="pin-indicator" /> : null}
-                      {sessionDisplayName(session.cwd, session.agent)}
-                    </span>
-                    <span className="session-item-meta">
-                      {session.cwd}
-                      <span className="meta-divider">·</span>
-                      <span className={`session-agent-pill ${sessionColor.tone}`}>
-                        {agentLabels[session.agent]}
-                      </span>
-                      <span className="meta-divider">·</span>
-                      {timeAgo(session.lastActivity)}
-                    </span>
-                    {session.activeSubagents && session.activeSubagents.length > 0 ? (
-                      <div className="session-subagents">
-                        {(() => {
-                          const { visible, overflowCount, hidden } = partitionSubagents(
-                            session.activeSubagents,
-                            maxSubagentDisplay,
-                          );
-                          const hasCompleted = session.activeSubagents.some((sub) => Boolean(sub.completedAt));
-                          return (
-                            <>
-                              <div className="session-subagents-chips">
-                                {visible.map((sub) => {
-                                  const subagentColor = getSubagentColor(sub.agentId);
-                                  const subagentMood = getSubagentMood(sub.agentId, Boolean(sub.completedAt));
-                                  return (
-                                    <button
-                                      key={sub.agentId}
-                                      className={`subagent-chip ${subagentColor.tone} ${sub.completedAt ? "is-completed" : ""}`}
-                                      type="button"
-                                      title={
-                                        sub.completedAt
-                                          ? t("session.subagentDone", {
-                                              agentType: sub.agentType,
-                                            })
-                                          : sub.agentType
-                                      }
-                                      onClick={(e) => {
-                                        e.stopPropagation();
-                                        onSelectSubagent(session.sessionId, sub.agentId);
-                                      }}
-                                    >
-                                      <AgentMascot
-                                        agent={session.agent}
-                                        size={14}
-                                        instanceKey={sub.agentId}
-                                        activity={sub.completedAt ? "rest" : "working"}
-                                        mood={subagentMood}
-                                        accent={subagentColor.accent}
-                                        accentDark={subagentColor.accentDark}
-                                      />
-                                      <span className="subagent-chip-label">{sub.agentType}</span>
-                                      {sub.completedAt ? <Check size={10} /> : null}
-                                    </button>
-                                  );
-                                })}
-                                {overflowCount > 0 ? (
-                                  <span
-                                    className="subagent-chip-overflow"
-                                    title={hidden.map((sub) => sub.agentType).join(", ")}
-                                  >
-                                    +{overflowCount}
-                                  </span>
-                                ) : null}
-                              </div>
-                              <div className="session-subagents-actions">
-                                {session.activeSubagents.length >= 2 ? (
-                                  <button
-                                    type="button"
-                                    className="subagent-view-all-btn"
-                                    title={t("session.viewAllSubagents")}
-                                    onClick={(e) => {
-                                      e.stopPropagation();
-                                      onViewSubagentList(session.sessionId);
-                                    }}
-                                  >
-                                    <Layers size={12} />
-                                  </button>
-                                ) : null}
-                                <button
-                                  type="button"
-                                  className="subagent-bulk-archive-btn"
-                                  title={t("session.archiveCompletedSubagents")}
-                                  disabled={!hasCompleted}
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    onArchiveCompletedSubagents(session.sessionId);
-                                  }}
-                                >
-                                  <Archive size={12} />
-                                </button>
-                              </div>
-                            </>
-                          );
-                        })()}
-                      </div>
-                    ) : null}
-                  </div>
-                </div>
-                <div className="session-item-trail">
-                  {session.pendingCount > 0 ? (
-                    <span className="session-pending-badge">{session.pendingCount}</span>
-                  ) : null}
-                  <ChevronRight size={14} />
-                </div>
-              </div>
-              <div className="session-item-actions">
-                <button
-                  type="button"
-                  className="session-action-btn"
-                  title={session.pinned ? t("session.unpin") : t("session.pin")}
-                  onClick={(e) => { e.stopPropagation(); onPinSession(session.sessionId, !session.pinned); }}
-                >
-                  {session.pinned ? <PinOff size={12} /> : <Pin size={12} />}
-                </button>
-                <button
-                  type="button"
-                  className="session-action-btn"
-                  title={t("session.archive")}
-                  onClick={(e) => { e.stopPropagation(); onArchiveSession(session.sessionId); }}
-                >
-                  <Archive size={12} />
-                </button>
-              </div>
-            </div>
-          );
-        })}
+        {sessions.map((session, sessionIndex) => (
+          <SessionItemRow
+            key={session.sessionId}
+            session={session}
+            sessionIndex={sessionIndex}
+            isHovered={hoveredSessionId === session.sessionId}
+            activeRequest={activeRequest}
+            justResolved={justResolved}
+            maxSubagentDisplay={maxSubagentDisplay}
+            onSelectSession={onSelectSession}
+            onSelectSubagent={onSelectSubagent}
+            onArchiveSession={onArchiveSession}
+            onArchiveCompletedSubagents={onArchiveCompletedSubagents}
+            onPinSession={onPinSession}
+            onViewSubagentList={onViewSubagentList}
+            onKeyDown={handleSessionMainKeyDown}
+          />
+        ))}
       </div>
     </div>
   );

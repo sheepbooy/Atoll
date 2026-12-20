@@ -165,6 +165,7 @@ pub fn set_island_window_frame_now(
     size: LogicalSize<f64>,
     scale_factor: f64,
     home: HomeWindowBounds,
+    _corner_reference_height: Option<f64>,
 ) -> tauri::Result<()> {
     // Read live geometry: a display change may occur during an animation.
     let live_edge = crate::lock_state(&window.state::<AppState>().home_bounds)
@@ -227,7 +228,7 @@ pub fn set_island_window_frame(
         window.set_size(size)?;
         return window.set_position(position);
     };
-    set_island_window_frame_now(window, position, size, scale_factor, home)
+    set_island_window_frame_now(window, position, size, scale_factor, home, None)
 }
 
 /// True when the user disabled window animations (client-area animation

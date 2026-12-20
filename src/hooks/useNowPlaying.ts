@@ -9,13 +9,14 @@ import {
   setArtworkBackdropEnabled,
 } from "../tauri";
 import { manageAsyncUnlisten } from "../asyncUnlisten";
-import { sampleArtworkIsDark } from "../artwork";
+import { prepareArtworkBackdrop } from "../artwork";
 
 export function useNowPlaying() {
   const [nowPlayingTrack, setNowPlayingTrack] = useState<NowPlayingTrack | null>(null);
   const [mediaCardEnabled, setMediaCardEnabledState] = useState(true);
   const [artworkBackdropEnabled, setArtworkBackdropEnabledState] = useState(false);
   const [artworkIsDark, setArtworkIsDark] = useState(false);
+  const [artworkWashUrl, setArtworkWashUrl] = useState<string | null>(null);
 
   useEffect(() => {
     let received = false;
@@ -39,13 +40,19 @@ export function useNowPlaying() {
     };
   }, []);
 
-  // Re-test backdrop luminance whenever the artwork changes.
+  // Re-test backdrop luminance and pre-bake blurred wash whenever artwork changes.
   useEffect(() => {
     const base64 = nowPlayingTrack?.artworkBase64;
-    if (!base64) return;
+    if (!base64) {
+      setArtworkWashUrl(null);
+      return;
+    }
     let cancelled = false;
-    sampleArtworkIsDark(base64).then((dark) => {
-      if (!cancelled) setArtworkIsDark(dark);
+    prepareArtworkBackdrop(base64).then(({ isDark, washUrl }) => {
+      if (!cancelled) {
+        setArtworkIsDark(isDark);
+        setArtworkWashUrl(washUrl);
+      }
     });
     return () => {
       cancelled = true;
@@ -67,6 +74,7 @@ export function useNowPlaying() {
     mediaCardEnabled,
     artworkBackdropEnabled,
     artworkIsDark,
+    artworkWashUrl,
     handleChangeMediaCardEnabled,
     handleChangeArtworkBackdropEnabled,
   };

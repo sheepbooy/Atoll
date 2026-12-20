@@ -1,4 +1,11 @@
 import {
+  CSSProperties,
+  useCallback,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
+import {
   useTranslation,
 } from "react-i18next";
 import {
@@ -37,8 +44,61 @@ export function AgentTabBar({
   onSelectAgent,
 }: AgentTabBarProps) {
   const { t } = useTranslation();
+  const barRef = useRef<HTMLDivElement>(null);
+  const tabRefs = useRef<Partial<Record<AgentKind, HTMLButtonElement | null>>>({});
+  const [indicator, setIndicator] = useState<{
+    x: number;
+    y: number;
+    width: number;
+    height: number;
+  } | null>(null);
 
-  if (agents.length === 0) {
+  const active = agents.length > 0 ? (selectedAgent ?? agents[0]) : null;
+  const agentsKey = agents.join(",");
+  const pendingKey = agents.map((agent) => pendingCountByAgent[agent] ?? 0).join(",");
+
+  const measureIndicator = useCallback(() => {
+    if (!showTabs || !active) {
+      setIndicator(null);
+      return;
+    }
+    const activeEl = tabRefs.current[active];
+    if (!activeEl || activeEl.offsetWidth <= 0 || activeEl.offsetHeight <= 0) {
+      setIndicator(null);
+      return;
+    }
+    const next = {
+      x: activeEl.offsetLeft,
+      y: activeEl.offsetTop,
+      width: activeEl.offsetWidth,
+      height: activeEl.offsetHeight,
+    };
+    setIndicator((prev) =>
+      prev &&
+      prev.x === next.x &&
+      prev.y === next.y &&
+      prev.width === next.width &&
+      prev.height === next.height
+        ? prev
+        : next,
+    );
+  }, [active, showTabs]);
+
+  useLayoutEffect(() => {
+    measureIndicator();
+  }, [measureIndicator, compact, agentsKey, pendingKey]);
+
+  useLayoutEffect(() => {
+    const bar = barRef.current;
+    if (!showTabs || !bar || typeof ResizeObserver === "undefined") {
+      return;
+    }
+    const observer = new ResizeObserver(() => measureIndicator());
+    observer.observe(bar);
+    return () => observer.disconnect();
+  }, [measureIndicator, showTabs]);
+
+  if (agents.length === 0 || !active) {
     return (
       <span className="agent-tabs-empty">
         {online ? t("header.listeningForAgents") : t("header.offline")}
@@ -46,7 +106,6 @@ export function AgentTabBar({
     );
   }
 
-  const active = selectedAgent ?? agents[0];
   if (!showTabs) {
     const pending = pendingCountByAgent[active] ?? 0;
     const mood: ClawdMood = pending > 0 ? "alert" : "calm";
@@ -68,7 +127,24 @@ export function AgentTabBar({
   }
 
   return (
-    <div className={`agent-tabbar${compact ? " is-compact" : ""}`} data-no-drag>
+    <div
+      ref={barRef}
+      className={`agent-tabbar${compact ? " is-compact" : ""}${indicator ? " has-indicator" : ""}`}
+      data-no-drag
+    >
+      {indicator ? (
+        <span
+          className={`agent-tab-indicator ${agentTone[active]}`}
+          aria-hidden="true"
+          style={
+            {
+              width: `${indicator.width}px`,
+              height: `${indicator.height}px`,
+              transform: `translate3d(${indicator.x}px, ${indicator.y}px, 0)`,
+            } as CSSProperties
+          }
+        />
+      ) : null}
       {agents.map((agent) => {
         const pending = pendingCountByAgent[agent] ?? 0;
         const isActive = agent === active;
@@ -76,6 +152,9 @@ export function AgentTabBar({
         return (
           <button
             key={agent}
+            ref={(el) => {
+              tabRefs.current[agent] = el;
+            }}
             type="button"
             className={`agent-tab ${isActive ? "is-active" : ""} ${agentTone[agent]}${compact ? " is-compact" : ""}`}
             onClick={() => onSelectAgent(agent)}

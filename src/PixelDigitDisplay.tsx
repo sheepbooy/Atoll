@@ -67,11 +67,7 @@ export function PixelDigitDisplay({
   return (
     <span className={`pixel-display pixel-display--${energy}`}>
       {cells.map((cell, index) => (
-        <PixelCell
-          key={`${index}-${cell.char}-${cell.changed ? cell.prevChar : ""}`}
-          cell={cell}
-          energy={energy}
-        />
+        <PixelCell key={index} cell={cell} energy={energy} />
       ))}
     </span>
   );
