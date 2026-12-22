@@ -16,6 +16,7 @@ import {
   Layers,
   Pin,
   PinOff,
+  Pencil,
 } from "lucide-react";
 import {
   useTranslation,
@@ -44,8 +45,9 @@ import {
 import {
   deriveSessionMood,
 } from "../riskAssess";
+import { RenameSession } from "./RenameSession";
+import { sessionTitle, readDraft } from "../sessionWorkspace";
 import {
-  sessionDisplayName,
   timeAgo,
 } from "../sessionDisplay";
 
@@ -132,6 +134,7 @@ const SessionItemRow = memo(function SessionItemRow({
   onKeyDown,
 }: SessionItemRowProps) {
   const { t } = useTranslation();
+  const [editing, setEditing] = useState(false);
   const sessionColor = getSessionColor(session.sessionId);
   const subagents = session.activeSubagents;
   const subagentPartition = useMemo(
@@ -146,6 +149,7 @@ const SessionItemRow = memo(function SessionItemRow({
     [subagents],
   );
 
+  if (editing) return <RenameSession session={session} done={() => setEditing(false)} />;
   return (
     <div
       data-session-id={session.sessionId}
@@ -173,7 +177,8 @@ const SessionItemRow = memo(function SessionItemRow({
           <div className="session-item-info">
             <span className="session-item-name">
               {session.pinned ? <Pin size={10} className="pin-indicator" /> : null}
-              {sessionDisplayName(session.cwd, session.agent)}
+              {sessionTitle(session)}
+              {readDraft(session) && <small className="draft-mark">{t("workspace.draft")}</small>}
             </span>
             <span className="session-item-meta">
               {session.cwd}
@@ -280,6 +285,8 @@ const SessionItemRow = memo(function SessionItemRow({
         </div>
       </div>
       <div className="session-item-actions">
+        <button type="button" className="session-action-btn" title={t("workspace.rename")}
+          onClick={() => setEditing(true)}><Pencil size={12} /></button>
         <button
           type="button"
           className="session-action-btn"

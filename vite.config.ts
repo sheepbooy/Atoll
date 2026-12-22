@@ -1,7 +1,17 @@
+import { existsSync, readFileSync } from "node:fs";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vitest/config";
 
+const { version } = JSON.parse(readFileSync("package.json", "utf8"));
+const notesPath = `scripts/release-notes/v${version}.md`;
+
 export default defineConfig({
+  define: {
+    __ATOLL_RELEASE__: JSON.stringify({
+      version,
+      notes: existsSync(notesPath) ? readFileSync(notesPath, "utf8") : "",
+    }),
+  },
   plugins: [react()],
   clearScreen: false,
   build: {

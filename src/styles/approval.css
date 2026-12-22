@@ -629,7 +629,7 @@
   min-width: 0;
 }
 
-.always-wrap .always-approve {
+.always-wrap .always-approve:not(.always-scope-toggle) {
   flex: 1;
   min-width: 0;
 }

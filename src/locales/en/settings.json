@@ -22,6 +22,11 @@
     "off": "Off"
   },
   "pages": {
+    "releaseNotesTitle": "Release notes",
+    "releaseNotesDesc": "See what changed in Atoll.",
+    "availableRelease": "Available · v{{version}}",
+    "installedRelease": "Installed · v{{version}}",
+    "noReleaseNotes": "No notes for this version.",
     "islandTitle": "Island appearance",
     "islandDesc": "Folded island size, compact indicator, and icon limits.",
     "mascotTitle": "Mascot",

@@ -1,3 +1,4 @@
+import { sessionTitle } from "../sessionWorkspace";
 import { useWindowsEdgeDrag } from "../hooks/useWindowsEdgeDrag";
 import { CompactReminder } from "./CompactReminder";
 import type { ReminderSnapshot } from "../tauri/reminders";
@@ -23,6 +24,7 @@ import {
   History,
   Inbox,
   Layers,
+  Columns3,
   Music,
   Power,
   RefreshCw,
@@ -57,6 +59,7 @@ import type { CompactHeaderLayout } from "../compactLayout";
 interface IslandHeaderProps {
   reminders?: ReminderSnapshot;
   reminderSmall?: boolean;
+  openBoard: () => void;
   onOpenReminders?: () => void;
   energySaving?: boolean;
   theater?: TheaterScene | null;
@@ -168,6 +171,7 @@ interface IslandHeaderProps {
   handleOpenSettings: () => void;
   updateDownloading: boolean;
   updateDownloadProgress: number;
+  offlineMode: boolean;
   updateChecking: boolean;
   handleInstallUpdate: () => void;
   handleCheckForUpdates: () => void;
@@ -352,7 +356,14 @@ export function IslandHeader(props: IslandHeaderProps) {
             ) : null}
           </>
         ) : showSessionNav ? (
-          <SessionSubviewBackButton onBack={navigateBack} />
+          <>
+            <SessionSubviewBackButton onBack={navigateBack} />
+            {panelView.kind === "session" && subviewSession && (
+              <strong className="session-detail-title" title={subviewSession.cwd}>{sessionTitle(subviewSession)}</strong>
+            )}
+          </>
+        ) : panelView.kind === "board" ? (
+          <SettingsPageNav onBack={navigateBack} backLabel={t("nav.back")} icon={<Columns3 size={14}/>} title={t("workspace.board")} />
         ) : panelView.kind === "reminders" ? (
           <SettingsPageNav onBack={navigateBack} backLabel={t("nav.back")} icon={<Bell size={14}/>} title={t("reminders.title")} />
         ) : panelView.kind === "clipboard" ? (
@@ -375,6 +386,13 @@ export function IslandHeader(props: IslandHeaderProps) {
             backLabel={t("nav.back")}
             icon={<History size={14} />}
             title={t("history.title")}
+          />
+        ) : panelView.kind === "settings" && panelView.page === "releaseNotes" ? (
+          <SettingsPageNav
+            onBack={navigateBackToSettingsMain}
+            backLabel={t("nav.settings")}
+            icon={<Sparkles size={14} />}
+            title={t("settings:pages.releaseNotesTitle")}
           />
         ) : panelView.kind === "settings" && panelView.page === "hooks" ? (
           <SettingsPageNav
@@ -585,6 +603,12 @@ export function IslandHeader(props: IslandHeaderProps) {
             onClick={handleOpenTokensFromCounter}
           />
         ) : null}
+        <button type="button" className={`icon-button${panelView.kind === "board" ? " is-active" : ""}`}
+          onClick={panelView.kind === "board" ? navigateBack : props.openBoard}
+          tabIndex={isExpandedChrome ? 0 : -1}
+          aria-label={t("workspace.board")} title={t("workspace.board")}>
+          <Columns3 size={16} />
+        </button>
         <button
           className={`icon-button header-stash-btn${stagedCount > 0 ? " has-stash" : ""}${props.panelView.kind === "fileStation" ? " is-active" : ""}`}
           type="button"
@@ -669,6 +693,10 @@ export function IslandHeader(props: IslandHeaderProps) {
                 {t("update.downloading", {
                   percent: Math.round(updateDownloadProgress * 100),
                 })}
+              </button>
+            ) : props.offlineMode ? (
+              <button type="button" role="menuitem" disabled>
+                <RefreshCw size={14} />{t("workspace.offline")}
               </button>
             ) : updateAvailable ? (
               <button

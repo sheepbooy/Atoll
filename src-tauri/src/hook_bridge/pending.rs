@@ -551,7 +551,14 @@ pub(crate) fn sync_tool_completion(
             ) {
                 eprintln!("Atoll token usage refresh failed: {error}");
             }
-            crate::turn_summary::note_tool_outcome(&app, session_id, &agent, &cwd, is_tool_failure);
+            crate::turn_summary::note_tool_outcome(
+                &app,
+                session_id,
+                &agent,
+                &cwd,
+                is_tool_failure,
+                &payload,
+            );
         }
     }
 

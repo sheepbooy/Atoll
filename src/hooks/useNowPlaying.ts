@@ -9,9 +9,11 @@ import {
   setArtworkBackdropEnabled,
 } from "../tauri";
 import { manageAsyncUnlisten } from "../asyncUnlisten";
+import { useReadingPrefs } from "../readingPrefs";
 import { prepareArtworkBackdrop } from "../artwork";
 
 export function useNowPlaying() {
+  const { blur, black } = useReadingPrefs();
   const [nowPlayingTrack, setNowPlayingTrack] = useState<NowPlayingTrack | null>(null);
   const [mediaCardEnabled, setMediaCardEnabledState] = useState(true);
   const [artworkBackdropEnabled, setArtworkBackdropEnabledState] = useState(false);
@@ -43,12 +45,12 @@ export function useNowPlaying() {
   // Re-test backdrop luminance and pre-bake blurred wash whenever artwork changes.
   useEffect(() => {
     const base64 = nowPlayingTrack?.artworkBase64;
-    if (!base64) {
+    if (!base64 || black || !artworkBackdropEnabled) {
       setArtworkWashUrl(null);
       return;
     }
     let cancelled = false;
-    prepareArtworkBackdrop(base64).then(({ isDark, washUrl }) => {
+    prepareArtworkBackdrop(base64, blur).then(({ isDark, washUrl }) => {
       if (!cancelled) {
         setArtworkIsDark(isDark);
         setArtworkWashUrl(washUrl);
@@ -57,7 +59,7 @@ export function useNowPlaying() {
     return () => {
       cancelled = true;
     };
-  }, [nowPlayingTrack?.artworkBase64]);
+  }, [nowPlayingTrack?.artworkBase64, blur, black, artworkBackdropEnabled]);
 
   const handleChangeMediaCardEnabled = useCallback((enabled: boolean) => {
     setMediaCardEnabledState(enabled);

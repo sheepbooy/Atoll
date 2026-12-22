@@ -27,6 +27,15 @@ fn codex_transcript_reader_keeps_last_messages_without_full_history() {
 
     assert_eq!(messages.len(), TRANSCRIPT_MAX_MESSAGES);
     assert_eq!(messages[0].content, "message 25");
+    let older = read_jsonl_messages_cached(&state, &transcript_path, None, 100).unwrap();
+    assert_eq!(older.len(), 75);
+    assert_eq!(older[0].content, "message 0");
+    assert_eq!(
+        read_transcript_messages_cached(&state, &transcript_path)
+            .unwrap()
+            .len(),
+        50
+    );
     assert_eq!(messages[TRANSCRIPT_MAX_MESSAGES - 1].content, "message 74");
 
     let _ = std::fs::remove_dir_all(dir);

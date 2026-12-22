@@ -37,6 +37,9 @@ import type { SalarySettings } from "../salarySettings";
 import type { ModelPricingEntry, pricingRateMap } from "../pricing";
 import type { TokenUsage } from "../tauri/types";
 import type { AppLanguage } from "../i18n";
+import type { ObservedTurn } from "../sessionWorkspace";
+const TaskBoard = lazy(() => import("./TaskBoard"));
+const ReleaseNotesView = lazy(() => import("./ReleaseNotesView"));
 const ApprovalHistoryView = lazy(() =>
   import("../ApprovalHistoryView").then((m) => ({ default: m.ApprovalHistoryView })),
 );
@@ -120,6 +123,9 @@ interface IslandPanelRouterProps {
   panelView: PanelView;
   sessions: SessionSummary[];
   sessionRequests: PermissionRequest[];
+  turns: ObservedTurn[];
+  working: ReadonlySet<string>;
+  reviewFor: (session: SessionSummary) => (() => void) | undefined;
   navigationSeqRef: { current: number };
   setPanelView: (view: PanelView) => void;
   applySnapshot: (snapshot: IslandSnapshot, options?: { mergeHookHealth?: boolean }) => void;
@@ -277,8 +283,9 @@ interface IslandPanelRouterProps {
   handleOpenHooksFromSettings: () => void;
   handleOpenTokensFromSettings: () => void;
   handleOpenUsageFromSettings: () => void;
+  availableRelease?: { version: string; notes?: string };
   openSettingsSubpage: (
-    page: "sessions" | "media" | "bluetooth" | "island" | "clipboard" | "mascot" | "notifications" | "shortcuts" | "rules",
+    page: Exclude<SettingsPage, "main" | "hooks" | "tokens" | "usage">,
   ) => void;
   settingsTodayLabel: string;
   usageDisplaySummary: string;
@@ -596,6 +603,13 @@ export function IslandPanelRouter(props: IslandPanelRouterProps) {
       ? subviewSession?.activeSubagents?.find((sub) => sub.agentId === panelView.agentId)
       : undefined;
 
+  if (panelView.kind === "board") {
+    return <Suspense fallback={null}>
+      <TaskBoard sessions={sessions} working={props.working} turns={props.turns} rates={pricingRates}
+        onOpen={navigateToSession} reviewFor={props.reviewFor} />
+    </Suspense>;
+  }
+
   if (panelView.kind === "subagent") {
     if (!subviewSubagent) {
       return null;
@@ -642,6 +656,8 @@ export function IslandPanelRouter(props: IslandPanelRouterProps) {
         sessionId={panelView.sessionId}
         transcriptPath={session?.transcriptPath ?? null}
         requests={sessionRequests}
+        sessions={sessions}
+        onOpen={navigateToSession}
         agent={session?.agent ?? "cursor"}
       />
     );
@@ -721,6 +737,14 @@ export function IslandPanelRouter(props: IslandPanelRouterProps) {
   }
 
   if (panelView.kind === "settings") {
+    if (panelView.page === "releaseNotes") {
+      return (
+        <Suspense fallback={null}>
+          <ReleaseNotesView available={props.availableRelease} />
+        </Suspense>
+      );
+    }
+
     if (panelView.page === "hooks") {
       return (
         <HooksView
@@ -915,6 +939,8 @@ export function IslandPanelRouter(props: IslandPanelRouterProps) {
           onOpenHooks={handleOpenHooksFromSettings}
           onOpenTokens={handleOpenTokensFromSettings}
           onOpenUsage={handleOpenUsageFromSettings}
+          onOpenReleaseNotes={() => openSettingsSubpage("releaseNotes")}
+          availableVersion={props.availableRelease?.version}
           onOpenIsland={() => openSettingsSubpage("island")}
           onOpenMedia={() => openSettingsSubpage("media")}
           onOpenBluetooth={() => openSettingsSubpage("bluetooth")}

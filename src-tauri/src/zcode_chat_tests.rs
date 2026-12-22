@@ -92,7 +92,7 @@ fn reads_zcode_chat_from_sqlite() {
         ],
     );
 
-    let messages = read_zcode_chat_messages(SESSION).expect("read chat");
+    let messages = read_zcode_chat_messages(SESSION, TRANSCRIPT_MAX_MESSAGES).expect("read chat");
     assert_eq!(messages.len(), 4);
     assert_eq!(messages[0].role, "user");
     assert_eq!(messages[0].content, "帮我看看这个文件");
@@ -111,12 +111,13 @@ fn reads_zcode_chat_from_sqlite() {
     );
 
     // Other sessions stay isolated; invalid ids are rejected before I/O.
-    assert!(
-        read_zcode_chat_messages("sess_ffffffff-ffff-4fff-8fff-ffffffffffff")
-            .expect("unknown session reads empty")
-            .is_empty()
-    );
-    assert!(read_zcode_chat_messages("../escape").is_err());
+    assert!(read_zcode_chat_messages(
+        "sess_ffffffff-ffff-4fff-8fff-ffffffffffff",
+        TRANSCRIPT_MAX_MESSAGES
+    )
+    .expect("unknown session reads empty")
+    .is_empty());
+    assert!(read_zcode_chat_messages("../escape", TRANSCRIPT_MAX_MESSAGES).is_err());
 }
 
 #[test]
@@ -135,7 +136,7 @@ fn zcode_chat_keeps_only_the_newest_messages() {
         .collect();
     write_zcode_db(&home.home, SESSION, &messages);
 
-    let read = read_zcode_chat_messages(SESSION).expect("read chat");
+    let read = read_zcode_chat_messages(SESSION, TRANSCRIPT_MAX_MESSAGES).expect("read chat");
     assert_eq!(read.len(), TRANSCRIPT_MAX_MESSAGES);
     assert_eq!(
         read[0].content,
@@ -151,7 +152,8 @@ fn zcode_chat_keeps_only_the_newest_messages() {
 fn zcode_chat_errors_without_database() {
     let _env_lock = TOKEN_HISTORY_ENV_LOCK.lock().expect("env lock");
     let _home = HomeGuard::new("chat-missing-db");
-    let error = read_zcode_chat_messages(SESSION).expect_err("no db fixture");
+    let error =
+        read_zcode_chat_messages(SESSION, TRANSCRIPT_MAX_MESSAGES).expect_err("no db fixture");
     assert!(error.contains("ZCode database"), "{error}");
 }
 

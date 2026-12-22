@@ -153,3 +153,8 @@ pub(crate) fn get_clipboard_entry_thumbnail(
     }
     clipboard_history::read_thumbnail_data_url(&id)
 }
+
+#[tauri::command]
+pub(crate) async fn copy_workspace_text(app: AppHandle, text: String) -> bool {
+    crate::write_clipboard_payload(&app, &clipboard_history::ClipboardPayload::Text(text))
+}

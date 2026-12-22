@@ -13,6 +13,7 @@ import {
 } from "./compactLayout";
 import {
   type FoldedIslandSize,
+  type PanelView,
 } from "./appTypes";
 
 // Keep in sync with NOTCH_BAND_HEIGHT in src-tauri/src/state.rs.
@@ -157,6 +158,11 @@ export function resolveCollapsedMode(
     return hasLyrics || hasBatteryRing ? "compact" : "dormant";
   }
   return "compact";
+}
+
+/** Native expandedSettings selects the large window preset, including chat. */
+export function usesLargePanel(view: PanelView): boolean {
+  return view.kind !== "home" && view.kind !== "subagentList";
 }
 
 export function expandedPresentationKey(

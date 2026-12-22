@@ -318,7 +318,8 @@
   inset: -64px;
   background-size: cover;
   background-position: center;
-  filter: blur(52px) saturate(1.4) brightness(0.78);
+  filter: blur(var(--art-blur,52px)) saturate(1.4);
+  opacity: var(--art-opacity, .78);
 }
 
 /* Offscreen canvas pre-baked wash eliminates live CSS blur rasterization during
@@ -326,7 +327,7 @@
 .island-artwork-backdrop.is-prebaked .island-artwork-backdrop-img {
   inset: 0;
   filter: none;
-  opacity: 0.78;
+  opacity: var(--art-opacity, .78);
 }
 
 /* Faint sharper ghost of the artwork over the wash — the depth cue that
@@ -340,7 +341,7 @@
   background-size: auto 100%;
   background-position: right center;
   filter: blur(9px) brightness(0.9);
-  opacity: 0.26;
+  opacity: calc(var(--art-opacity, .78) * .33);
   -webkit-mask-image: linear-gradient(90deg, transparent, rgba(0, 0, 0, 0.9) 40%);
   mask-image: linear-gradient(90deg, transparent, rgba(0, 0, 0, 0.9) 40%);
 }
@@ -359,16 +360,17 @@
 /* Dark covers: lift the wash, ease the vignette, lean on the ghost layer so
    the backdrop keeps structure instead of collapsing into a black slab. */
 .island-artwork-backdrop.is-dark-art .island-artwork-backdrop-img {
-  filter: blur(52px) saturate(1.45) brightness(0.85);
+  filter: blur(var(--art-blur,52px)) saturate(1.45);
+  opacity: var(--art-opacity, .85);
 }
 
 .island-artwork-backdrop.is-dark-art.is-prebaked .island-artwork-backdrop-img {
   filter: none;
-  opacity: 0.85;
+  opacity: var(--art-opacity, .85);
 }
 
 .island-artwork-backdrop.is-dark-art .island-artwork-backdrop-ghost {
-  opacity: 0.3;
+  opacity: calc(var(--art-opacity, .78) * .38);
 }
 
 .island-artwork-backdrop.is-dark-art .island-artwork-backdrop-scrim {
@@ -1009,6 +1011,21 @@
   width: 100%;
 }
 
+:root:not(.has-notch) .is-expanded .header-agent-tabs {
+  right: var(--header-token-inset);
+  container-type: inline-size;
+}
+
+@container (max-width: 255px) {
+  .header-agent-tabs .agent-tabbar { gap: 4px; }
+  .header-agent-tabs .agent-tab { gap: 4px; padding: 0 6px; }
+  .header-agent-tabs .agent-tab:not(.is-active) .agent-tab-label { display: none; }
+}
+
+@container (max-width: 175px) {
+  .header-agent-tabs .agent-tab { gap: 3px; padding: 0 4px; }
+}
+
 /* Smooth content crossfade during phase transitions so content doesn't
    flash inside a still-growing window (especially dormant → expanded). */
 .is-opening.is-dormant .header-main,
@@ -1389,3 +1406,15 @@
 
 .island.is-energy-saving .compact-session-dot:not(.agent-theater-actor) { animation: none; }
 .island.is-energy-saving .agent-tab-indicator { transition: none; }
+
+/* Keep the album colour visible behind reading views, including bright covers. */
+.island[data-panel][data-artwork] {
+  --text-secondary: #e6e5e1;
+  --text-tertiary: #d7d7d5;
+  --text-muted: #cdced2;
+  --text-faint: #bec0c6;
+}
+
+.island[data-panel][data-artwork] .island-artwork-backdrop-scrim {
+  background-color: rgba(6, 8, 14, 0.73);
+}

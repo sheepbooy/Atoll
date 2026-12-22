@@ -36,6 +36,7 @@ import {
   applyWindowMetrics,
   compactPresentationKey,
   expandedPresentationKey,
+  usesLargePanel,
   microPresentationWidth,
   shouldRestInMicro,
   shouldUseMicroIsland,
@@ -242,12 +243,7 @@ export function useIslandPresentation({
 
   // FSM-aware pre-step shared by large-panel openers in usePanelNavigation.
   function ensureExpandedSettingsPresentation() {
-    const isLargePanel =
-      panelViewRef.current.kind === "settings" ||
-      panelViewRef.current.kind === "clipboard" ||
-      panelViewRef.current.kind === "fileStation" ||
-      panelViewRef.current.kind === "history" ||
-      panelViewRef.current.kind === "reminders";
+    const isLargePanel = usesLargePanel(panelViewRef.current);
     if (phaseRef.current === "expanded" && !isLargePanel) {
       const previousKey = lastNativePresentationKeyRef.current;
       lastNativePresentationKeyRef.current = expandedPresentationKey(false, false, true);
@@ -651,11 +647,7 @@ export function useIslandPresentation({
       snapshotRef.current.pendingCount === 0 &&
       snapshotRef.current.sessions.length === 0;
     const planExpanded = snapshotHasPlanPending(snapshotRef.current);
-    const settingsExpanded =
-      panelViewRef.current.kind === "settings" ||
-      panelViewRef.current.kind === "clipboard" ||
-      panelViewRef.current.kind === "fileStation" ||
-      panelViewRef.current.kind === "history" || panelViewRef.current.kind === "reminders";
+    const settingsExpanded = usesLargePanel(panelViewRef.current);
     lastNativePresentationKeyRef.current = expandedPresentationKey(
       idleExpanded,
       planExpanded && !settingsExpanded,

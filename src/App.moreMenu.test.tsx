@@ -126,6 +126,7 @@ describe("App", () => {
     appUpdateBridge.checkAppUpdate.mockResolvedValue({
       status: "available",
       version: "0.2.0",
+      notes: "### Improvements\n- **New features** ![remote](https://example.org/test.png)",
     });
     bridge.getSnapshot.mockResolvedValue({
       online: true,
@@ -137,6 +138,8 @@ describe("App", () => {
     });
     vi.useFakeTimers();
     const { container } = render(<App />);
+    // The startup timer is armed only after the offline preference resolves.
+    await act(async () => {});
 
     await act(async () => {
       await vi.advanceTimersByTimeAsync(3_000);
@@ -151,6 +154,12 @@ describe("App", () => {
     expect(
       screen.getByRole("button", { name: /More options/i }).classList.contains("has-update"),
     ).toBe(true);
+    fireEvent.click(screen.getByRole("menuitem", { name: "Settings" }));
+    fireEvent.click(await screen.findByRole("button", { name: /Release notes/i }));
+    expect(await screen.findByRole("heading", { name: "Available · v0.2.0" })).toBeInTheDocument();
+    expect(screen.getByText("New features").tagName).toBe("STRONG");
+    expect(container.querySelector(".release-notes-body img")).toBeNull();
+    expect(appUpdateBridge.installAppUpdate).not.toHaveBeenCalled();
   });
 
   it("shows an up-to-date notice after manual update check", async () => {

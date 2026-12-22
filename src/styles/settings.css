@@ -326,8 +326,8 @@
 
 .settings-card-desc {
   color: var(--text-muted);
-  font-size: 10.5px;
-  line-height: 1.45;
+  font-size: 11.5px;
+  line-height: 1.5;
 }
 
 .settings-toggle {
@@ -693,9 +693,8 @@
   display: flex;
   justify-content: space-between;
   color: var(--text-muted);
-  font-size: 9.5px;
+  font-size: 10.5px;
   font-variant-numeric: tabular-nums;
-  opacity: 0.6;
 }
 
 .settings-slider {
@@ -852,3 +851,27 @@
   border-top: 1px solid var(--border-subtle);
 }
 
+.island[data-panel="settings"]:not([data-artwork]) {
+  --text-muted: #a6a6a9;
+}
+
+.release-notes-body {
+  color: var(--text-secondary);
+  font-size: 12.5px;
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.release-notes-body h3 {
+  margin: 12px 0 6px;
+  color: var(--accent-cyan);
+  font-size: 14px;
+}
+
+.release-notes-body h3:first-child { margin-top: 0; }
+.release-notes-body ul { padding-left: 19px; margin: 0; }
+.release-notes-body li { margin-bottom: 8px; }
+.release-notes-body strong { color: var(--text-primary); }
+.release-notes-body pre { white-space: pre-wrap; }

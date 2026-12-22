@@ -1,3 +1,4 @@
+import { ApprovalContext } from "./ApprovalContext";
 import {
   useEffect,
   useMemo,
@@ -332,6 +333,7 @@ export function ApprovalCard({
           <FolderClosed size={11} />
           <span className="cwd-path">{request.cwd}</span>
         </div>
+        {session && <ApprovalContext key={request.id} session={session}/>}
       </div>
 
       <div className="approval-footer stagger-child" style={{ "--stagger-i": 1 } as CSSProperties}>

@@ -163,10 +163,6 @@
 
 /* Subview: panel content sits below the menu-bar row (same as home) */
 .is-subview .island-panel {
-  height: calc(100% - var(--compact-height));
-}
-
-.tauri-runtime .is-subview .island-panel {
   top: var(--compact-height);
   height: calc(100% - var(--compact-height));
 }

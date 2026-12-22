@@ -32,6 +32,12 @@ pub(crate) struct ChatMessage {
 }
 
 pub(crate) const TRANSCRIPT_MAX_MESSAGES: usize = 50;
+fn history_limit(limit: Option<usize>) -> usize {
+    limit
+        .unwrap_or(TRANSCRIPT_MAX_MESSAGES)
+        .clamp(TRANSCRIPT_MAX_MESSAGES, 300)
+}
+
 pub(crate) const TRANSCRIPT_CACHE_MAX_ENTRIES: usize = 128;
 pub(crate) const TRANSCRIPT_INITIAL_TAIL_BYTES: u64 = 8 * 1024 * 1024;
 pub(crate) const TRANSCRIPT_MESSAGE_MAX_CHARS: usize = 64 * 1024;
@@ -40,6 +46,7 @@ pub(crate) const TRANSCRIPT_EXTENSIONS: &[&str] = &["jsonl", "json"];
 
 #[derive(Clone)]
 pub(crate) struct TranscriptCacheEntry {
+    limit: usize,
     pub(crate) file_len: u64,
     pub(crate) modified: Option<std::time::SystemTime>,
     pub(crate) read_offset: u64,
@@ -169,9 +176,13 @@ pub(crate) fn validate_trusted_transcript_path(
     Err("Transcript path is not associated with a known session".into())
 }
 
-pub(crate) fn push_transcript_message(messages: &mut VecDeque<ChatMessage>, message: ChatMessage) {
+pub(crate) fn push_transcript_message(
+    messages: &mut VecDeque<ChatMessage>,
+    message: ChatMessage,
+    limit: usize,
+) {
     messages.push_back(message);
-    if messages.len() > TRANSCRIPT_MAX_MESSAGES {
+    if messages.len() > limit {
         messages.pop_front();
     }
 }
@@ -255,23 +266,25 @@ pub(crate) fn parse_transcript_bytes(entry: &mut TranscriptCacheEntry, bytes: &[
         .unwrap_or(0);
     for line in String::from_utf8_lossy(&combined[..complete_len]).lines() {
         if let Some(message) = parse_transcript_line(entry.format, line) {
-            push_transcript_message(&mut entry.messages, message);
+            push_transcript_message(&mut entry.messages, message, entry.limit);
         }
     }
     entry.carry = combined[complete_len..].to_vec();
 }
 
+#[cfg(test)]
 pub(crate) fn read_transcript_messages_cached(
     state: &AppState,
     transcript_path: &Path,
 ) -> Result<Vec<ChatMessage>, String> {
-    read_jsonl_messages_cached(state, transcript_path, None)
+    read_jsonl_messages_cached(state, transcript_path, None, TRANSCRIPT_MAX_MESSAGES)
 }
 
-fn read_jsonl_messages_cached(
+pub(crate) fn read_jsonl_messages_cached(
     state: &AppState,
     transcript_path: &Path,
     format_hint: Option<transcript::TranscriptFormat>,
+    limit: usize,
 ) -> Result<Vec<ChatMessage>, String> {
     use std::io::{Read, Seek, SeekFrom};
 
@@ -284,7 +297,9 @@ fn read_jsonl_messages_cached(
         .lock()
         .ok()
         .and_then(|mut cache| cache.touch(transcript_path))
-        .filter(|entry| format_hint.is_none_or(|format| entry.format == format));
+        .filter(|entry| {
+            entry.limit == limit && format_hint.is_none_or(|format| entry.format == format)
+        });
 
     if let Some(entry) = cached.as_ref() {
         if entry.file_len == file_len && entry.read_offset >= file_len && entry.modified == modified
@@ -330,6 +345,7 @@ fn read_jsonl_messages_cached(
         cached.unwrap()
     } else {
         TranscriptCacheEntry {
+            limit,
             file_len,
             modified,
             read_offset: start,
@@ -343,7 +359,7 @@ fn read_jsonl_messages_cached(
     if next_offset >= file_len && !entry.carry.is_empty() {
         let final_line = String::from_utf8_lossy(&entry.carry).into_owned();
         if let Some(message) = parse_transcript_line(entry.format, &final_line) {
-            push_transcript_message(&mut entry.messages, message);
+            push_transcript_message(&mut entry.messages, message, entry.limit);
             entry.carry.clear();
         }
     }
@@ -441,10 +457,12 @@ pub(crate) fn persist_session_transcript_path(state: &AppState, session_id: &str
 pub(crate) async fn get_session_transcript(
     app: AppHandle,
     transcript_path: String,
+    limit: Option<usize>,
 ) -> Result<Vec<ChatMessage>, String> {
+    let limit = history_limit(limit);
     tauri::async_runtime::spawn_blocking(move || {
         if let Some(session_id) = parse_zcode_db_session_path(&transcript_path) {
-            let result = read_zcode_chat_messages(session_id);
+            let result = read_zcode_chat_messages(session_id, limit);
             if let Err(error) = &result {
                 eprintln!("Atoll chat read failed for {session_id}: {error}");
             }
@@ -455,7 +473,7 @@ pub(crate) async fn get_session_transcript(
         if let Err(error) = &canonical {
             eprintln!("Atoll transcript path rejected ({transcript_path}): {error}");
         }
-        read_transcript_messages_cached(&state, &canonical?)
+        read_jsonl_messages_cached(&state, &canonical?, None, limit)
     })
     .await
     .map_err(|error| error.to_string())?
@@ -465,7 +483,9 @@ pub(crate) async fn get_session_transcript(
 pub(crate) async fn get_session_chat(
     app: AppHandle,
     session_id: String,
+    limit: Option<usize>,
 ) -> Result<Vec<ChatMessage>, String> {
+    let limit = history_limit(limit);
     tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<AppState>();
         let agent = lock_state(&state.known_sessions)
@@ -479,9 +499,9 @@ pub(crate) async fn get_session_chat(
         });
         match agent {
             Some(AgentKind::Antigravity) => {
-                return agent_logs::read_antigravity_chat(&state, &session_id)
+                return agent_logs::read_antigravity_chat(&state, &session_id, limit)
             }
-            Some(AgentKind::Dsh) => return agent_logs::read_dsh_chat(&state, &session_id),
+            Some(AgentKind::Dsh) => return agent_logs::read_dsh_chat(&state, &session_id, limit),
             _ => {}
         }
         let requests = lock_state(&state.requests).clone();
@@ -491,7 +511,7 @@ pub(crate) async fn get_session_chat(
                 format!("No transcript found for session {session_id}")
             })?;
         if let Some(session_id) = parse_zcode_db_session_path(&path) {
-            let result = read_zcode_chat_messages(session_id);
+            let result = read_zcode_chat_messages(session_id, limit);
             if let Err(error) = &result {
                 eprintln!("Atoll chat read failed for {session_id}: {error}");
             }
@@ -500,7 +520,7 @@ pub(crate) async fn get_session_chat(
         persist_session_transcript_path(&state, &session_id, &path);
         let canonical = std::fs::canonicalize(&path)
             .map_err(|error| format!("Cannot resolve transcript path: {error}"))?;
-        read_transcript_messages_cached(&state, &canonical)
+        read_jsonl_messages_cached(&state, &canonical, None, limit)
     })
     .await
     .map_err(|error| error.to_string())?
@@ -615,8 +635,11 @@ pub(crate) fn zcode_db_path() -> Option<std::path::PathBuf> {
 /// row carries the role; its ordered `part` rows hold text, reasoning, and
 /// tool-call content. Only user-visible text and tool calls become chat
 /// bubbles — reasoning traces and synthetic system reminders are skipped,
-/// and only the newest TRANSCRIPT_MAX_MESSAGES bubbles are returned.
-pub(crate) fn read_zcode_chat_messages(session_id: &str) -> Result<Vec<ChatMessage>, String> {
+/// and only the requested tail of bubbles are returned.
+pub(crate) fn read_zcode_chat_messages(
+    session_id: &str,
+    limit: usize,
+) -> Result<Vec<ChatMessage>, String> {
     if !is_safe_zcode_session_id(session_id) {
         return Err("Invalid ZCode session id".to_string());
     }
@@ -712,8 +735,8 @@ pub(crate) fn read_zcode_chat_messages(session_id: &str) -> Result<Vec<ChatMessa
     }
     flush_zcode_chat_message(&mut messages, &current_role, &current_content);
 
-    if messages.len() > TRANSCRIPT_MAX_MESSAGES {
-        let keep = messages.len() - TRANSCRIPT_MAX_MESSAGES;
+    if messages.len() > limit {
+        let keep = messages.len() - limit;
         messages.drain(..keep);
     }
 

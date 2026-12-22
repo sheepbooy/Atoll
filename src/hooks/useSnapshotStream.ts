@@ -17,6 +17,7 @@ import {
 import { manageAsyncUnlisten } from "../asyncUnlisten";
 import { mergeHookHealthPreferReady } from "../hookHealth";
 import { isPlanModeCommand, snapshotHasPlanPending } from "../planMode";
+import { usesLargePanel } from "../islandLayout";
 import type { PanelView } from "../appTypes";
 import type { PresentationPhase } from "../islandPresentation";
 
@@ -207,11 +208,7 @@ export function useSnapshotStream({
             snapshotRef.current.pendingCount === 0 &&
             snapshotRef.current.sessions.length === 0;
           const planExpanded = snapshotHasPlanPending(snapshotRef.current);
-          const settingsExpanded =
-            panelViewRef.current.kind === "settings" ||
-            panelViewRef.current.kind === "clipboard" ||
-            panelViewRef.current.kind === "fileStation" ||
-            panelViewRef.current.kind === "history";
+          const settingsExpanded = usesLargePanel(panelViewRef.current);
           await setIslandPresentation({
             mode: "expanded",
             compactWidth: collapsedWindowWidthRef.current,

@@ -1,7 +1,7 @@
 // Pure derivation of the island's chrome state: which pieces are visible for
 // the current phase/panel/layout combination, plus the derived subview rows
 // and panel glow. Extracted verbatim from App.tsx.
-import { collapsedBandHeight } from "./islandLayout";
+import { collapsedBandHeight, usesLargePanel } from "./islandLayout";
 import { PANEL_GLOW } from "./agents";
 import type { NotchMetrics } from "./tauri";
 import type { AgentKind, PanelView } from "./appTypes";
@@ -124,12 +124,7 @@ export function deriveIslandChromeFlags({
     panelView.kind === "home" &&
     sessions.length === 0 &&
     pendingCount === 0;
-  const isSettingsExpanded =
-    isExpandedChrome &&
-    (panelView.kind === "settings" ||
-      panelView.kind === "clipboard" ||
-      panelView.kind === "fileStation" ||
-      panelView.kind === "history" || panelView.kind === "reminders");
+  const isSettingsExpanded = isExpandedChrome && usesLargePanel(panelView);
   const nativeExpandedPlan = isPlanExpanded && !isSettingsExpanded;
   const nativeExpandedSettings = isSettingsExpanded;
   const isSubview = isExpandedChrome && panelView.kind !== "home";

@@ -8,7 +8,7 @@ const WASH_SIZE = 128;
 
 // Pre-compute mean luminance and a softly blurred, saturated wash off-screen
 // so runtime backdrop transitions avoid live CSS filter rasterization costs.
-export function prepareArtworkBackdrop(base64: string): Promise<PreparedArtworkBackdrop> {
+export function prepareArtworkBackdrop(base64: string, blur = 14): Promise<PreparedArtworkBackdrop> {
   return new Promise((resolve) => {
     const img = new Image();
     img.onload = () => {
@@ -35,12 +35,10 @@ export function prepareArtworkBackdrop(base64: string): Promise<PreparedArtworkB
           washCanvas.width = WASH_SIZE;
           washCanvas.height = WASH_SIZE;
           const washCtx = washCanvas.getContext("2d");
-          if (washCtx) {
+          if (washCtx && "filter" in washCtx) {
             washCtx.imageSmoothingEnabled = true;
             washCtx.imageSmoothingQuality = "high";
-            if ("filter" in washCtx) {
-              washCtx.filter = "blur(14px) saturate(1.45)";
-            }
+            washCtx.filter = `blur(${blur}px) saturate(1.45)`;
             // Overscan past canvas edges so blurred borders never darken with alpha bleed.
             washCtx.drawImage(sampleCanvas, -24, -24, WASH_SIZE + 48, WASH_SIZE + 48);
             washUrl = washCanvas.toDataURL("image/jpeg", 0.82);

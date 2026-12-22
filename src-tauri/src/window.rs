@@ -162,6 +162,7 @@ pub(crate) async fn set_island_presentation(
     expanded_idle: Option<bool>,
     expanded_plan: Option<bool>,
     expanded_settings: Option<bool>,
+    panel_height: Option<f64>,
     animate: Option<bool>,
     snap: Option<bool>,
     duration_ms: Option<u64>,
@@ -189,6 +190,12 @@ pub(crate) async fn set_island_presentation(
     // the island jumps straight to its target presentation.
     state.shape_pulse_generation.fetch_add(1, Ordering::SeqCst);
     let transition_id = transition_id.unwrap_or(0);
+    let panel_height = expanded_settings.unwrap_or(false).then(|| {
+        panel_height
+            .filter(|n| n.is_finite())
+            .unwrap_or(EXPANDED_SETTINGS_WINDOW_HEIGHT)
+            .clamp(420.0, 900.0)
+    });
     let reduced_motion = platform::prefers_reduced_motion();
     if animate == Some(false) || reduced_motion {
         if snap == Some(true) || reduced_motion {
@@ -214,7 +221,6 @@ pub(crate) async fn set_island_presentation(
             );
             let expanded_idle = expanded_idle.unwrap_or(false);
             let expanded_plan = expanded_plan.unwrap_or(false);
-            let expanded_settings = expanded_settings.unwrap_or(false);
             // apply_island_window_mode touches AppKit; must run on the main thread.
             let preferred_monitor = state
                 .preferred_monitor
@@ -239,7 +245,7 @@ pub(crate) async fn set_island_presentation(
                         compact_left_width,
                         expanded_idle,
                         expanded_plan,
-                        expanded_settings,
+                        panel_height,
                         expanded_wings,
                     )
                     .map_err(|error| error.to_string());
@@ -305,7 +311,7 @@ pub(crate) async fn set_island_presentation(
                 NotchMetrics::default(),
                 expanded_idle.unwrap_or(false),
                 expanded_plan.unwrap_or(false),
-                expanded_settings.unwrap_or(false),
+                panel_height,
                 expanded_wings,
             ));
         }
@@ -320,7 +326,6 @@ pub(crate) async fn set_island_presentation(
         .map_err(|error| error.to_string())?;
     let expanded_idle = expanded_idle.unwrap_or(false);
     let expanded_plan = expanded_plan.unwrap_or(false);
-    let expanded_settings = expanded_settings.unwrap_or(false);
 
     let motion_state = Arc::clone(&state.island_motion_state);
     let duration_override = duration_ms
@@ -341,7 +346,7 @@ pub(crate) async fn set_island_presentation(
             expanded_wings,
             expanded_idle,
             expanded_plan,
-            expanded_settings,
+            panel_height,
             duration_override,
             transition_id,
         )
@@ -977,7 +982,7 @@ pub(crate) fn apply_island_window_mode(
     compact_left_width: f64,
     expanded_idle: bool,
     expanded_plan: bool,
-    expanded_settings: bool,
+    panel_height: Option<f64>,
     expanded_wings: (f64, f64),
 ) -> tauri::Result<Option<HomeWindowBounds>> {
     let monitor = resolve_island_monitor(window, preferred_monitor);
@@ -1006,7 +1011,7 @@ pub(crate) fn apply_island_window_mode(
         notch,
         expanded_idle,
         expanded_plan,
-        expanded_settings,
+        panel_height,
         expanded_wings,
     ))?;
     platform::set_island_cursor_events_ignored(window, is_collapsed_pass_through_mode(mode));
@@ -1018,7 +1023,7 @@ pub(crate) fn apply_island_window_mode(
         notch,
         expanded_idle,
         expanded_plan,
-        expanded_settings,
+        panel_height,
         expanded_wings,
     );
     let logical_window_size = window_size.to_logical::<f64>(scale_factor);
@@ -1164,7 +1169,7 @@ pub(crate) fn animate_island_window_mode(
     expanded_wings: (f64, f64),
     expanded_idle: bool,
     expanded_plan: bool,
-    expanded_settings: bool,
+    panel_height: Option<f64>,
     duration_override: Option<Duration>,
     transition_id: u64,
 ) -> tauri::Result<()> {
@@ -1199,7 +1204,7 @@ pub(crate) fn animate_island_window_mode(
         notch,
         expanded_idle,
         expanded_plan,
-        expanded_settings,
+        panel_height,
         expanded_wings,
     );
     let target_logical_size = target_size.to_logical::<f64>(scale_factor);
@@ -1488,12 +1493,12 @@ pub(crate) fn expanded_window_width(expanded_plan: bool, expanded_settings: bool
 pub(crate) fn expanded_window_height(
     expanded_idle: bool,
     expanded_plan: bool,
-    expanded_settings: bool,
+    panel_height: Option<f64>,
 ) -> f64 {
     if expanded_plan {
         EXPANDED_PLAN_WINDOW_HEIGHT
-    } else if expanded_settings {
-        EXPANDED_SETTINGS_WINDOW_HEIGHT
+    } else if let Some(height) = panel_height {
+        height
     } else if expanded_idle {
         EXPANDED_IDLE_WINDOW_HEIGHT
     } else {
@@ -1506,7 +1511,7 @@ pub(crate) fn island_window_logical_size(
     notch: NotchMetrics,
     expanded_idle: bool,
     expanded_plan: bool,
-    expanded_settings: bool,
+    panel_height: Option<f64>,
     expanded_wings: (f64, f64),
 ) -> LogicalSize<f64> {
     let compact_width = sanitize_compact_width(compact_width);
@@ -1549,7 +1554,7 @@ pub(crate) fn island_window_logical_size(
             // always sits exactly on the housing and the resize animation is
             // drift-free (both edges grow outward evenly). Wider panel
             // variants (plan/settings 680) still win when larger.
-            let base = expanded_window_width(expanded_plan, expanded_settings);
+            let base = expanded_window_width(expanded_plan, panel_height.is_some());
             let w = if notch.has_notch {
                 let left_wing = if expanded_wings.0 > 0.0 {
                     expanded_wings.0
@@ -1576,7 +1581,7 @@ pub(crate) fn island_window_logical_size(
             };
             LogicalSize::new(
                 w,
-                expanded_window_height(expanded_idle, expanded_plan, expanded_settings) + extra_top,
+                expanded_window_height(expanded_idle, expanded_plan, panel_height) + extra_top,
             )
         }
     }
@@ -1588,7 +1593,7 @@ pub(crate) fn island_window_physical_size(
     notch: NotchMetrics,
     expanded_idle: bool,
     expanded_plan: bool,
-    expanded_settings: bool,
+    panel_height: Option<f64>,
     expanded_wings: (f64, f64),
 ) -> PhysicalSize<u32> {
     let logical_size = island_window_logical_size(
@@ -1597,7 +1602,7 @@ pub(crate) fn island_window_physical_size(
         notch,
         expanded_idle,
         expanded_plan,
-        expanded_settings,
+        panel_height,
         expanded_wings,
     );
 

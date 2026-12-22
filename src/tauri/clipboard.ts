@@ -116,3 +116,10 @@ export async function onClipboardHistoryChanged(
     callback(event.payload),
   );
 }
+
+export async function copyWorkspaceText(text: string): Promise<void> {
+  if (!isTauriRuntime()) return navigator.clipboard.writeText(text);
+  if (!await invoke<boolean>("copy_workspace_text", { text })) {
+    throw new Error("Clipboard unavailable");
+  }
+}

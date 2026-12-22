@@ -458,6 +458,7 @@ export function resetAppTestBridge() {
     scriptPath: "",
   });
   bridge.getSessionRetention.mockResolvedValue(300);
+  bridge.getSessionRequests.mockResolvedValue([]);
   bridge.getSessionChat.mockResolvedValue([]);
   bridge.openAgentApp.mockResolvedValue(undefined);
   bridge.getNotchMetrics.mockResolvedValue({

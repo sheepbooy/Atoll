@@ -1,3 +1,4 @@
+import { getReadingPrefs, fitPanelHeight } from "../readingPrefs";
 import { invoke, } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 
@@ -80,6 +81,7 @@ export async function setIslandPresentation(options: IslandPresentationOptions) 
     animate: true,
     snap: false,
     ...options,
+    ...(options.expandedSettings ? { panelHeight: fitPanelHeight(getReadingPrefs().height) } : {}),
     transitionId: options.transitionId ?? nextIslandTransitionId(),
   });
 }

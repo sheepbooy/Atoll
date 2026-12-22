@@ -1,6 +1,8 @@
+import { ChatHistory, useChatHistory } from "./ChatHistory";
+import { Handoff } from "./Handoff";
+import { readDraft, useDraft, writeDraft } from "../sessionWorkspace";
 import {
   useEffect,
-  useRef,
   useState,
 } from "react";
 import { Send } from "lucide-react";
@@ -8,83 +10,42 @@ import {
   useTranslation,
 } from "react-i18next";
 import {
-  getSessionChat,
-  getSessionTranscript,
   onFollowupCompleted,
   sendSessionFollowup,
   type PermissionRequest,
-  type ChatMessage,
+  type SessionSummary,
 } from "../tauri";
 import { manageAsyncUnlisten } from "../asyncUnlisten";
 import {
   type AgentKind,
 } from "../appTypes";
-import {
-  ChatBubble,
-} from "../components/ChatBubble";
 
 export interface SessionChatViewProps {
   sessionId: string;
   transcriptPath: string | null;
   requests: PermissionRequest[];
   agent: AgentKind;
+  sessions: SessionSummary[];
+  onOpen: (id: string) => void;
 }
 
-export function SessionChatView({ sessionId, transcriptPath, requests, agent }: SessionChatViewProps) {
+export function SessionChatView({ sessionId, transcriptPath, requests, sessions, onOpen, agent }: SessionChatViewProps) {
   const { t } = useTranslation();
-  const [messages, setMessages] = useState<ChatMessage[]>([]);
-  const [status, setStatus] = useState<"loading" | "loaded" | "failed">("loading");
-  const [followupText, setFollowupText] = useState("");
+  const session = { agent, sessionId };
+  const source = sessions.find(s => s.sessionId === sessionId);
+  const followupText = useDraft(session);
   const [sending, setSending] = useState(false);
   const [followupStatus, setFollowupStatus] = useState<{
     tone: "dispatched" | "copied" | "error";
     text: string;
   } | null>(null);
   const [reloadNonce, setReloadNonce] = useState(0);
-  const scrollRef = useRef<HTMLDivElement>(null);
   const usesLocalSessionLog = agent === "antigravity" || agent === "dsh";
   const pollWhileActive = usesLocalSessionLog || agent === "cursor" || agent === "zcode";
   const path = usesLocalSessionLog ? null : transcriptPath;
-  const canLoad = Boolean(path) || pollWhileActive;
-
-  useEffect(() => {
-    if (!canLoad) return;
-    let active = true;
-    let loading = false;
-    setStatus("loading");
-
-    async function load() {
-      if (loading) return;
-      loading = true;
-      try {
-        const next = await (path ? getSessionTranscript(path) : getSessionChat(sessionId));
-        if (!active) return;
-        setStatus("loaded");
-        setMessages((previous) => {
-          if (usesLocalSessionLog && previous.length === next.length
-            && previous.every((message, index) =>
-              message.role === next[index].role && message.content === next[index].content
-            )) {
-            return previous;
-          }
-          return next;
-        });
-      } catch {
-        if (active) setStatus("failed");
-      } finally {
-        loading = false;
-      }
-    }
-
-    void load();
-    const interval = pollWhileActive ? window.setInterval(load, 2000) : undefined;
-    return () => {
-      active = false;
-      if (interval !== undefined) {
-        window.clearInterval(interval);
-      }
-    };
-  }, [sessionId, path, canLoad, pollWhileActive, usesLocalSessionLog, reloadNonce]);
+  const history = useChatHistory({
+    path, sessionId, poll: pollWhileActive, reload: reloadNonce,
+  });
 
   useEffect(() => {
     const dispose = manageAsyncUnlisten(
@@ -100,13 +61,6 @@ export function SessionChatView({ sessionId, transcriptPath, requests, agent }: 
     return dispose;
   }, [sessionId]);
 
-  useEffect(() => {
-    if (!scrollRef.current) {
-      return;
-    }
-    scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
-  }, [messages]);
-
   async function submitFollowup() {
     const prompt = followupText.trim();
     if (!prompt || sending) return;
@@ -114,7 +68,7 @@ export function SessionChatView({ sessionId, transcriptPath, requests, agent }: 
     setFollowupStatus(null);
     try {
       const result = await sendSessionFollowup(sessionId, prompt);
-      setFollowupText("");
+      if (readDraft(session) === followupText) writeDraft(session, "");
       setFollowupStatus({
         tone: result.mode === "dispatched" ? "dispatched" : "copied",
         text:
@@ -134,20 +88,14 @@ export function SessionChatView({ sessionId, transcriptPath, requests, agent }: 
 
   return (
     <div className="session-chat">
-      <div className="chat-messages" ref={scrollRef}>
-        {messages.length === 0 && (usesLocalSessionLog || requests.length === 0) ? (
-          <div className="chat-empty">
-            {status === "failed" && canLoad
-              ? t("chat.transcriptUnavailable")
-              : status === "loading" && canLoad
-                ? t("chat.loading")
-                : t("chat.noHistory")}
-          </div>
-        ) : null}
-        {messages.map((msg, i) => (
-          <ChatBubble key={i} message={msg} />
-        ))}
-      </div>
+      <ChatHistory history={history} empty={requests.length ? (
+        <div className="session-requests-preview">
+          <strong>{t("history.title")}</strong>
+          {requests.slice(0, 3).map(request => <code key={request.id}>{request.command}</code>)}
+        </div>
+      ) : undefined} actions={source &&
+        <Handoff source={source} sessions={sessions} messages={history.messages} onOpen={onOpen} />
+      } />
       <form
         className="chat-followup-bar"
         onSubmit={(event) => {
@@ -155,15 +103,19 @@ export function SessionChatView({ sessionId, transcriptPath, requests, agent }: 
           void submitFollowup();
         }}
       >
-        <input
-          type="text"
+        <textarea
+          rows={followupText.includes("\n") ? 3 : 1}
           className="chat-followup-input"
           value={followupText}
           disabled={sending}
           placeholder={t("chat.followupPlaceholder")}
-          onChange={(event) => setFollowupText(event.target.value)}
+          onChange={event => writeDraft(session, event.target.value)}
           onKeyDown={(event) => {
             event.stopPropagation();
+            if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing && event.keyCode !== 229) {
+              event.preventDefault();
+              void submitFollowup();
+            }
           }}
         />
         <button

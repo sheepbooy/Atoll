@@ -13,7 +13,7 @@ export function SettingsLanguageToggle({
   const { t } = useTranslation("settings");
 
   return (
-    <div className="settings-card">
+    <div className="settings-card" data-keywords="语言 language English 中文">
       <div className="settings-card-head">
         <span className="settings-card-title">{t("display.languageLabel")}</span>
         <div className="settings-segmented" role="group" aria-label={t("display.languageLabel")}>
@@ -41,12 +41,14 @@ export function SettingsLanguageToggle({
 }
 
 export function SettingsToggle({
+  keywords,
   label,
   desc,
   checked,
   disabled = false,
   onChange,
 }: {
+  keywords?: string;
   label: string;
   desc: string;
   checked: boolean;
@@ -54,7 +56,7 @@ export function SettingsToggle({
   onChange: (enabled: boolean) => void;
 }) {
   return (
-    <div className="settings-card">
+    <div className="settings-card" data-keywords={keywords}>
       <div className="settings-card-head">
         <span className="settings-card-title">{label}</span>
         <button
@@ -126,12 +128,14 @@ export function SettingsSlider({
 }
 
 export function SettingsNavCard({
+  keywords,
   title,
   desc,
   badge,
   badgeTone,
   onClick,
 }: {
+  keywords?: string;
   title: string;
   desc: string;
   badge?: ReactNode;
@@ -141,6 +145,7 @@ export function SettingsNavCard({
   return (
     <button
       type="button"
+      data-keywords={keywords}
       className="settings-nav-card"
       onClick={onClick}
       data-no-drag

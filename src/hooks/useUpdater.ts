@@ -8,6 +8,8 @@ import {
   type AppUpdateState,
 } from "../appUpdate";
 
+export type UpdateMessage = { version: string } | { error: "check" | "install" };
+
 export function useUpdater({
   closeMenu,
   offlineMode = false,
@@ -16,7 +18,9 @@ export function useUpdater({
   offlineMode?: boolean;
 }) {
   const [updateState, setUpdateState] = useState<AppUpdateState>({ status: "idle" });
-  const [updateNotice, setUpdateNotice] = useState<string | null>(null);
+  const [updateNotice, setUpdateNotice] = useState<UpdateMessage | null>(null);
+  const offline = useRef(offlineMode);
+  offline.current = offlineMode;
   const updateCheckInFlightRef = useRef(false);
   const updateNoticeTimerRef = useRef<number | null>(null);
 
@@ -83,7 +87,7 @@ export function useUpdater({
     };
   }, [offlineMode]);
 
-  const updateAvailable = updateState.status === "available";
+  const updateAvailable = !offlineMode && updateState.status === "available";
   const updateVersion =
     updateState.status === "available" || updateState.status === "downloading"
       ? updateState.version
@@ -101,54 +105,41 @@ export function useUpdater({
     }
   }
 
-  function showUpdateNotice(version: string) {
+  function showUpdateNotice(message: UpdateMessage) {
     dismissUpdateNotice();
-    setUpdateNotice(version);
+    setUpdateNotice(message);
     updateNoticeTimerRef.current = window.setTimeout(() => {
       dismissUpdateNotice();
     }, 5000);
   }
 
-  async function runUpdateCheck() {
-    if (updateCheckInFlightRef.current || updateDownloading) {
-      return;
-    }
-    updateCheckInFlightRef.current = true;
-    setUpdateState({ status: "checking" });
-    const result = await checkAppUpdate();
-    updateCheckInFlightRef.current = false;
-    if (result.status === "error") {
-      setUpdateState({ status: "idle" });
-      return;
-    }
-    setUpdateState(result);
-  }
-
   async function handleCheckForUpdates() {
     closeMenu();
-    if (updateCheckInFlightRef.current || updateDownloading) {
+    if (offlineMode || updateCheckInFlightRef.current || updateDownloading) {
       return;
     }
     updateCheckInFlightRef.current = true;
     setUpdateState({ status: "checking" });
     const result = await checkAppUpdate();
     updateCheckInFlightRef.current = false;
-    if (result.status === "error") {
+    if (offline.current || result.status === "error") {
+      if (!offline.current) showUpdateNotice({ error: "check" });
       setUpdateState({ status: "idle" });
       return;
     }
     setUpdateState(result);
     if (result.status === "idle") {
-      const version = (await getAppVersion()) ?? "0.0.0";
-      showUpdateNotice(version);
+      const version = await getAppVersion().catch(() => null);
+      if (!offline.current) showUpdateNotice(version ? { version } : { error: "check" });
     }
   }
 
   async function handleInstallUpdate() {
-    if (!updateAvailable || !updateVersion) {
+    if (offlineMode || updateCheckInFlightRef.current || !updateAvailable || !updateVersion) {
       return;
     }
     closeMenu();
+    updateCheckInFlightRef.current = true;
     setUpdateState({ status: "downloading", version: updateVersion, progress: 0 });
     try {
       await installAppUpdate((progress) => {
@@ -156,6 +147,9 @@ export function useUpdater({
       });
     } catch {
       setUpdateState({ status: "idle" });
+      showUpdateNotice({ error: "install" });
+    } finally {
+      updateCheckInFlightRef.current = false;
     }
   }
 
@@ -169,7 +163,6 @@ export function useUpdater({
     updateChecking,
     dismissUpdateNotice,
     showUpdateNotice,
-    runUpdateCheck,
     handleCheckForUpdates,
     handleInstallUpdate,
   };

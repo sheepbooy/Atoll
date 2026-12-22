@@ -1,3 +1,5 @@
+import { useRef, type ReactNode } from "react";
+import { CopyButton } from "./CopyButton";
 import {
   memo,
   useMemo,
@@ -52,6 +54,16 @@ export function ChatBubbleQuestionReadonly({
   );
 }
 
+function CodeBlock({ children }: { children?: ReactNode }) {
+  const { t } = useTranslation();
+  const ref = useRef<HTMLPreElement>(null);
+  return <div className="chat-code">
+    <CopyButton label={t("workspace.copyCode")} value={() => ref.current?.textContent?.replace(/\n$/, "") ?? ""} />
+    <pre ref={ref}>{children}</pre>
+  </div>;
+}
+const MARKDOWN_COMPONENTS = { pre: CodeBlock };
+
 const REMARK_PLUGINS = [remarkGfm];
 
 export const ChatBubble = memo(function ChatBubble({ message }: { message: ChatMessage }) {
@@ -81,7 +93,7 @@ export const ChatBubble = memo(function ChatBubble({ message }: { message: ChatM
         <ChatBubbleQuestionReadonly toolInput={message.toolInput} toolOutput={message.toolOutput} />
       ) : hasMarkdown ? (
         <div className="chat-bubble-md">
-          <ReactMarkdown remarkPlugins={REMARK_PLUGINS}>{text}</ReactMarkdown>
+          <ReactMarkdown components={MARKDOWN_COMPONENTS} remarkPlugins={REMARK_PLUGINS}>{text}</ReactMarkdown>
         </div>
       ) : (
         <span className="chat-bubble-text">{text}</span>

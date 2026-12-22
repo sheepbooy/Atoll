@@ -1,6 +1,6 @@
 // Language, approval notice mode and global-shortcut settings state, with the
 // one-time hydration from persisted backend settings. Extracted from App.tsx.
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   exportDiagnosticsBundle,
   getApprovalNoticeMode,
@@ -24,6 +24,8 @@ export function useAppSettings() {
     useState<ApprovalNoticeMode>("interrupt");
   const [approvalNoticeModeHydrated, setApprovalNoticeModeHydrated] = useState(false);
   const [globalShortcutView, setGlobalShortcutView] = useState<GlobalShortcutView | null>(null);
+  const offlineRevision = useRef(0);
+  const [offlineReady, setOfflineReady] = useState(false);
   const [offlineMode, setOfflineModeState] = useState(false);
 
   useEffect(() => {
@@ -35,9 +37,14 @@ export function useAppSettings() {
     getGlobalShortcutConfig()
       .then(setGlobalShortcutView)
       .catch(() => undefined);
+    const revision = ++offlineRevision.current;
     getOfflineMode()
-      .then(setOfflineModeState)
-      .catch(() => undefined);
+      .then(enabled => {
+        if (offlineRevision.current !== revision) return;
+        setOfflineModeState(enabled);
+        setOfflineReady(true);
+      })
+      .catch(() => { /* Keep update traffic blocked until the preference is known. */ });
     setNotificationLanguage(readLanguage()).catch(() => undefined);
   }, []);
 
@@ -63,8 +70,16 @@ export function useAppSettings() {
   }
 
   function handleChangeOfflineMode(enabled: boolean) {
+    const revision = ++offlineRevision.current;
+    setOfflineReady(false);
     setOfflineModeState(enabled);
-    setOfflineMode(enabled).catch(() => undefined);
+    setOfflineMode(enabled).then(saved => {
+      if (revision !== offlineRevision.current) return;
+      setOfflineModeState(saved);
+      setOfflineReady(true);
+    }).catch(() => {
+      if (revision === offlineRevision.current) setOfflineModeState(offlineMode);
+    });
   }
 
   async function handleExportDiagnostics(): Promise<string | null> {
@@ -81,6 +96,7 @@ export function useAppSettings() {
     approvalNoticeModeHydrated,
     globalShortcutView,
     offlineMode,
+    offlineReady,
     handleChangeLanguage,
     handleChangeApprovalNoticeMode,
     handleChangeGlobalShortcutConfig,

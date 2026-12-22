@@ -45,7 +45,7 @@ fn window_logical_size(
         notch,
         expanded_idle,
         expanded_plan,
-        expanded_settings,
+        expanded_settings.then_some(EXPANDED_SETTINGS_WINDOW_HEIGHT),
         (0.0, 0.0),
     )
 }
@@ -121,7 +121,7 @@ fn notched_expanded_window_symmetrizes_wings_from_content() {
         notch,
         false,
         false,
-        false,
+        None,
         (160.0, 280.0),
     );
     assert_eq!(size.width, 224.0 + 2.0 * 280.0);
@@ -133,7 +133,7 @@ fn notched_expanded_window_symmetrizes_wings_from_content() {
         notch,
         false,
         true,
-        false,
+        None,
         (160.0, 280.0),
     );
     assert_eq!(plan.width, 784.0);
@@ -684,4 +684,28 @@ fn presentation_reveal_triggers_at_sixty_percent_expand_only() {
     assert!(!should_emit_presentation_reveal(
         false, true, 240.0, 680.0, 600.0
     ));
+}
+
+#[test]
+fn custom_panel_height_preserves_notch_and_plan_geometry() {
+    let notch = NotchMetrics {
+        has_notch: true,
+        height: 32.0,
+        ..Default::default()
+    };
+    let size = island_window_logical_size(
+        IslandWindowMode::Expanded,
+        132.0,
+        notch,
+        false,
+        false,
+        Some(520.0),
+        (100.0, 100.0),
+    );
+    assert_eq!(size.height, 520.0 + 32.0 + NOTCH_COVER_PADDING);
+    assert_eq!(size.width, EXPANDED_SETTINGS_WINDOW_WIDTH);
+    assert_eq!(
+        expanded_window_height(false, true, Some(520.0)),
+        EXPANDED_PLAN_WINDOW_HEIGHT
+    );
 }

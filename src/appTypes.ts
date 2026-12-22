@@ -7,7 +7,8 @@ export type Decision = "approved" | "denied";
 export type AgentKind = PermissionRequest["agent"];
 export type PanelView =
   | { kind: "home" }
-  | { kind: "session"; sessionId: string }
+  | { kind: "board" }
+  | { kind: "session"; sessionId: string; fromBoard?: boolean }
   | { kind: "subagent"; sessionId: string; agentId: string }
   | { kind: "subagentList"; sessionId: string }
   | { kind: "settings"; page: SettingsPage }
@@ -17,6 +18,7 @@ export type PanelView =
   | { kind: "reminders" };
 export type SettingsPage =
   | "main"
+  | "releaseNotes"
   | "hooks"
   | "tokens"
   | "usage"

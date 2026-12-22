@@ -1,4 +1,7 @@
+import { PanelGrip } from "./components/ReadingControls";
+import { useReadingPrefs, fitPanelHeight } from "./readingPrefs";
 import { MascotEnvironmentProvider } from "./mascotMotion";
+import type { ObservedTurn } from "./sessionWorkspace";
 import { useAgentActivity } from "./hooks/useAgentActivity";
 import { useReminders } from "./hooks/useReminders";
 import { useReminderPresentation } from "./hooks/useReminderPresentation";
@@ -81,6 +84,7 @@ import {
 } from "./snapshotDefaults";
 import {
   collapsedBandHeight,
+  usesLargePanel,
 } from "./islandLayout";
 import {
   assessRequestRisk,
@@ -129,10 +133,12 @@ import { IslandPanelRouter } from "./components/IslandPanelRouter";
 export function App() {
   const { t, i18n: i18nInstance } = useTranslation();
   const { t: tSettings } = useTranslation("settings");
+  const reading = useReadingPrefs();
   const [snapshot, setSnapshot] = useState<IslandSnapshot>(initialSnapshot);
   const snapshotRef = useRef(initialSnapshot);
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
+  const [turns, setTurns] = useState<ObservedTurn[]>([]);
   const [turnSummary, setTurnSummary] = useState<TurnSummaryEvent | null>(null);
   const [focusEndedToast, setFocusEndedToast] = useState<string | null>(null);
 
@@ -140,6 +146,9 @@ export function App() {
     let hideTimer: number | undefined;
     const dispose = manageAsyncUnlisten(
       onTurnSummary((event) => {
+        const turn = { ...event, receivedAt: Date.now() };
+        setTurns(previous => [turn, ...previous.slice(0, 199)]);
+        if (event.silent) return;
         setTurnSummary(event);
         if (hideTimer !== undefined) window.clearTimeout(hideTimer);
         hideTimer = window.setTimeout(() => setTurnSummary(null), 4500);
@@ -217,6 +226,7 @@ export function App() {
     approvalNoticeModeHydrated,
     globalShortcutView,
     offlineMode,
+    offlineReady,
     handleChangeLanguage,
     handleChangeApprovalNoticeMode,
     handleChangeGlobalShortcutConfig,
@@ -224,6 +234,7 @@ export function App() {
     handleExportDiagnostics,
   } = useAppSettings();
   const {
+    updateState,
     updateNotice,
     updateAvailable,
     updateVersion,
@@ -233,7 +244,7 @@ export function App() {
     dismissUpdateNotice,
     handleCheckForUpdates,
     handleInstallUpdate,
-  } = useUpdater({ closeMenu: () => setMenuOpen(false), offlineMode });
+  } = useUpdater({ closeMenu: () => setMenuOpen(false), offlineMode: !offlineReady || offlineMode });
 
   const [sessionRequests, setSessionRequests] = useState<PermissionRequest[]>([]);
 
@@ -350,6 +361,7 @@ export function App() {
     navDirection,
     panelAnimKey,
     panelExiting,
+    openBoard,
     navigateToSession,
     navigateToSubagent,
     navigateToSubagentList,
@@ -489,11 +501,7 @@ export function App() {
     }
     // The selector lives in the expanded settings panel: snap the island onto
     // the newly chosen display instead of waiting for the next transition.
-    const settingsExpanded =
-      panelViewRef.current.kind === "settings" ||
-      panelViewRef.current.kind === "clipboard" ||
-      panelViewRef.current.kind === "fileStation" ||
-      panelViewRef.current.kind === "history" || panelViewRef.current.kind === "reminders";
+    const settingsExpanded = usesLargePanel(panelViewRef.current);
     if (
       settingsExpanded &&
       (phaseRef.current === "expanded" || phaseRef.current === "opening")
@@ -571,11 +579,13 @@ export function App() {
     setPanelView,
   });
 
+  const visibleRequestRef = useRef<PermissionRequest | null>(null);
   const { busyDecision, justResolved, mascotFeedback, resolveActive, resolveRequest, approveAllSafe } = useApprovals({
     snapshot,
     snapshotRef,
     panelView,
     selectedAgentRef,
+    visibleRequestRef,
     menuOpenRef,
     navigationSeqRef,
     applySnapshot,
@@ -693,7 +703,10 @@ export function App() {
   });
 
   const theater = useAgentTheater(snapshot.pendingCount > 0 || dragOverIsland || panelExiting || Boolean(stashReaction) || phase === "opening" || phase === "closing");
-  const workingSessions = useAgentActivity();
+  const workingSessions = useAgentActivity(key => {
+    setTurns(previous => previous.map(turn => !turn.superseded && turn.agent + ":" + turn.sessionId === key
+      ? { ...turn, superseded: true } : turn));
+  });
 
   // ── 文件中转站"岛即生物"编舞 ──
   // 拖入文件 → 分档 eat 反应；从面板行拖出文件 → spit。吉祥物只演眼睛，
@@ -802,6 +815,7 @@ export function App() {
     [pendingQueue, queueIndex],
   );
 
+  visibleRequestRef.current = updateNotice ? null : selectedAgentRequest;
   const safeQueueCount = useMemo(
     () =>
       pendingQueue.filter(
@@ -811,7 +825,7 @@ export function App() {
   );
 
   useEffect(() => {
-    if (pendingQueue.length <= 1) return;
+    if (pendingQueue.length <= 1 || panelView.kind !== "home") return;
     function onQueueKey(event: KeyboardEvent) {
       const target = event.target as HTMLElement | null;
       if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA")) return;
@@ -827,7 +841,7 @@ export function App() {
     }
     document.addEventListener("keydown", onQueueKey);
     return () => document.removeEventListener("keydown", onQueueKey);
-  }, [pendingQueue, queueIndex]);
+  }, [pendingQueue, queueIndex, panelView.kind]);
 
   const isPlanExpanded = useMemo(() => {
     if (!selectedAgentRequest) return false;
@@ -945,6 +959,10 @@ export function App() {
       const tabsWidth = tabbar ? tabbar.scrollWidth : 0;
       const actionsWidth = actions ? actions.offsetWidth : 0;
       const counterWidth = counter ? counter.offsetWidth : 0;
+      // The counter floats to the left of the action buttons on flat displays.
+      // Reserve its measured width even when the tab strip scrolls.
+      islandRef.current?.style.setProperty("--header-token-inset",
+        notchMetrics.hasNotch ? "0px" : `${Math.ceil(counterWidth + 6)}px`);
       // The settings navigation's offset includes the logo and gap. Its
       // intrinsic width also includes the localized back label and title.
       const leftContentWidth = settingsNav
@@ -981,8 +999,7 @@ export function App() {
         } catch {
           // storage disabled: the wings just re-measure next session
         }
-        const settings = panelViewRef.current.kind !== "home" &&
-          ["settings", "clipboard", "fileStation", "history", "reminders"].includes(panelViewRef.current.kind);
+        const settings = usesLargePanel(panelViewRef.current);
         void syncNativeIslandPresentation({
           mode: "expanded",
           compactWidth: collapsedWindowWidthRef.current,
@@ -1198,7 +1215,7 @@ export function App() {
     showMicroTokenCounter,
     showCompactTokenCounter,
     showCompactMediaIndicator,
-    showArtworkBackdrop,
+    showArtworkBackdrop: artworkVisible,
     showLyricsMarquee,
     showCollapsedActivityStrip,
     showCompactNotchSpacer,
@@ -1308,6 +1325,20 @@ export function App() {
     isMicro,
   ]);
 
+  const showArtworkBackdrop = artworkVisible && !reading.black && reading.opacity > 0;
+  const lastHeight = useRef(reading.height);
+  useEffect(() => {
+    if (lastHeight.current === reading.height) return;
+    if (!isSettingsExpanded) { lastHeight.current = reading.height; return; }
+    const frame = requestAnimationFrame(() => {
+      if (phaseRef.current !== "expanded" || !usesLargePanel(panelViewRef.current)) return;
+      lastHeight.current = reading.height;
+      void setIslandPresentation({ mode: "expanded", expandedSettings: true, animate: false, snap: true })
+        .catch(() => undefined);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [reading.height, isSettingsExpanded, phase]);
+
   useNativePresentationSync({
     phase,
     phaseRef,
@@ -1331,8 +1362,17 @@ export function App() {
     <main className="stage">
       <section
         ref={islandRef}
+        data-black={reading.black || undefined}
+        data-contrast={reading.contrast || undefined}
+        data-panel={panelView.kind}
+        data-artwork={showArtworkBackdrop || undefined}
         className={`island${supportsMicroIsland ? " is-windows-edge" : ""}${energySaving ? " is-energy-saving" : ""} is-${phase}${openingRevealReady ? " is-reveal-ready" : ""} ${isExpanded ? "is-expanded" : ""} ${isIdleExpanded ? "is-idle" : ""} ${isPlanExpanded ? "is-plan" : ""} ${isSettingsExpanded ? "is-settings" : ""} ${isMicro ? "is-micro" : ""} ${isDormant ? "is-dormant" : ""} ${snapshot.pendingCount > 0 ? "has-pending" : ""} ${logoStashLevel > 0 ? `is-stash-${Math.min(Math.round(logoStashLevel), 3)}` : ""} ${isExpandedChrome && panelView.kind !== "home" ? "is-subview" : ""} ${panelView.kind === "session" || panelView.kind === "subagent" || panelView.kind === "subagentList" ? "is-session-subview" : ""}${panelExiting ? " is-panel-exiting" : ""}`}
-        style={{ "--panel-glow": panelGlow } as CSSProperties}
+        style={{
+          "--panel-glow": panelGlow,
+          "--expanded-settings-height": `${fitPanelHeight(reading.height)}px`,
+          "--art-opacity": reading.opacity / 100,
+          "--art-blur": `${reading.blur * 3.7}px`,
+        } as CSSProperties}
         aria-label={t("app.name")}
         tabIndex={0}
         onClick={handleIslandClick}
@@ -1352,6 +1392,7 @@ export function App() {
           />
         ) : null}
         <IslandHeader
+    openBoard={openBoard}
     reminders={reminders}
     reminderSmall={reminderSmall}
     onOpenReminders={openReminders}
@@ -1448,6 +1489,7 @@ export function App() {
     handleOpenSettings={handleOpenSettings}
     updateDownloading={updateDownloading}
     updateDownloadProgress={updateDownloadProgress}
+    offlineMode={!offlineReady || offlineMode}
     updateChecking={updateChecking}
     handleInstallUpdate={handleInstallUpdate}
     handleCheckForUpdates={handleCheckForUpdates}
@@ -1470,6 +1512,17 @@ export function App() {
               panelView={panelView}
               sessions={sessions}
               sessionRequests={sessionRequests}
+              turns={turns}
+              working={workingSessions}
+              reviewFor={session => {
+                const request = [activeRequest, ...snapshot.recent].find(req =>
+                  req?.status === "pending" && req.session === session.sessionId && req.agent === session.agent);
+                if (!request) return;
+                return () => {
+                  setSelectedPendingId(request.id);
+                  handleSelectAgent(session.agent);
+                };
+              }}
               navigationSeqRef={navigationSeqRef}
               setPanelView={setPanelView}
               applySnapshot={applySnapshot}
@@ -1601,6 +1654,7 @@ export function App() {
               handleOpenHooksFromSettings={handleOpenHooksFromSettings}
               handleOpenTokensFromSettings={handleOpenTokensFromSettings}
               handleOpenUsageFromSettings={handleOpenUsageFromSettings}
+              availableRelease={updateState.status === "available" ? updateState : undefined}
               openSettingsSubpage={openSettingsSubpage}
               settingsTodayLabel={settingsTodayLabel}
               usageDisplaySummary={usageDisplaySummary}
@@ -1642,6 +1696,7 @@ export function App() {
             visible={isExpandedChrome && panelView.kind === "reminders"} onCreated={() => { reminderCreated(); setReminderSaved(true); }}
             onAutostart={handleOpenSettings} loadError={reminderError}/>
         </div>
+        {isSettingsExpanded && <PanelGrip onDragging={setWindowDragActive} />}
         {reminderAlertOpen && isExpandedChrome && snapshot.pendingCount === 0 && !dragOverIsland && <div className="reminder-alert" role="region" aria-label={t("reminders.title")} data-no-drag onPointerEnter={holdReminderAlert} onPointerDown={holdReminderAlert} onKeyDown={e => { holdReminderAlert(); e.stopPropagation(); }}>
           <div className="reminder-alert-head">{t("reminders.title")}<button type="button" onClick={dismissReminderAlert} aria-label={t("reminders.close")}>×</button></div>
           <OccurrenceItems snapshot={reminders} occurrences={pendingReminderOccurrences(reminders, Date.now()/1000)} busy={reminderAlertBusy} onAction={reminderAlertAction}/>
@@ -1660,7 +1715,7 @@ export function App() {
           />
         ) : null}
         {updateNotice ? (
-          <UpdateNotice version={updateNotice} onDismiss={dismissUpdateNotice} />
+          <UpdateNotice notice={updateNotice} onDismiss={dismissUpdateNotice} />
         ) : null}
         {stashToast ? (
           <div

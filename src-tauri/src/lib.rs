@@ -341,6 +341,7 @@ pub fn run() {
             get_current_lyrics,
             get_clipboard_history,
             copy_clipboard_entry,
+            copy_workspace_text,
             clear_clipboard_history,
             get_approval_history,
             get_approval_insights,
@@ -488,7 +489,7 @@ pub fn run() {
                     0.0,
                     false,
                     false,
-                    false,
+                    None,
                     (0.0, 0.0),
                 ) {
                     eprintln!("[Atoll] step: island window mode applied");

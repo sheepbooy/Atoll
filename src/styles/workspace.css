@@ -1,0 +1,197 @@
+/* Shared controls for reading and managing sessions. */
+.work-tools, .work-search, .work-action {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+.work-tools small, .draft-mark { color: var(--accent-cyan); font-size: 10px; }
+.draft-mark { margin-left: 7px; }
+.work-search, .work-action, .handoff textarea {
+  border: 1px solid var(--border-medium);
+  color: var(--text-secondary);
+  background: var(--surface-raised);
+  border-radius: 10px;
+  font-size: 12px;
+  padding: 6px 10px;
+  min-height: 30px;
+}
+.work-search { flex: 1; }
+.work-search input {
+  min-width: 0;
+  flex: 1;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--text-primary);
+  outline: none;
+}
+.work-search input::placeholder, .task-board small, .work-search small { color: var(--text-tertiary); }
+.work-search small { white-space: nowrap; }
+.work-action { cursor: pointer; flex-shrink: 0; font-weight: 550; }
+.work-action:not(:disabled):hover { background: var(--surface-strong); color: var(--text-primary); }
+.work-action:disabled { cursor: default; opacity: .6; }
+.work-search:focus-within, .work-action:focus-visible, .handoff textarea:focus {
+  outline: 1px solid var(--accent-cyan);
+}
+.work-action.is-active, .work-action[aria-pressed=true] {
+  background: rgba(111,220,255,.14);
+  border-color: rgba(111,220,255,.25);
+  color: var(--accent-cyan);
+}
+.alias-editor { padding: 8px; }
+.search-settings { grid-template-rows: auto minmax(0,1fr); }
+.search-settings > .work-search { margin: 12px 14px 5px; }
+.search-settings [hidden] { display: none; }
+.task-board, .chat-history, .daily-report {
+  display: grid;
+  min-height: 0;
+  min-width: 0;
+  grid-template-rows: auto minmax(0,1fr);
+  gap: 10px;
+}
+.task-board { height: 100%; }
+.board-list, .daily-report pre {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-right: 4px;
+  min-height: 0;
+}
+.board-list section { --status-color: var(--text-secondary); }
+.board-list section[data-group=pending] { --status-color: var(--color-warning); }
+.board-list section[data-group=running] { --status-color: var(--accent-cyan); }
+.board-list section[data-group=attention] { --status-color: var(--accent-coral); }
+.board-list section[data-group=completed] { --status-color: var(--color-approve); }
+.board-list h3 {
+  font-size: 11.5px;
+  font-weight: 650;
+  margin: 14px 0 7px 4px;
+  color: var(--status-color);
+}
+.board-list h3::before {
+  content: "";
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  margin: 0 7px 1px 0;
+}
+.board-list section:first-child h3 { margin-top: 2px; }
+.board-list article, .daily-report pre {
+  background: var(--surface-raised);
+  border-radius: 12px;
+  border: 1px solid var(--border-medium);
+  padding: 10px 13px;
+  margin: 0 0 7px;
+}
+.board-list article:hover { background: var(--surface-overlay); }
+.board-open {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  gap: 4px;
+  text-align: left;
+  padding: 0;
+  background: none;
+  color: var(--text-primary);
+  font-size: 13px;
+  cursor: pointer;
+}
+.board-open > * { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.board-open span, .turn-info { color: var(--text-secondary); font-size: 11.5px; }
+.turn-info { display: flex; flex-wrap: wrap; gap: 6px 15px; margin-top: 8px; }
+.turn-info code { display: block; overflow-wrap: anywhere; }
+.turn-info summary, .approval-context summary { cursor: pointer; color: var(--accent-cyan); }
+.daily-report pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font: 12px/1.8 var(--font-sans);
+  color: var(--text-primary);
+  user-select: text;
+  -webkit-user-select: text;
+}
+.session-detail-title {
+  min-width: 0;
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  color: var(--text-primary);
+}
+.chat-history { height: 100%; }
+.chat-messages { overflow-anchor: none; }
+.session-requests-preview {
+  display: grid;
+  gap: 8px;
+  max-width: 100%;
+  color: var(--text-secondary);
+  font-style: normal;
+}
+.session-requests-preview code {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.chat-bubble { user-select: text; -webkit-user-select: text; }
+.chat-code {
+  border-radius: 9px;
+  background: rgba(0,0,0,.28);
+  padding: 5px;
+  margin: 6px 0;
+}
+.chat-code .work-action { margin-left: auto; font-size: 10.5px; min-height: 23px; padding: 3px 7px; }
+.chat-code pre { margin: 0; border: 0; background: none; padding: 7px; }
+.chat-followup-input { resize: none; font-family: inherit; }
+.handoff {
+  position: absolute;
+  inset: 0;
+  z-index: 8;
+  padding: 16px;
+  display: grid;
+  grid-template-rows: auto auto minmax(0,1fr) auto auto;
+  gap: 10px;
+  border-radius: 15px;
+  border: 1px solid var(--border-medium);
+  background: var(--surface-1);
+  font-size: 13px;
+}
+.handoff > span { color: var(--text-secondary); font-size: 11.5px; }
+.handoff .settings-select { max-width: 100%; }
+.handoff textarea { width: 100%; resize: none; line-height: 1.6; font-family: inherit; }
+.handoff .work-tools { justify-content: flex-end; }
+.approval-context { color: var(--text-secondary); font-size: 11.5px; line-height: 1.5; }
+.approval-context p { white-space: pre-wrap; overflow-wrap: anywhere; margin: 6px 0; }
+.panel-grip {
+  position: absolute;
+  bottom: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 92px;
+  height: 15px;
+  cursor: ns-resize;
+  z-index: 5;
+  touch-action: none;
+}
+.panel-grip::after {
+  content: "";
+  display: block;
+  width: 42px;
+  height: 4px;
+  margin: 5px auto;
+  border-radius: 4px;
+  background: rgba(255,255,255,.26);
+}
+.panel-grip:is(:hover,:focus-visible)::after { background: var(--accent-cyan); }
+html .island[data-black][data-panel].is-expanded { background: #000; }
+.island[data-black].is-expanded::before { background: none; }
+.island[data-contrast].is-expanded {
+  --text-primary: white;
+  --text-secondary: #fafafa;
+  --text-tertiary: #eee;
+  --text-muted: #e5e5e5;
+  --text-faint: #ddd;
+  --border-subtle: rgba(255,255,255,.28);
+}
+.island[data-contrast].is-expanded .island-artwork-backdrop-scrim { background-color: rgba(0,0,0,.89); }

@@ -1,8 +1,5 @@
-import {
-  useEffect,
-  useRef,
-  useState,
-} from "react";
+import { ChatHistory, useChatHistory } from "./ChatHistory";
+import { useState } from "react";
 import {
   Archive,
   Check,
@@ -10,10 +7,6 @@ import {
 import {
   useTranslation,
 } from "react-i18next";
-import {
-  getSessionTranscript,
-  type ChatMessage,
-} from "../tauri";
 import {
   AgentMascot,
 } from "../AgentMascot";
@@ -27,9 +20,6 @@ import {
 import {
   timeAgo,
 } from "../sessionDisplay";
-import {
-  ChatBubble,
-} from "../components/ChatBubble";
 
 export interface SubagentDetailViewProps {
   agentId: string;
@@ -55,45 +45,8 @@ export function SubagentDetailView({
   const { t } = useTranslation();
   const subagentColor = getSubagentColor(agentId);
   const subagentMood = getSubagentMood(agentId, Boolean(completedAt));
-  const [messages, setMessages] = useState<ChatMessage[]>([]);
-  const [loadFailed, setLoadFailed] = useState(false);
   const [archiveBusy, setArchiveBusy] = useState(false);
-  const scrollRef = useRef<HTMLDivElement>(null);
-  const prevCountRef = useRef(0);
-
-  useEffect(() => {
-    if (!transcriptPath) return;
-    let active = true;
-    setLoadFailed(false);
-    function load() {
-      getSessionTranscript(transcriptPath!)
-        .then((msgs) => {
-          if (!active) return;
-          setLoadFailed(false);
-          if (msgs.length !== prevCountRef.current) {
-            prevCountRef.current = msgs.length;
-            setMessages(msgs);
-          }
-        })
-        .catch(() => {
-          if (!active) return;
-          setLoadFailed(true);
-        });
-    }
-    load();
-    const pollMs = completedAt ? 0 : 2000;
-    const interval = pollMs > 0 ? setInterval(load, pollMs) : undefined;
-    return () => {
-      active = false;
-      if (interval) clearInterval(interval);
-    };
-  }, [transcriptPath, completedAt]);
-
-  useEffect(() => {
-    if (scrollRef.current) {
-      scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
-    }
-  }, [messages]);
+  const history = useChatHistory({ path: transcriptPath, poll: !completedAt });
 
   async function handleArchive() {
     if (archiveBusy) return;
@@ -133,25 +86,13 @@ export function SubagentDetailView({
             ? ` ${t("subagent.finished", { timeAgo: timeAgo(completedAt) })}`
             : ""}
         </p>
-        {lastMessage && messages.length === 0 ? (
+        {lastMessage && history.messages.length === 0 ? (
           <p className="subagent-last-message">{lastMessage}</p>
         ) : null}
       </div>
       <div className="session-chat">
-        <div className="chat-messages" ref={scrollRef}>
-          {messages.length === 0 && !lastMessage ? (
-            <div className="chat-empty">
-              {!transcriptPath
-                ? t("subagent.noTranscriptPath")
-                : loadFailed && completedAt
-                  ? t("chat.transcriptUnavailable")
-                  : t("subagent.loading")}
-            </div>
-          ) : null}
-          {messages.map((msg, i) => (
-            <ChatBubble key={i} message={msg} />
-          ))}
-        </div>
+        <ChatHistory history={history} empty={lastMessage ? "" : !transcriptPath
+          ? t("subagent.noTranscriptPath") : !completedAt ? t("subagent.loading") : undefined} />
       </div>
       {completedAt ? (
         <div className="subagent-detail-footer">

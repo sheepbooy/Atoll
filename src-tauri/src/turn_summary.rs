@@ -1,10 +1,12 @@
 //! Tracks active agent turns and emits lightweight `turn-summary` events when
-//! a long-running task finishes, fails, or hits repeated tool failures.
+//! a task finishes, fails, or hits repeated tool failures. Short successful
+//! turns update the workspace without triggering a notification.
 
 use std::collections::HashMap;
 use std::time::Instant;
 
 use serde::Serialize;
+use serde_json::Value;
 use tauri::{AppHandle, Emitter, Manager, State};
 
 use crate::{lock_state, pricing, token_history, AgentKind, AppState};
@@ -29,6 +31,10 @@ pub(crate) struct TurnSummaryEvent {
     pub(crate) duration_secs: u64,
     pub(crate) delta_tokens: u64,
     pub(crate) delta_cost_usd: f64,
+    pub(crate) files: Vec<String>,
+    pub(crate) tests_passed: u32,
+    pub(crate) tests_failed: u32,
+    pub(crate) silent: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -38,6 +44,70 @@ struct ActiveTurn {
     baseline_cost_usd: f64,
     consecutive_failures: u32,
     stalled_alerted: bool,
+    evidence: ToolEvidence,
+}
+
+// Retain bounded metadata only. Never store commands, file contents or logs.
+#[derive(Debug, Default, Clone)]
+struct ToolEvidence {
+    files: Vec<String>,
+    tests_passed: u32,
+    tests_failed: u32,
+}
+
+impl ToolEvidence {
+    fn record(&mut self, payload: &Value, failed: bool) {
+        let tool = payload["tool_name"].as_str().unwrap_or("");
+        let input = &payload["tool_input"];
+        let response = &payload["tool_response"];
+        if matches!(
+            tool,
+            "Write" | "Edit" | "MultiEdit" | "write_file" | "replace"
+        ) && !failed
+            && response["is_error"] != true
+            && response["success"] != false
+        {
+            if let Some(name) = input["file_path"]
+                .as_str()
+                .or_else(|| input["path"].as_str())
+            {
+                let file: String = name.chars().take(240).collect();
+                if !file.is_empty() && self.files.len() < 24 && !self.files.contains(&file) {
+                    self.files.push(file);
+                }
+            }
+        }
+        if !matches!(tool, "Bash" | "Shell" | "shell" | "run_shell_command") {
+            return;
+        }
+        let command = input["command"].as_str().unwrap_or("").trim();
+        if command.contains(['&', '|', ';', '\n', '`', '$', '>', '<']) {
+            return;
+        }
+        let mut args = command.split_whitespace();
+        if !matches!(
+            (args.next(), args.next(), args.next()),
+            (
+                Some("npm" | "cargo" | "pnpm" | "yarn" | "go"),
+                Some("test"),
+                _
+            ) | (Some("pytest"), _, _)
+                | (Some("vitest"), Some("run"), _)
+                | (Some("python" | "python3"), Some("-m"), Some("pytest"))
+        ) {
+            return;
+        }
+        let exit = response["exit_code"]
+            .as_i64()
+            .or_else(|| response["exitCode"].as_i64());
+        if let Some(code) = exit {
+            if code == 0 && !failed {
+                self.tests_passed += 1;
+            } else {
+                self.tests_failed += 1;
+            }
+        }
+    }
 }
 
 #[derive(Debug, Default)]
@@ -82,6 +152,7 @@ impl TurnTracker {
                 baseline_cost_usd: cost,
                 consecutive_failures: 0,
                 stalled_alerted: false,
+                evidence: ToolEvidence::default(),
             });
     }
 
@@ -110,6 +181,7 @@ impl TurnTracker {
                 baseline_cost_usd: cost,
                 consecutive_failures: 0,
                 stalled_alerted: false,
+                evidence: ToolEvidence::default(),
             });
         turn.consecutive_failures = turn.consecutive_failures.saturating_add(1);
         if turn.consecutive_failures >= STALLED_FAILURE_THRESHOLD && !turn.stalled_alerted {
@@ -119,6 +191,10 @@ impl TurnTracker {
                 agent: agent.to_string(),
                 cwd: cwd.to_string(),
                 status: TurnSummaryStatus::Stalled,
+                files: turn.evidence.files.clone(),
+                tests_passed: turn.evidence.tests_passed,
+                tests_failed: turn.evidence.tests_failed,
+                silent: false,
                 duration_secs: now.saturating_duration_since(turn.started_at).as_secs(),
                 delta_tokens: tokens.saturating_sub(turn.baseline_tokens),
                 delta_cost_usd: (cost - turn.baseline_cost_usd).max(0.0),
@@ -140,9 +216,6 @@ impl TurnTracker {
     ) -> Option<TurnSummaryEvent> {
         let turn = self.turns.remove(session_id)?;
         let duration_secs = now.saturating_duration_since(turn.started_at).as_secs();
-        if !failed && duration_secs < min_secs {
-            return None;
-        }
         Some(TurnSummaryEvent {
             session_id: session_id.to_string(),
             agent: agent.to_string(),
@@ -153,6 +226,10 @@ impl TurnTracker {
                 TurnSummaryStatus::Completed
             },
             duration_secs,
+            files: turn.evidence.files,
+            tests_passed: turn.evidence.tests_passed,
+            tests_failed: turn.evidence.tests_failed,
+            silent: !failed && duration_secs < min_secs,
             delta_tokens: tokens.saturating_sub(turn.baseline_tokens),
             delta_cost_usd: (cost - turn.baseline_cost_usd).max(0.0),
         })
@@ -170,9 +247,13 @@ pub(crate) fn note_tool_outcome(
     agent: &AgentKind,
     cwd: &str,
     failed: bool,
+    payload: &Value,
 ) {
     let state = app.state::<AppState>();
     let (tokens, cost) = session_snapshot_metrics(&state, session_id);
+    if let Some(turn) = lock_state(&state.turn_tracker).turns.get_mut(session_id) {
+        turn.evidence.record(payload, failed);
+    }
     let event = if failed {
         lock_state(&state.turn_tracker).on_tool_failure(
             session_id,
@@ -252,11 +333,32 @@ mod tests {
     use std::time::Duration;
 
     #[test]
-    fn emits_completed_only_after_min_duration_and_always_on_failure() {
+    fn keeps_only_observed_edits_and_unambiguous_test_exits() {
+        use serde_json::json;
+        let mut evidence = ToolEvidence::default();
+        let edit = json!({"tool_name":"Edit","tool_input":{"file_path":"src/app.ts"}});
+        evidence.record(&edit, true);
+        assert!(evidence.files.is_empty());
+        evidence.record(&edit, false);
+        evidence.record(&edit, false);
+        assert_eq!(evidence.files, vec!["src/app.ts"]);
+        for command in ["npm test", "npm test || true", "echo pytest"] {
+            evidence.record(&json!({"tool_name":"Bash","tool_input":{"command":command},"tool_response":{"exit_code":0}}), false);
+        }
+        evidence.record(
+            &json!({"tool_name":"Bash","tool_input":{"command":"pytest"}}),
+            false,
+        );
+        evidence.record(&json!({"tool_name":"Bash","tool_input":{"command":"cargo test"},"tool_response":{"exitCode":1}}), true);
+        assert_eq!((evidence.tests_passed, evidence.tests_failed), (1, 1));
+    }
+
+    #[test]
+    fn silences_only_short_successful_turns() {
         let mut tracker = TurnTracker::default();
         let t0 = Instant::now();
         tracker.ensure_started("s1", 100, 0.01, t0);
-        assert!(tracker
+        let short = tracker
             .finish_turn(
                 "s1",
                 "claude",
@@ -267,7 +369,8 @@ mod tests {
                 15,
                 t0 + Duration::from_secs(5),
             )
-            .is_none());
+            .expect("short turns still belong on the board");
+        assert!(short.silent);
 
         tracker.ensure_started("s1", 100, 0.01, t0);
         let done = tracker
@@ -282,6 +385,7 @@ mod tests {
                 t0 + Duration::from_secs(20),
             )
             .expect("long turn should summarize");
+        assert!(!done.silent);
         assert_eq!(done.status, TurnSummaryStatus::Completed);
         assert_eq!(done.delta_tokens, 250);
         assert_eq!(done.duration_secs, 20);
@@ -299,6 +403,7 @@ mod tests {
                 t0 + Duration::from_secs(2),
             )
             .expect("failed turn always summarizes");
+        assert!(!failed.silent);
         assert_eq!(failed.status, TurnSummaryStatus::Failed);
     }
 

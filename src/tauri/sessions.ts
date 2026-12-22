@@ -12,6 +12,10 @@ export interface TurnSummaryEvent {
   durationSecs: number;
   deltaTokens: number;
   deltaCostUsd: number;
+  silent?: boolean;
+  testsPassed?: number;
+  testsFailed?: number;
+  files?: string[];
 }
 
 export interface TurnSummarySettings {

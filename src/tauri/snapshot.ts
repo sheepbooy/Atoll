@@ -80,17 +80,17 @@ export async function getSessionRequests(sessionId: string): Promise<PermissionR
   return localRequests.filter((request) => request.session === sessionId);
 }
 
-export async function getSessionTranscript(transcriptPath: string): Promise<ChatMessage[]> {
+export async function getSessionTranscript(transcriptPath: string, limit?: number): Promise<ChatMessage[]> {
   if (isTauriRuntime()) {
-    return invoke<ChatMessage[]>("get_session_transcript", { transcriptPath });
+    return invoke<ChatMessage[]>("get_session_transcript", { transcriptPath, limit });
   }
 
   return [];
 }
 
-export async function getSessionChat(sessionId: string): Promise<ChatMessage[]> {
+export async function getSessionChat(sessionId: string, limit?: number): Promise<ChatMessage[]> {
   if (isTauriRuntime()) {
-    return invoke<ChatMessage[]>("get_session_chat", { sessionId });
+    return invoke<ChatMessage[]>("get_session_chat", { sessionId, limit });
   }
 
   return [];

@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { Search } from "lucide-react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { AppLanguage } from "./i18n";
 import type { UsageDisplayMode } from "./displayPrefs";
@@ -22,6 +23,8 @@ export interface SettingsViewProps {
   onOpenHooks: () => void;
   onOpenTokens: () => void;
   onOpenUsage: () => void;
+  onOpenReleaseNotes: () => void;
+  availableVersion?: string;
   onOpenIsland: () => void;
   onOpenMedia: () => void;
   onOpenBluetooth: () => void;
@@ -60,6 +63,8 @@ export function SettingsView({
   onOpenHooks,
   onOpenTokens,
   onOpenUsage,
+  onOpenReleaseNotes,
+  availableVersion,
   onOpenIsland,
   onOpenMedia,
   onOpenBluetooth,
@@ -88,15 +93,43 @@ export function SettingsView({
   onExportDiagnostics,
 }: SettingsViewProps) {
   const { t } = useTranslation("settings");
+  const [query, setQuery] = useState("");
+  const [noResults, setNoResults] = useState(false);
+  const body = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (!body.current) return;
+    const needle = query.trim().toLowerCase();
+    let found = false;
+    for (const section of body.current.querySelectorAll<HTMLElement>(".settings-section")) {
+      const group = section.querySelector(".settings-section-label")?.textContent ?? "";
+      let visible = false;
+      for (const card of section.querySelectorAll<HTMLElement>(":scope > .settings-card, :scope > .settings-nav-card")) {
+        const text = [group, section.dataset.keywords, card.dataset.keywords, card.textContent].join(" ").toLowerCase();
+        card.hidden = !text.includes(needle);
+        visible ||= !card.hidden;
+      }
+      section.hidden = !visible;
+      found ||= visible;
+    }
+    body.current.scrollTop = 0;
+    setNoResults(!found);
+  }, [query, language, showMediaSettings, showBluetoothSettings]);
   const [diagExported, setDiagExported] = useState(false);
 
   return (
-    <div className="settings-view" data-no-drag>
-      <div className="settings-body">
+    <div className="settings-view search-settings" data-no-drag>
+      <label className="work-search"><Search size={14}/>
+        <input type="search" value={query} aria-label={t("common:workspace.settingsSearch")}
+          placeholder={t("common:workspace.settingsSearch")} onChange={e => setQuery(e.target.value)}
+          onKeyDown={e => { if (e.key === "Escape") setQuery(""); e.stopPropagation(); }}/>
+      </label>
+      <div className="settings-body" ref={body}>
+        {noResults && <div className="chat-empty">{t("common:workspace.noResults")}</div>}
         <div className="settings-section">
           <span className="settings-section-label">{t("section.general")}</span>
           <SettingsLanguageToggle language={language} onChange={onChangeLanguage} />
           <SettingsToggle
+            keywords="开机自启 登录 launch startup login"
             label={t("general.launchAtLoginLabel")}
             desc={t("general.launchAtLoginDesc")}
             checked={launchAtLogin}
@@ -105,14 +138,23 @@ export function SettingsView({
           />
           {onChangeOfflineMode ? (
             <SettingsToggle
+              keywords="离线 网络 offline network"
               label={t("general.offlineModeLabel")}
               desc={t("general.offlineModeDesc")}
               checked={offlineMode}
               onChange={onChangeOfflineMode}
             />
           ) : null}
+          <SettingsNavCard
+            keywords="更新说明 版本 日志 release notes changelog update version"
+            title={t("pages.releaseNotesTitle")}
+            desc={t("pages.releaseNotesDesc")}
+            badge={availableVersion ? t("pages.availableRelease", { version: availableVersion }) : undefined}
+            badgeTone="installed"
+            onClick={onOpenReleaseNotes}
+          />
           {onExportDiagnostics ? (
-            <div className="settings-card">
+            <div className="settings-card" data-keywords="诊断 导出 diagnostics export">
               <div className="settings-card-head">
                 <span className="settings-card-title">{t("general.diagnosticsLabel")}</span>
                 <button
@@ -141,11 +183,13 @@ export function SettingsView({
         <div className="settings-section">
           <span className="settings-section-label">{t("section.appearance")}</span>
           <SettingsNavCard
+            keywords="屏幕 显示器 高度 大小 尺寸 动效 省电 monitor display height size energy"
             title={t("pages.islandTitle")}
             desc={t("pages.islandDesc")}
             onClick={onOpenIsland}
           />
           <SettingsNavCard
+            keywords="吉祥物 角色 mascot"
             title={t("pages.mascotTitle")}
             desc={t("pages.mascotDesc")}
             onClick={onOpenMascot}
@@ -153,7 +197,7 @@ export function SettingsView({
         </div>
 
         {showMediaSettings ? (
-          <div className="settings-section">
+          <div className="settings-section" data-keywords="歌词 音乐 背景 封面 磨砂 模糊 透明度 高对比度 纯黑 lyrics music background artwork blur contrast opacity">
             <span className="settings-section-label">{t("section.media")}</span>
             <SettingsNavCard
               title={t("pages.mediaTitle")}
@@ -169,6 +213,7 @@ export function SettingsView({
           <div className="settings-section">
             <span className="settings-section-label">{t("section.bluetooth")}</span>
             <SettingsNavCard
+              keywords="蓝牙 耳机 bluetooth"
               title={t("pages.bluetoothTitle")}
               desc={t("pages.bluetoothDesc")}
               badge={bluetoothCardEnabled ? t("badge.on") : t("badge.off")}
@@ -178,7 +223,7 @@ export function SettingsView({
           </div>
         ) : null}
 
-        <div className="settings-section">
+        <div className="settings-section" data-keywords="剪贴板 clipboard">
           <span className="settings-section-label">{t("section.clipboard")}</span>
           <SettingsNavCard
             title={t("pages.clipboardTitle")}
@@ -189,7 +234,7 @@ export function SettingsView({
           />
         </div>
 
-        <div className="settings-section">
+        <div className="settings-section" data-keywords="通知 专注 提醒 notifications">
           <span className="settings-section-label">{t("section.notifications")}</span>
           <SettingsNavCard
             title={t("pages.notificationsTitle")}
@@ -200,7 +245,7 @@ export function SettingsView({
           />
         </div>
 
-        <div className="settings-section">
+        <div className="settings-section" data-keywords="规则 审批 自动放行 rules approval">
           <span className="settings-section-label">{t("section.rules")}</span>
           <SettingsNavCard
             title={t("pages.rulesTitle")}
@@ -209,7 +254,7 @@ export function SettingsView({
           />
         </div>
 
-        <div className="settings-section">
+        <div className="settings-section" data-keywords="快捷键 键盘 快捷方式 keyboard shortcuts hotkey">
           <span className="settings-section-label">{t("section.shortcuts")}</span>
           <SettingsNavCard
             title={t("pages.shortcutsTitle")}
@@ -220,7 +265,7 @@ export function SettingsView({
           />
         </div>
 
-        <div className="settings-section">
+        <div className="settings-section" data-keywords="归档 聊天 会话 archive sessions">
           <span className="settings-section-label">{t("section.sessions")}</span>
           <SettingsNavCard
             title={t("pages.sessionsTitle")}
@@ -229,9 +274,10 @@ export function SettingsView({
           />
         </div>
 
-        <div className="settings-section">
+        <div className="settings-section" data-keywords="用量 token usage">
           <span className="settings-section-label">{t("section.usage")}</span>
           <SettingsNavCard
+            keywords="价格 薪水 秒薪 预算 费用 模型 salary pricing budget cost"
             title={t("usage.displayPricingTitle")}
             desc={t("usage.displayPricingDesc")}
             badge={usageDisplaySummary}
@@ -239,6 +285,7 @@ export function SettingsView({
             onClick={onOpenUsage}
           />
           <SettingsNavCard
+            keywords="热力图 活动 heatmap activity"
             title={t("usage.tokenActivityTitle")}
             desc={t("usage.tokenActivityDesc")}
             badge={
@@ -253,7 +300,7 @@ export function SettingsView({
           />
         </div>
 
-        <div className="settings-section">
+        <div className="settings-section" data-keywords="hooks agent 集成 钩子">
           <span className="settings-section-label">{t("section.integrations")}</span>
           <SettingsNavCard
             title={t("integrations.agentHooksTitle")}

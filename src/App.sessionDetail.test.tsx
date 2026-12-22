@@ -59,6 +59,20 @@ describe("App", () => {
     resetAppTestBridge();
   });
 
+  it("navigates to another agent from the board and returns to the board", async () => {
+    bridge.getSnapshot.mockResolvedValue({
+      ...emptySnapshot, online: true, hookHealth: connectedHookHealth,
+      sessions: [makeSession([]), makeSession([], { agent: "codex", sessionId: "other", cwd: "/tmp/other-app" })],
+    });
+    const { container } = render(<App />);
+    await waitForExpandedPanel(container);
+    fireEvent.click(screen.getByRole("button", { name: "Task board" }));
+    fireEvent.click(await screen.findByText("other-app"));
+    expect(await screen.findByRole("searchbox", { name: "Search loaded messages" })).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Back" }));
+    expect(await screen.findByText("Daily report")).toBeVisible();
+  });
+
   it("loads Cursor session detail from a known transcript path without resolving by session", async () => {
     const session = {
       sessionId: "cursor-session-1",
@@ -97,6 +111,13 @@ describe("App", () => {
     );
     expect(bridge.getSessionChat).not.toHaveBeenCalled();
     expect(screen.getByText("hello cursor")).toBeInTheDocument();
+    expect(bridge.setIslandPresentation).toHaveBeenLastCalledWith(
+      expect.objectContaining({ mode: "expanded", expandedSettings: true }),
+    );
+    await user.click(screen.getByRole("button", { name: "Back" }));
+    expect(bridge.setIslandPresentation).toHaveBeenLastCalledWith(
+      expect.objectContaining({ mode: "expanded", expandedSettings: false }),
+    );
   });
 
   it.each(["antigravity", "dsh"] as const)(
@@ -195,6 +216,9 @@ describe("App", () => {
     );
 
     await user.click(screen.getByRole("button", { name: /worker-alpha/i }));
+    expect(bridge.setIslandPresentation).toHaveBeenLastCalledWith(
+      expect.objectContaining({ mode: "expanded", expandedSettings: true }),
+    );
     expect(
       screen.getByRole("heading", { name: "worker-alpha" }),
     ).toBeInTheDocument();

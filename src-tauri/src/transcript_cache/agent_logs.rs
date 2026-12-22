@@ -10,11 +10,12 @@ const ANTIGRAVITY_CLIENTS: [&str; 2] = ["antigravity", "antigravity-cli"];
 pub(super) fn read_antigravity_chat(
     state: &AppState,
     session_id: &str,
+    limit: usize,
 ) -> Result<Vec<ChatMessage>, String> {
     let Some(path) = antigravity_log(session_id)? else {
         return Ok(Vec::new());
     };
-    read_jsonl_messages_cached(state, &path, Some(TranscriptFormat::Antigravity))
+    read_jsonl_messages_cached(state, &path, Some(TranscriptFormat::Antigravity), limit)
 }
 
 pub(crate) fn antigravity_log(session_id: &str) -> Result<Option<PathBuf>, String> {
@@ -75,11 +76,12 @@ fn find_antigravity_log(root: &Path, session_id: &str) -> Result<Option<PathBuf>
 pub(super) fn read_dsh_chat(
     state: &AppState,
     session_id: &str,
+    limit: usize,
 ) -> Result<Vec<ChatMessage>, String> {
     let Some(path) = dsh_log(session_id)? else {
         return Ok(Vec::new());
     };
-    read_dsh_log_cached(state, &path, session_id)
+    read_dsh_log_cached(state, &path, session_id, limit)
 }
 
 pub(crate) fn dsh_log(session_id: &str) -> Result<Option<PathBuf>, String> {
@@ -226,6 +228,7 @@ fn read_dsh_log_cached(
     state: &AppState,
     path: &Path,
     session_id: &str,
+    limit: usize,
 ) -> Result<Vec<ChatMessage>, String> {
     let file = File::open(path).map_err(|error| error.to_string())?;
     let metadata = file.metadata().map_err(|error| error.to_string())?;
@@ -240,7 +243,8 @@ fn read_dsh_log_cached(
         .ok()
         .and_then(|mut cache| cache.touch(path));
     if let Some(entry) = cached.filter(|entry| {
-        entry.format == TranscriptFormat::Dsh
+        entry.limit == limit
+            && entry.format == TranscriptFormat::Dsh
             && entry.file_len == file_len
             && entry.modified == modified
     }) {
@@ -283,7 +287,7 @@ fn read_dsh_log_cached(
         }
         if let Ok(entry) = serde_json::from_slice(&line) {
             if let Some(message) = parse_dsh_message(&entry) {
-                push_transcript_message(&mut messages, message);
+                push_transcript_message(&mut messages, message, limit);
             }
         }
     }
@@ -293,6 +297,7 @@ fn read_dsh_log_cached(
         cache.insert(
             path,
             TranscriptCacheEntry {
+                limit,
                 file_len,
                 modified,
                 read_offset: file_len,
@@ -353,8 +358,14 @@ mod tests {
             let path = find_antigravity_log(&dir.0, ANTIGRAVITY_ID)
                 .unwrap()
                 .unwrap();
-            let read =
-                || read_jsonl_messages_cached(&state, &path, Some(TranscriptFormat::Antigravity));
+            let read = || {
+                read_jsonl_messages_cached(
+                    &state,
+                    &path,
+                    Some(TranscriptFormat::Antigravity),
+                    TRANSCRIPT_MAX_MESSAGES,
+                )
+            };
             assert!(read().unwrap().is_empty());
             let mut file = fs::OpenOptions::new().append(true).open(&path).unwrap();
             writeln!(
@@ -401,24 +412,27 @@ mod tests {
         let frame = |text: String| zstd::encode_all(text.as_bytes(), 0).unwrap();
         fs::write(&path, frame(format!("{header}\n"))).unwrap();
         assert_eq!(find_dsh_log(&dir.0, DSH_ID).unwrap(), Some(path.clone()));
-        assert!(read_dsh_log_cached(&state, &path, DSH_ID)
-            .unwrap()
-            .is_empty());
+        assert!(
+            read_dsh_log_cached(&state, &path, DSH_ID, TRANSCRIPT_MAX_MESSAGES)
+                .unwrap()
+                .is_empty()
+        );
         let mut file = fs::OpenOptions::new().append(true).open(&path).unwrap();
         file.write_all(&frame(format!("{user}\n{context}\ninvalid json\n")))
             .unwrap();
         assert_eq!(
-            read_dsh_log_cached(&state, &path, DSH_ID).unwrap()[0].content,
+            read_dsh_log_cached(&state, &path, DSH_ID, TRANSCRIPT_MAX_MESSAGES).unwrap()[0].content,
             "Hello"
         );
 
         let frame = frame(format!("{reply}\n"));
         let split = frame.len() / 2;
         file.write_all(&frame[..split]).unwrap();
-        assert!(read_dsh_log_cached(&state, &path, DSH_ID).is_err());
+        assert!(read_dsh_log_cached(&state, &path, DSH_ID, TRANSCRIPT_MAX_MESSAGES).is_err());
         file.write_all(&frame[split..]).unwrap();
         for _ in 0..2 {
-            let messages = read_dsh_log_cached(&state, &path, DSH_ID).unwrap();
+            let messages =
+                read_dsh_log_cached(&state, &path, DSH_ID, TRANSCRIPT_MAX_MESSAGES).unwrap();
             assert_eq!(messages.len(), 2);
             assert_eq!(messages[1].role, "assistant");
             assert_eq!(messages[1].content, "First\nSecond");
@@ -434,7 +448,7 @@ mod tests {
             .unwrap(),
         )
         .unwrap();
-        assert!(read_dsh_log_cached(&state, &mismatched, DSH_ID).is_err());
+        assert!(read_dsh_log_cached(&state, &mismatched, DSH_ID, TRANSCRIPT_MAX_MESSAGES).is_err());
     }
 
     #[test]

@@ -59,6 +59,21 @@ describe("App", () => {
     resetAppTestBridge();
   });
 
+  it("filters settings by localized keywords and restores all sections on Escape", async () => {
+    const { container } = render(<App />);
+    await waitForExpandedPanel(container);
+    fireEvent.click(screen.getByRole("button", { name: "More options" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Settings" }));
+    const search = await screen.findByRole("searchbox", { name: "Search settings" });
+    fireEvent.change(search, { target: { value: "高度" } });
+    expect(screen.getByRole("button", { name: /Island appearance/i })).toBeVisible();
+    expect(screen.queryByRole("switch", { name: "Launch at login" })).toBeNull();
+    fireEvent.change(search, { target: { value: "no_such_feature" } });
+    expect(screen.getByText("No matches")).toBeVisible();
+    fireEvent.keyDown(search, { key: "Escape" });
+    expect(screen.getByRole("switch", { name: "Launch at login" })).toBeVisible();
+  });
+
   it("shows launch at login in settings", async () => {
     bridge.getSnapshot.mockResolvedValue({
       online: true,
@@ -78,6 +93,18 @@ describe("App", () => {
       expect(screen.getByRole("switch", { name: /Launch at login/i })).toBeInTheDocument(),
     );
     expect(bridge.isAutostartEnabled).toHaveBeenCalled();
+  });
+
+  it("opens the bundled release notes and returns to general settings", async () => {
+    const { container } = render(<App />);
+    await waitForExpandedPanel(container);
+    fireEvent.click(screen.getByRole("button", { name: /More options/i }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Settings" }));
+    fireEvent.click(await screen.findByRole("button", { name: /Release notes/i }));
+    expect(await screen.findByRole("heading", { name: /Installed · v\d+/ })).toBeInTheDocument();
+    expect(container.querySelector(".release-notes-body")).not.toHaveTextContent("No notes");
+    fireEvent.click(screen.getByRole("button", { name: "Settings" }));
+    expect(await screen.findByRole("button", { name: /Release notes/i })).toBeInTheDocument();
   });
 
   it("switches the settings language to Chinese", async () => {

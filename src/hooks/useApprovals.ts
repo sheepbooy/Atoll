@@ -11,6 +11,8 @@ import {
   type IslandSnapshot,
   type PermissionRequest,
 } from "../tauri";
+import { isPlanModeCommand } from "../planMode";
+import { assessRequestRisk } from "../riskAssess";
 import { RESOLVE_FEEDBACK_MS } from "../islandPresentation";
 import { waitForMotion } from "../animationTiming";
 import type { AgentKind, Decision, PanelView } from "../appTypes";
@@ -20,6 +22,7 @@ interface UseApprovalsOptions {
   snapshot: IslandSnapshot;
   snapshotRef: { current: IslandSnapshot };
   panelView: PanelView;
+  visibleRequestRef?: { current: PermissionRequest | null };
   selectedAgentRef: { current: AgentKind | null };
   menuOpenRef: { current: boolean };
   navigationSeqRef: { current: number };
@@ -34,6 +37,7 @@ export function useApprovals({
   snapshotRef,
   panelView,
   selectedAgentRef,
+  visibleRequestRef,
   menuOpenRef,
   navigationSeqRef,
   applySnapshot,
@@ -55,19 +59,23 @@ export function useApprovals({
 
   useEffect(() => {
     function handleKeyDown(event: KeyboardEvent) {
-      if (panelRef.current.kind === "reminders" || event.isComposing || (event.target as HTMLElement)?.closest?.(".reminder-alert")) return;
-      if (busyRef.current) return;
+      if (panelRef.current.kind !== "home" || event.isComposing || (event.target as HTMLElement)?.closest?.(".reminder-alert")) return;
+      if (busyRef.current || event.defaultPrevented) return;
+      if ((event.target as HTMLElement)?.closest?.("button, summary, select, [role=button], [contenteditable]")) return;
       if (menuOpenRef.current) return;
       if ((event.target as HTMLElement).tagName === "INPUT" || (event.target as HTMLElement).tagName === "TEXTAREA") return;
 
       const snapshot = snapshotRef.current;
       const agent = selectedAgentRef.current;
-      const targetRequest = agent
+      const targetRequest = visibleRequestRef ? visibleRequestRef.current : agent
         ? snapshot.recent.find(
             (request) => request.status === "pending" && request.agent === agent,
           ) ?? (snapshot.activeRequest?.agent === agent ? snapshot.activeRequest : null)
         : snapshot.activeRequest;
-      if (!targetRequest) return;
+      if (!targetRequest || event.repeat) return;
+      // Plans require their own inputs. Risky approvals need the visible confirmation step.
+      if (isPlanModeCommand(targetRequest.command)) return;
+      if (event.key === "Enter" && assessRequestRisk(targetRequest) === "danger") return;
 
       if (event.key === "Enter" && event.shiftKey) {
         event.preventDefault();

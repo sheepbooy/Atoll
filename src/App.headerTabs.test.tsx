@@ -59,7 +59,7 @@ describe("App", () => {
     resetAppTestBridge();
   });
 
-  it.each([1, 2])("keeps the expanded width through session navigation with %i agents", async (agentCount) => {
+  it.each([1, 2])("preserves home wings while resizing chat with %i agents", async (agentCount) => {
     let actionsWidth = 180;
     vi.spyOn(HTMLElement.prototype, "scrollWidth", "get").mockImplementation(function (this: HTMLElement) {
       return this.classList.contains("agent-tabbar") ? 360 : 0;
@@ -86,6 +86,15 @@ describe("App", () => {
 
     bridge.setIslandPresentation.mockClear();
 
+    function expectPanelResize(large: boolean) {
+      expect(bridge.setIslandPresentation).toHaveBeenCalledTimes(1);
+      const [options] = bridge.setIslandPresentation.mock.calls[0];
+      expect(options).toMatchObject({ mode: "expanded", expandedSettings: large });
+      expect(options).not.toHaveProperty("expandedWingLeft");
+      expect(options).not.toHaveProperty("expandedWingRight");
+      bridge.setIslandPresentation.mockClear();
+    }
+
     // Detail headers omit the home tabs/counter/actions. Even resize/settled
     // events must retain the home wings instead of measuring absent elements.
     for (let visit = 0; visit < 2; visit += 1) {
@@ -96,7 +105,7 @@ describe("App", () => {
         emitPresentationSettled?.("expanded");
         await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
       });
-      expect(bridge.setIslandPresentation).not.toHaveBeenCalled();
+      expectPanelResize(true);
       expect(JSON.parse(window.localStorage.getItem("atoll:expanded-wings")!)).toEqual({
         left: homeWings.expandedWingLeft, right: homeWings.expandedWingRight,
       });
@@ -104,7 +113,7 @@ describe("App", () => {
       fireEvent.click(screen.getByRole("button", { name: "Back" }));
       expect(container.querySelector(".is-session-subview")).toBeNull();
       expect(container.querySelector(".header-actions")).not.toBeNull();
-      expect(bridge.setIslandPresentation).not.toHaveBeenCalled();
+      expectPanelResize(false);
     }
     expect(JSON.parse(window.localStorage.getItem("atoll:expanded-wings")!)).toEqual({
       left: homeWings.expandedWingLeft, right: homeWings.expandedWingRight,
@@ -123,9 +132,9 @@ describe("App", () => {
       fireEvent(window, new Event("resize"));
       await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
     });
-    expect(bridge.setIslandPresentation).not.toHaveBeenCalled();
+    expectPanelResize(true);
     fireEvent.click(screen.getByRole("button", { name: "Back" }));
-    expect(bridge.setIslandPresentation).not.toHaveBeenCalled();
+    expectPanelResize(false);
 
     // Keeping detail widths must not disable live sizing after returning home.
     actionsWidth = 300;

@@ -30,23 +30,8 @@ PUB_DATE=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
 
 NOTES_FILE="scripts/release-notes/${TAG}.md"
 if [[ -f "$NOTES_FILE" ]]; then
-  NOTES=$(
-    awk '
-      {
-        gsub(/[[:space:]]+/, " ");
-        text = text (text == "" ? "" : " ") $0;
-      }
-      END {
-        limit = 500;
-        if (length(text) > limit) {
-          text = substr(text, 1, limit);
-          sub(/[[:space:]][^[:space:]]*$/, "", text);
-          text = text "...";
-        }
-        print text;
-      }
-    ' "$NOTES_FILE"
-  )
+  # Preserve the Markdown structure for the in-app release notes.
+  NOTES=$(cat "$NOTES_FILE")
 else
   NOTES="See https://github.com/${REPO}/releases/tag/${TAG}"
 fi

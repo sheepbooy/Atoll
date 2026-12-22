@@ -73,6 +73,13 @@ export function AgentTabBar({
       width: activeEl.offsetWidth,
       height: activeEl.offsetHeight,
     };
+    const strip = barRef.current;
+    if (strip && strip.clientWidth > 0) {
+      if (next.x < strip.scrollLeft) strip.scrollLeft = next.x;
+      else if (next.x + next.width > strip.scrollLeft + strip.clientWidth) {
+        strip.scrollLeft = next.x + next.width - strip.clientWidth;
+      }
+    }
     setIndicator((prev) =>
       prev &&
       prev.x === next.x &&
@@ -170,7 +177,7 @@ export function AgentTabBar({
               accentDark={agentMascotDark(agent)}
               size={compact ? 14 : 16}
             />
-            {!compact ? <span>{agentLabels[agent]}</span> : null}
+            {!compact ? <span className="agent-tab-label">{agentLabels[agent]}</span> : null}
             {pending > 0 ? <span className="agent-tab-pending">{pending}</span> : null}
           </button>
         );

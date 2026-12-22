@@ -1,3 +1,4 @@
+import { ArtworkSettings, PanelSizeSettings } from "./components/ReadingControls";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
@@ -111,6 +112,7 @@ export function IslandSettingsView({
       <div className="settings-body">
         <div className="settings-section">
           <span className="settings-section-label">{t("section.display")}</span>
+          <PanelSizeSettings />
           <div className="settings-card">
             <div className="settings-card-head">
               <span className="settings-card-title">{t("energy.label")}</span>
@@ -241,6 +243,7 @@ export function MediaSettingsView({
             checked={lyricsEnabled}
             onChange={onChangeLyricsEnabled}
           />
+          <ArtworkSettings enabled={artworkBackdropEnabled} />
         </div>
       </div>
     </div>

@@ -84,8 +84,10 @@ export function usePanelNavigation({
     setSessionRequests([]);
     setNavDirection("forward");
     setPanelAnimKey((key) => key + 1);
+    ensureExpandedSettingsPresentation();
     expandIsland();
-    setPanelView({ kind: "session", sessionId });
+    const fromBoard = panelView.kind === "board" || (panelView.kind === "session" && panelView.fromBoard);
+    setPanelView({ kind: "session", sessionId, fromBoard });
     try {
       const requests = await getSessionRequests(sessionId);
       if (navigationSeqRef.current === seq) {
@@ -99,6 +101,7 @@ export function usePanelNavigation({
   function navigateToSubagent(sessionId: string, agentId: string) {
     setNavDirection("forward");
     setPanelAnimKey((key) => key + 1);
+    ensureExpandedSettingsPresentation();
     setPanelView({ kind: "subagent", sessionId, agentId });
   }
 
@@ -112,7 +115,15 @@ export function usePanelNavigation({
     ++navigationSeqRef.current;
     setNavDirection("back");
     setPanelAnimKey((key) => key + 1);
-    setPanelView({ kind: "home" });
+    setPanelView(panelView.kind === "session" && panelView.fromBoard ? { kind: "board" } : { kind: "home" });
+  }
+
+  function openBoard() {
+    closeMenu();
+    ensureExpandedSettingsPresentation();
+    setNavDirection("forward");
+    setPanelAnimKey(key => key + 1);
+    setPanelView({ kind: "board" });
   }
 
   function openTokensPage(backTarget: "home" | "settings-main") {
@@ -308,6 +319,7 @@ export function usePanelNavigation({
     navDirection,
     panelAnimKey,
     panelExiting,
+    openBoard,
     navigateToSession,
     navigateToSubagent,
     navigateToSubagentList,

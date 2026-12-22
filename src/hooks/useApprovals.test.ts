@@ -271,6 +271,22 @@ describe("useApprovals", () => {
       fireEvent.keyDown(document, { key, shiftKey: shift });
     }
 
+    it("does not resolve hidden approvals from the board or bypass risk confirmation", () => {
+      const request = makeRequest();
+      const options = buildOptions({ snapshot: makeSnapshot({ activeRequest: request, pendingCount: 1 }) });
+      const { rerender } = renderHook((props) => useApprovals(props), {
+        initialProps: { ...options, panelView: { kind: "board" } as PanelView },
+      });
+      keyOnDocument("Enter");
+      keyOnDocument("Delete");
+      request.command = "git reset --hard";
+      rerender(options);
+      keyOnDocument("Enter", true);
+      keyOnDocument("Enter");
+      expect(setSessionAutoApprove).not.toHaveBeenCalled();
+      expect(resolvePermissionRequest).not.toHaveBeenCalled();
+    });
+
     it("approves the active request with Enter", async () => {
       const request = makeRequest();
       renderHook((props) => useApprovals(props), {

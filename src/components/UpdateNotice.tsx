@@ -1,18 +1,19 @@
 import {
-  CircleCheck,
+  CircleCheck, CircleAlert,
 } from "lucide-react";
 import {
   useTranslation,
 } from "react-i18next";
 
 export function UpdateNotice({
-  version,
+  notice,
   onDismiss,
 }: {
-  version: string;
+  notice: import("../hooks/useUpdater").UpdateMessage;
   onDismiss: () => void;
 }) {
   const { t } = useTranslation();
+  const Icon = "error" in notice ? CircleAlert : CircleCheck;
 
   return (
     <div
@@ -29,13 +30,14 @@ export function UpdateNotice({
         onClick={(event) => event.stopPropagation()}
       >
         <div className="update-notice-icon-wrap" aria-hidden="true">
-          <CircleCheck size={28} strokeWidth={1.75} />
+          <Icon size={28} strokeWidth={1.75} />
         </div>
         <p id="update-notice-title" className="update-notice-title">
-          {t("update.noticeTitle")}
+          {t("error" in notice ? "workspace.updateError" : "update.noticeTitle")}
         </p>
         <p id="update-notice-desc" className="update-notice-desc">
-          {t("update.noticeDesc", { version })}
+          {"error" in notice ? t(notice.error === "check" ? "workspace.checkError" : "workspace.installError")
+            : t("update.noticeDesc", { version: notice.version })}
         </p>
         <button type="button" className="update-notice-button" onClick={onDismiss}>
           {t("update.ok")}
