@@ -50,7 +50,7 @@ export function SettingsToggle({
 }: {
   keywords?: string;
   label: string;
-  desc: string;
+  desc: ReactNode;
   checked: boolean;
   disabled?: boolean;
   onChange: (enabled: boolean) => void;

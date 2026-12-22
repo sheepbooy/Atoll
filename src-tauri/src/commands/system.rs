@@ -40,8 +40,13 @@ pub(crate) async fn open_url(app: AppHandle, url: String) -> Result<(), String> 
 }
 
 #[tauri::command]
-pub(crate) async fn is_autostart_enabled() -> Result<bool, String> {
-    tauri::async_runtime::spawn_blocking(platform::autostart::is_enabled)
+pub(crate) fn open_login_items_settings() -> Result<(), String> {
+    platform::autostart::open_login_items_settings()
+}
+
+#[tauri::command]
+pub(crate) async fn get_autostart_status() -> Result<platform::autostart::AutostartStatus, String> {
+    tauri::async_runtime::spawn_blocking(platform::autostart::status)
         .await
         .map_err(|error| error.to_string())?
 }

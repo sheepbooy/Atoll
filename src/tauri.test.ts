@@ -206,31 +206,26 @@ describe("Tauri bridge", () => {
     });
   });
 
-  it("returns false for autostart outside the Tauri runtime", async () => {
-    const { isAutostartEnabled, enableAutostart, disableAutostart } = await import("./tauri");
-
-    await expect(isAutostartEnabled()).resolves.toBe(false);
-    await enableAutostart();
-    await disableAutostart();
-
+  it("reports unavailable autostart outside the Tauri runtime", async () => {
+    const { getAutostartStatus, setAutostartEnabled, openLoginItemsSettings } = await import("./tauri");
+    await expect(getAutostartStatus()).resolves.toBe("unavailable");
+    await setAutostartEnabled(true);
+    await openLoginItemsSettings();
     expect(invoke).not.toHaveBeenCalled();
   });
 
-  it("delegates autostart controls to Tauri commands in the Tauri runtime", async () => {
+  it("delegates autostart controls and preserves the approval state", async () => {
     setTauriRuntime(true);
-    invoke.mockResolvedValueOnce(true);
-    invoke.mockResolvedValueOnce(undefined);
-    invoke.mockResolvedValueOnce(undefined);
-
-    const { isAutostartEnabled, enableAutostart, disableAutostart } = await import("./tauri");
-
-    await expect(isAutostartEnabled()).resolves.toBe(true);
-    await enableAutostart();
-    await disableAutostart();
-
-    expect(invoke).toHaveBeenNthCalledWith(1, "is_autostart_enabled");
+    invoke.mockResolvedValueOnce("requiresApproval");
+    const { getAutostartStatus, setAutostartEnabled, openLoginItemsSettings } = await import("./tauri");
+    await expect(getAutostartStatus()).resolves.toBe("requiresApproval");
+    await setAutostartEnabled(true);
+    await setAutostartEnabled(false);
+    await openLoginItemsSettings();
+    expect(invoke).toHaveBeenNthCalledWith(1, "get_autostart_status");
     expect(invoke).toHaveBeenNthCalledWith(2, "set_autostart_enabled", { enabled: true });
     expect(invoke).toHaveBeenNthCalledWith(3, "set_autostart_enabled", { enabled: false });
+    expect(invoke).toHaveBeenNthCalledWith(4, "open_login_items_settings");
   });
 
   it("uses Cursor hook status fallback in demo mode", async () => {

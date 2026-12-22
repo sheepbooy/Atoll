@@ -1,3 +1,4 @@
+import { LaunchAtLoginSetting } from "./components/LaunchAtLoginSetting";
 import { Search } from "lucide-react";
 import { useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -15,9 +16,6 @@ import {
 export type FoldedIslandSize = "small" | "regular";
 
 export interface SettingsViewProps {
-  launchAtLogin: boolean;
-  launchAtLoginBusy?: boolean;
-  onChangeLaunchAtLogin: (enabled: boolean) => void;
   language: AppLanguage;
   onChangeLanguage: (language: AppLanguage) => void;
   onOpenHooks: () => void;
@@ -55,9 +53,6 @@ export interface SettingsViewProps {
 }
 
 export function SettingsView({
-  launchAtLogin,
-  launchAtLoginBusy = false,
-  onChangeLaunchAtLogin,
   language,
   onChangeLanguage,
   onOpenHooks,
@@ -128,14 +123,7 @@ export function SettingsView({
         <div className="settings-section">
           <span className="settings-section-label">{t("section.general")}</span>
           <SettingsLanguageToggle language={language} onChange={onChangeLanguage} />
-          <SettingsToggle
-            keywords="开机自启 登录 launch startup login"
-            label={t("general.launchAtLoginLabel")}
-            desc={t("general.launchAtLoginDesc")}
-            checked={launchAtLogin}
-            disabled={launchAtLoginBusy}
-            onChange={onChangeLaunchAtLogin}
-          />
+          <LaunchAtLoginSetting />
           {onChangeOfflineMode ? (
             <SettingsToggle
               keywords="离线 网络 offline network"

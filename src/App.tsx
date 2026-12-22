@@ -303,9 +303,6 @@ export function App() {
     setHeatmapDisplay,
     salarySettings,
     setSalarySettings,
-    launchAtLogin,
-    launchAtLoginBusy,
-    handleChangeLaunchAtLogin,
     preferredMonitorName,
     setPreferredMonitorNameState,
   } = useDisplayAndSettingsPrefs();
@@ -1663,9 +1660,6 @@ export function App() {
               hooksNeedSetup={hooksNeedSetup}
               hookHealthAnalysis={hookHealthAnalysis}
               handleOpenHooks={handleOpenHooks}
-              launchAtLogin={launchAtLogin}
-              launchAtLoginBusy={launchAtLoginBusy}
-              handleChangeLaunchAtLogin={handleChangeLaunchAtLogin}
             />
             </div>
             {isExpandedChrome && nowPlayingTrack && (mediaCardEnabled || (supportsMicroIsland && lyricsEnabled)) ? (

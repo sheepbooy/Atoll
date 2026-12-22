@@ -66,14 +66,19 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         # Skip Tauri's bundle_dmg.sh — it is flaky on GitHub-hosted macOS runners.
-        # We create the DMG with hdiutil after ad-hoc signing instead.
+        # Tauri signs the bundle before archiving it for the updater.
         run: npm run tauri -- build --target aarch64-apple-darwin --bundles app
 
-      - name: Ad-hoc sign .app
+      - name: Verify signed app and updater archive
         run: |
-          APP="src-tauri/target/aarch64-apple-darwin/release/bundle/macos/Atoll.app"
-          codesign --force --deep --sign - "$APP"
-          codesign --verify --strict "$APP" && echo "ad-hoc sign OK"
+          MACOS_DIR="src-tauri/target/aarch64-apple-darwin/release/bundle/macos"
+          UNPACKED=$(mktemp -d)
+          tar -xzf "$MACOS_DIR/Atoll.app.tar.gz" -C "$UNPACKED"
+          for APP in "$MACOS_DIR/Atoll.app" "$UNPACKED/Atoll.app"; do
+            codesign --verify --deep --strict "$APP"
+            test -f "$APP/Contents/_CodeSignature/CodeResources"
+            codesign -dv "$APP" 2>&1 | grep -Fx 'Identifier=com.atoll.agentisland'
+          done
 
       - name: Create DMG
         run: |

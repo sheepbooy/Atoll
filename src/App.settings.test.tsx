@@ -92,7 +92,7 @@ describe("App", () => {
     await waitFor(() =>
       expect(screen.getByRole("switch", { name: /Launch at login/i })).toBeInTheDocument(),
     );
-    expect(bridge.isAutostartEnabled).toHaveBeenCalled();
+    expect(bridge.getAutostartStatus).toHaveBeenCalled();
   });
 
   it("opens the bundled release notes and returns to general settings", async () => {

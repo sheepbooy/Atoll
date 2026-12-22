@@ -1,8 +1,5 @@
 import { useEffect, useState } from "react";
 import {
-  isAutostartEnabled,
-  enableAutostart,
-  disableAutostart,
   setSessionRetention,
   setSubagentRetention,
   getPreferredMonitor,
@@ -70,8 +67,6 @@ export function useDisplayAndSettingsPrefs() {
   const [salarySettings, setSalarySettingsState] = useState<SalarySettings>(() =>
     readSalarySettings(),
   );
-  const [launchAtLogin, setLaunchAtLogin] = useState(false);
-  const [launchAtLoginBusy, setLaunchAtLoginBusy] = useState(false);
   const [preferredMonitorName, setPreferredMonitorNameState] = useState<
     string | null
   >(null);
@@ -153,36 +148,8 @@ export function useDisplayAndSettingsPrefs() {
   }, [idleDurationMin]);
 
   useEffect(() => {
-    isAutostartEnabled()
-      .then(setLaunchAtLogin)
-      .catch(() => undefined);
-  }, []);
-
-  useEffect(() => {
     markSettingsInitialized();
   }, []);
-
-  async function handleChangeLaunchAtLogin(enabled: boolean) {
-    if (launchAtLoginBusy) {
-      return;
-    }
-
-    const previous = launchAtLogin;
-    setLaunchAtLogin(enabled);
-    setLaunchAtLoginBusy(true);
-    try {
-      if (enabled) {
-        await enableAutostart();
-      } else {
-        await disableAutostart();
-      }
-    } catch (error) {
-      setLaunchAtLogin(previous);
-      console.error("[Atoll] autostart toggle failed", error);
-    } finally {
-      setLaunchAtLoginBusy(false);
-    }
-  }
 
   return {
     maxCompactIcons,
@@ -209,9 +176,6 @@ export function useDisplayAndSettingsPrefs() {
     setHeatmapDisplay,
     salarySettings,
     setSalarySettings: setSalarySettingsState,
-    launchAtLogin,
-    launchAtLoginBusy,
-    handleChangeLaunchAtLogin,
     preferredMonitorName,
     setPreferredMonitorNameState,
   };

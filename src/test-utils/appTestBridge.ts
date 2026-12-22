@@ -317,9 +317,9 @@ export const bridge = {
   getSessionRetention: vi.fn(),
   setSessionRetention: vi.fn(),
   openAgentApp: vi.fn(),
-  isAutostartEnabled: vi.fn(),
-  enableAutostart: vi.fn(),
-  disableAutostart: vi.fn(),
+  getAutostartStatus: vi.fn(),
+  setAutostartEnabled: vi.fn(),
+  openLoginItemsSettings: vi.fn(),
 };
 
 export const windowBridge = {
@@ -467,9 +467,9 @@ export function resetAppTestBridge() {
     height: 0,
   });
   bridge.setSessionRetention.mockResolvedValue(300);
-  bridge.isAutostartEnabled.mockResolvedValue(false);
-  bridge.enableAutostart.mockResolvedValue(undefined);
-  bridge.disableAutostart.mockResolvedValue(undefined);
+  bridge.getAutostartStatus.mockResolvedValue("disabled");
+  bridge.setAutostartEnabled.mockResolvedValue(undefined);
+  bridge.openLoginItemsSettings.mockResolvedValue(undefined);
   bridge.installClaudeHooks.mockResolvedValue({
     installed: true,
     scriptFound: true,

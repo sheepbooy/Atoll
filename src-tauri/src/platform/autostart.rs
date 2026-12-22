@@ -1,11 +1,37 @@
 //! Platform-specific launch-at-login registration.
 
-const BUNDLE_ID: &str = "com.atoll.agentisland";
-const LEGACY_LAUNCH_AGENT: &str = "Atoll.plist";
-const OPEN_LAUNCH_AGENT: &str = "com.atoll.agentisland.login.plist";
+#[derive(Debug, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum AutostartStatus {
+    Enabled,
+    Disabled,
+    #[cfg(target_os = "macos")]
+    RequiresApproval,
+    #[cfg(target_os = "macos")]
+    Unavailable,
+}
 
-pub fn is_enabled() -> Result<bool, String> {
-    platform_impl::is_enabled()
+impl From<bool> for AutostartStatus {
+    fn from(enabled: bool) -> Self {
+        if enabled {
+            Self::Enabled
+        } else {
+            Self::Disabled
+        }
+    }
+}
+
+pub fn status() -> Result<AutostartStatus, String> {
+    platform_impl::status()
+}
+
+pub fn open_login_items_settings() -> Result<(), String> {
+    #[cfg(target_os = "macos")]
+    if objc2::available!(macos = 13.0) {
+        unsafe { objc2_service_management::SMAppService::openSystemSettingsLoginItems() };
+        return Ok(());
+    }
+    Err("Login Items settings are unavailable".into())
 }
 
 pub fn enable() -> Result<(), String> {
@@ -31,7 +57,11 @@ mod platform_impl {
     use objc2_foundation::NSError;
     use objc2_service_management::{SMAppService, SMAppServiceStatus};
 
-    use super::{BUNDLE_ID, LEGACY_LAUNCH_AGENT, OPEN_LAUNCH_AGENT};
+    use super::AutostartStatus;
+
+    const BUNDLE_ID: &str = "com.atoll.agentisland";
+    const LEGACY_LAUNCH_AGENT: &str = "Atoll.plist";
+    const OPEN_LAUNCH_AGENT: &str = "com.atoll.agentisland.login.plist";
 
     fn launch_agents_dir() -> Option<PathBuf> {
         dirs::home_dir().map(|home| home.join("Library/LaunchAgents"))
@@ -87,16 +117,23 @@ mod platform_impl {
         Ok(())
     }
 
-    fn running_from_app_bundle() -> bool {
-        current_app_bundle_path().is_some()
+    fn is_app_executable(exe: &Path) -> bool {
+        let Some(macos) = exe.parent() else {
+            return false;
+        };
+        let Some(contents) = macos.parent() else {
+            return false;
+        };
+        macos.ends_with("MacOS")
+            && contents.ends_with("Contents")
+            && contents
+                .parent()
+                .and_then(Path::extension)
+                .is_some_and(|ext| ext == "app")
     }
 
-    fn current_app_bundle_path() -> Option<PathBuf> {
-        let exe = std::env::current_exe().ok()?.canonicalize().ok()?;
-        let exe = exe.display().to_string();
-        let marker = ".app/";
-        let index = exe.find(marker)?;
-        Some(PathBuf::from(format!("{}.app", &exe[..index + 4])))
+    fn running_from_app_bundle() -> bool {
+        std::env::current_exe().is_ok_and(|exe| is_app_executable(&exe))
     }
 
     fn legacy_points_to_broken_target(path: &Path) -> bool {
@@ -108,57 +145,30 @@ mod platform_impl {
             || (!contents.contains(".app") && contents.contains("<string>/"))
     }
 
-    fn sm_app_service_available() -> bool {
-        let Ok(output) = Command::new("sw_vers").arg("-productVersion").output() else {
-            return false;
-        };
-        let version = String::from_utf8_lossy(&output.stdout);
-        let major = version
-            .split('.')
-            .next()
-            .and_then(|part| part.parse::<u32>().ok())
-            .unwrap_or(0);
-        major >= 13
-    }
-
     fn main_service() -> Retained<SMAppService> {
         unsafe { SMAppService::mainAppService() }
     }
 
-    fn sm_status_is_enabled(status: SMAppServiceStatus) -> bool {
-        matches!(
-            status,
-            SMAppServiceStatus::Enabled | SMAppServiceStatus::RequiresApproval
-        )
+    fn service_status(status: SMAppServiceStatus) -> AutostartStatus {
+        match status {
+            SMAppServiceStatus::Enabled => AutostartStatus::Enabled,
+            // On first registration macOS can return NotFound for a valid signed
+            // bundle with no login record yet. Allow an explicit register request.
+            SMAppServiceStatus::NotRegistered | SMAppServiceStatus::NotFound => {
+                AutostartStatus::Disabled
+            }
+            SMAppServiceStatus::RequiresApproval => AutostartStatus::RequiresApproval,
+            _ => AutostartStatus::Unavailable,
+        }
     }
 
     fn format_service_error(error: Retained<NSError>) -> String {
-        error.localizedDescription().to_string()
-    }
-
-    fn sm_is_enabled() -> Result<bool, String> {
-        unsafe {
-            let service = main_service();
-            Ok(sm_status_is_enabled(service.status()))
-        }
-    }
-
-    fn sm_enable() -> Result<(), String> {
-        unsafe {
-            let service = main_service();
-            service
-                .registerAndReturnError()
-                .map_err(format_service_error)
-        }
-    }
-
-    fn sm_disable() -> Result<(), String> {
-        unsafe {
-            let service = main_service();
-            service
-                .unregisterAndReturnError()
-                .map_err(format_service_error)
-        }
+        format!(
+            "{} ({} {})",
+            error.localizedDescription(),
+            error.domain(),
+            error.code()
+        )
     }
 
     fn write_open_launch_agent() -> Result<(), String> {
@@ -201,38 +211,98 @@ mod platform_impl {
         }
     }
 
-    pub fn is_enabled() -> Result<bool, String> {
-        migrate_legacy_if_needed();
-        if sm_app_service_available() {
-            return sm_is_enabled();
+    pub fn status() -> Result<AutostartStatus, String> {
+        if !running_from_app_bundle() {
+            return Ok(AutostartStatus::Unavailable);
         }
-        Ok(open_plist_path().is_some_and(|path| path.exists()))
+        if objc2::available!(macos = 13.0) {
+            return Ok(service_status(unsafe { main_service().status() }));
+        }
+        Ok(open_plist_path().is_some_and(|path| path.exists()).into())
     }
 
     pub fn enable() -> Result<(), String> {
         if !running_from_app_bundle() {
-            return Err(
-                "Launch at login requires the installed Atoll.app. Download it from GitHub Releases and enable the setting there."
-                    .into(),
-            );
+            return Err("Launch at login requires Atoll.app".into());
         }
-
-        remove_legacy_launch_agent()?;
-        remove_open_launch_agent()?;
-
-        if sm_app_service_available() {
-            return sm_enable();
+        if objc2::available!(macos = 13.0) {
+            let service = main_service();
+            // Preserve any working legacy registration if the system rejects the new one.
+            unsafe {
+                if service.status() != SMAppServiceStatus::Enabled {
+                    service
+                        .registerAndReturnError()
+                        .map_err(format_service_error)?;
+                }
+                if service.status() != SMAppServiceStatus::Enabled {
+                    return Ok(()); // The caller reads back the pending approval state.
+                }
+            }
+            remove_open_launch_agent()?;
+        } else {
+            write_open_launch_agent()?;
         }
-
-        write_open_launch_agent()
+        remove_legacy_launch_agent()
     }
 
     pub fn disable() -> Result<(), String> {
-        remove_legacy_launch_agent()?;
-        if sm_app_service_available() {
-            let _ = sm_disable();
+        if objc2::available!(macos = 13.0) {
+            let service = main_service();
+            unsafe {
+                if matches!(
+                    service.status(),
+                    SMAppServiceStatus::Enabled | SMAppServiceStatus::RequiresApproval
+                ) {
+                    service
+                        .unregisterAndReturnError()
+                        .map_err(format_service_error)?;
+                }
+            }
         }
+        remove_legacy_launch_agent()?;
         remove_open_launch_agent()
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+
+        #[test]
+        fn reports_only_authorized_login_items_as_enabled() {
+            assert_eq!(
+                service_status(SMAppServiceStatus::Enabled),
+                AutostartStatus::Enabled
+            );
+            assert_eq!(
+                service_status(SMAppServiceStatus::NotRegistered),
+                AutostartStatus::Disabled
+            );
+            assert_eq!(
+                service_status(SMAppServiceStatus::RequiresApproval),
+                AutostartStatus::RequiresApproval
+            );
+        }
+
+        #[test]
+        fn missing_login_record_allows_first_registration() {
+            let status = service_status(SMAppServiceStatus::NotFound);
+            assert_eq!(serde_json::to_value(status).unwrap(), "disabled");
+            assert_eq!(
+                service_status(SMAppServiceStatus(99)),
+                AutostartStatus::Unavailable
+            );
+        }
+
+        #[test]
+        fn recognizes_bundle_structure_without_matching_unrelated_parent_paths() {
+            assert!(is_app_executable(Path::new(
+                "/Applications/Atoll.app/Contents/MacOS/atoll"
+            )));
+            assert!(!is_app_executable(Path::new(
+                "/tmp/dev.app/target/debug/atoll"
+            )));
+            assert!(!is_app_executable(Path::new("/tmp/target/release/atoll")));
+        }
     }
 }
 
@@ -252,8 +322,11 @@ mod platform_impl {
 
     pub fn migrate_legacy_if_needed() {}
 
-    pub fn is_enabled() -> Result<bool, String> {
-        manager()?.is_enabled().map_err(|error| error.to_string())
+    pub fn status() -> Result<super::AutostartStatus, String> {
+        manager()?
+            .is_enabled()
+            .map(Into::into)
+            .map_err(|error| error.to_string())
     }
 
     pub fn enable() -> Result<(), String> {
@@ -269,8 +342,8 @@ mod platform_impl {
 mod platform_impl {
     pub fn migrate_legacy_if_needed() {}
 
-    pub fn is_enabled() -> Result<bool, String> {
-        Ok(false)
+    pub fn status() -> Result<super::AutostartStatus, String> {
+        Ok(super::AutostartStatus::Disabled)
     }
 
     pub fn enable() -> Result<(), String> {

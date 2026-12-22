@@ -294,11 +294,6 @@ interface IslandPanelRouterProps {
   hooksNeedSetup: boolean;
   hookHealthAnalysis: HookHealthAnalysis;
   handleOpenHooks: () => void;
-
-  // Settings: autostart
-  launchAtLogin: boolean;
-  launchAtLoginBusy: boolean;
-  handleChangeLaunchAtLogin: (enabled: boolean) => void;
 }
 
 export function IslandPanelRouter(props: IslandPanelRouterProps) {
@@ -431,9 +426,6 @@ export function IslandPanelRouter(props: IslandPanelRouterProps) {
     hooksNeedSetup,
     hookHealthAnalysis,
     handleOpenHooks,
-    launchAtLogin,
-    launchAtLoginBusy,
-    handleChangeLaunchAtLogin,
   } = props;
   const { t: tSettings } = useTranslation("settings");
 
@@ -931,9 +923,6 @@ export function IslandPanelRouter(props: IslandPanelRouterProps) {
     return (
       <Suspense fallback={null}>
         <SettingsView
-          launchAtLogin={launchAtLogin}
-          launchAtLoginBusy={launchAtLoginBusy}
-          onChangeLaunchAtLogin={handleChangeLaunchAtLogin}
           language={language}
           onChangeLanguage={handleChangeLanguage}
           onOpenHooks={handleOpenHooksFromSettings}

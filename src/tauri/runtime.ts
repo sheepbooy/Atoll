@@ -98,26 +98,19 @@ export async function openUrl(url: string): Promise<void> {
   return invoke<void>("open_url", { url });
 }
 
-export async function isAutostartEnabled(): Promise<boolean> {
-  if (!isTauriRuntime()) {
-    return false;
-  }
+export type AutostartStatus = "enabled" | "disabled" | "requiresApproval" | "unavailable";
 
-  return invoke<boolean>("is_autostart_enabled");
+export async function getAutostartStatus(): Promise<AutostartStatus> {
+  if (!isTauriRuntime()) return "unavailable";
+  return invoke<AutostartStatus>("get_autostart_status");
 }
 
-export async function enableAutostart(): Promise<void> {
-  if (!isTauriRuntime()) {
-    return;
-  }
-
-  return invoke<void>("set_autostart_enabled", { enabled: true });
+export async function setAutostartEnabled(enabled: boolean): Promise<void> {
+  if (!isTauriRuntime()) return;
+  return invoke<void>("set_autostart_enabled", { enabled });
 }
 
-export async function disableAutostart(): Promise<void> {
-  if (!isTauriRuntime()) {
-    return;
-  }
-
-  return invoke<void>("set_autostart_enabled", { enabled: false });
+export async function openLoginItemsSettings(): Promise<void> {
+  if (!isTauriRuntime()) return;
+  return invoke<void>("open_login_items_settings");
 }
