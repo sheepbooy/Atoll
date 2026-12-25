@@ -46,3 +46,13 @@ fn settings_store_roundtrips_preserves_extra_and_falls_back_to_backup() {
     std::env::remove_var("ATOLL_SETTINGS_PATH");
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn legacy_windows_edge_settings_deserialize_with_pet_defaults() {
+    let parsed: PersistedSettings =
+        serde_json::from_str(r#"{"windowsEdgePosition": 0.42}"#).expect("deserialize legacy");
+    assert!((parsed.windows_edge_position - 0.42).abs() < 1e-6);
+    assert_eq!(parsed.windows_pet_position, None);
+    assert_eq!(parsed.windows_pet_size, crate::windows_pet::PetSize::Medium);
+    assert!(parsed.windows_pet_snap_to_edge);
+}

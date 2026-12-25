@@ -10,6 +10,17 @@ pub(crate) fn build_tray(app: &AppHandle) -> tauri::Result<()> {
     let [(show_id, show_label), (quit_id, quit_label)] = tray_menu_entries();
     let show = MenuItem::with_id(app, show_id, show_label, true, None::<&str>)?;
     let quit = MenuItem::with_id(app, quit_id, quit_label, true, None::<&str>)?;
+    #[cfg(target_os = "windows")]
+    let reset_pet = MenuItem::with_id(
+        app,
+        "reset_pet_position",
+        windows_reset_pet_menu_label(),
+        true,
+        None::<&str>,
+    )?;
+    #[cfg(target_os = "windows")]
+    let menu = Menu::with_items(app, &[&show, &reset_pet, &quit])?;
+    #[cfg(not(target_os = "windows"))]
     let menu = Menu::with_items(app, &[&show, &quit])?;
 
     let mut builder = TrayIconBuilder::new()
@@ -17,6 +28,10 @@ pub(crate) fn build_tray(app: &AppHandle) -> tauri::Result<()> {
         .show_menu_on_left_click(false)
         .on_menu_event(|app, event| match event.id.as_ref() {
             "show" => show_main_window(app),
+            #[cfg(target_os = "windows")]
+            "reset_pet_position" => {
+                crate::reset_windows_pet_position_inner(app);
+            }
             "quit" => exit_atoll(app),
             _ => {}
         })
@@ -48,4 +63,9 @@ pub(crate) fn build_tray(app: &AppHandle) -> tauri::Result<()> {
 
 pub(crate) fn tray_menu_entries() -> [(&'static str, &'static str); 2] {
     [("show", "Show Atoll"), ("quit", "Quit")]
+}
+
+#[cfg(any(target_os = "windows", test))]
+pub(crate) fn windows_reset_pet_menu_label() -> &'static str {
+    "Reset Pet Position"
 }

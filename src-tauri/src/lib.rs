@@ -79,7 +79,7 @@ pub(crate) use monitors::*;
 
 mod window;
 #[cfg_attr(not(target_os = "windows"), allow(dead_code))]
-mod windows_edge;
+mod windows_pet;
 
 pub(crate) use window::*;
 
@@ -163,7 +163,10 @@ pub fn run() {
             shape_pulse_generation: Arc::new(AtomicU64::new(0)),
             island_motion_state: Arc::new(Mutex::new(spring::IslandMotionState::default())),
             home_bounds: Mutex::new(None),
-            windows_edge_position: Mutex::new(load_windows_edge_position()),
+            windows_pet_position: Mutex::new(load_windows_pet_position()),
+            windows_pet_size: Mutex::new(load_windows_pet_size()),
+            windows_pet_snap_to_edge: Mutex::new(load_windows_pet_snap_to_edge()),
+            windows_pet_has_reminders: AtomicBool::new(false),
             notch_metrics: Mutex::new(NotchMetrics::default()),
             session_last_seen: Mutex::new(HashMap::new()),
             session_retention_secs: Mutex::new(DEFAULT_SESSION_RETENTION_SECS),
@@ -268,9 +271,15 @@ pub fn run() {
             update_island_layout_metrics,
             pulse_island_shape,
             list_monitors,
-            get_windows_edge_position,
-            set_windows_edge_position,
-            move_windows_edge_island,
+            get_windows_pet_settings,
+            set_windows_pet_size,
+            set_windows_pet_snap_to_edge,
+            reset_windows_pet_position,
+            get_windows_pet_drag_origin,
+            move_windows_pet_window,
+            set_windows_pet_dragging,
+            set_windows_pet_badge_state,
+            show_windows_pet_context_menu,
             get_preferred_monitor,
             set_preferred_monitor,
             get_notch_metrics,
@@ -386,6 +395,9 @@ pub fn run() {
             deactivate_atoll,
             capture::capture_provide_screenshot
         ])
+        .on_menu_event(|app, event| {
+            handle_windows_pet_menu_event(app, event.id().as_ref());
+        })
         .setup(|app| {
             #[cfg(desktop)]
             {
@@ -477,16 +489,17 @@ pub fn run() {
                     IslandWindowMode::Compact
                 };
                 let state = app.state::<AppState>();
+                let initial_compact_width = if cfg!(target_os = "windows") {
+                    lock_state(&state.windows_pet_size).logical_size()
+                } else {
+                    COMPACT_WINDOW_WIDTH
+                };
                 let preferred_monitor = lock_state(&state.preferred_monitor).clone();
                 if let Ok(Some(home)) = apply_island_window_mode(
                     &window,
                     preferred_monitor.as_deref(),
                     initial_mode,
-                    if cfg!(target_os = "windows") {
-                        MICRO_WINDOW_WIDTH
-                    } else {
-                        COMPACT_WINDOW_WIDTH
-                    },
+                    initial_compact_width,
                     0.0,
                     false,
                     false,

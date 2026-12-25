@@ -7,3 +7,8 @@ fn tray_contains_only_show_and_quit() {
         [("show", "Show Atoll"), ("quit", "Quit")]
     );
 }
+
+#[test]
+fn windows_tray_reset_pet_label_is_present() {
+    assert_eq!(windows_reset_pet_menu_label(), "Reset Pet Position");
+}

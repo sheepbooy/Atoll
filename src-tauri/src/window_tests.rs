@@ -490,17 +490,31 @@ fn collapsed_band_height_and_corner_radius_prefer_live_metrics() {
 }
 
 #[test]
-fn micro_window_is_a_thin_top_strip() {
-    let wide = window_logical_size(
+fn micro_window_is_a_square_pet_canvas() {
+    let medium = window_logical_size(
         IslandWindowMode::Micro,
-        104.0,
+        96.0,
         NotchMetrics::default(),
         false,
         false,
         false,
     );
-    assert_eq!(wide.width, 104.0);
-    assert_eq!(wide.height, MICRO_WINDOW_HEIGHT);
+    assert_eq!(medium, LogicalSize::new(96.0, 96.0));
+    let large = window_logical_size(
+        IslandWindowMode::Micro,
+        240.0,
+        NotchMetrics::default(),
+        false,
+        false,
+        false,
+    );
+    assert_eq!(
+        large,
+        LogicalSize::new(
+            crate::windows_pet::PET_SIZE_LARGE,
+            crate::windows_pet::PET_SIZE_LARGE
+        )
+    );
     let narrow = window_logical_size(
         IslandWindowMode::Micro,
         48.0,
@@ -509,14 +523,20 @@ fn micro_window_is_a_thin_top_strip() {
         false,
         false,
     );
-    assert_eq!(narrow.width, MICRO_WINDOW_WIDTH);
+    assert_eq!(
+        narrow,
+        LogicalSize::new(
+            crate::windows_pet::PET_SIZE_SMALL,
+            crate::windows_pet::PET_SIZE_SMALL
+        )
+    );
 }
 
 #[test]
 fn micro_presentation_width_does_not_clamp_to_saved_compact_width() {
     assert_eq!(
-        resolve_presentation_width(IslandWindowMode::Micro, Some(104.0), 220.0),
-        104.0
+        resolve_presentation_width(IslandWindowMode::Micro, Some(120.0), 220.0),
+        120.0
     );
     assert_eq!(
         resolve_presentation_width(IslandWindowMode::Micro, None, 220.0),

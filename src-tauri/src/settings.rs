@@ -45,7 +45,10 @@ fn default_energy_mode() -> String {
     "auto".to_string()
 }
 fn default_windows_edge_position() -> f64 {
-    crate::windows_edge::DEFAULT_EDGE_POSITION
+    1.0 / 3.0
+}
+fn default_windows_pet_size() -> crate::windows_pet::PetSize {
+    crate::windows_pet::PetSize::default()
 }
 fn default_turn_summary_min_secs() -> u64 {
     DEFAULT_TURN_SUMMARY_MIN_SECS
@@ -72,6 +75,12 @@ pub(crate) struct PersistedSettings {
     pub(crate) bluetooth_battery_alert_enabled: bool,
     pub(crate) bluetooth_battery_alert_threshold: u8,
     pub(crate) windows_edge_position: f64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) windows_pet_position: Option<crate::windows_pet::PetPosition>,
+    #[serde(default = "default_windows_pet_size")]
+    pub(crate) windows_pet_size: crate::windows_pet::PetSize,
+    #[serde(default = "default_true")]
+    pub(crate) windows_pet_snap_to_edge: bool,
     pub(crate) energy_mode: String,
     pub(crate) offline_mode: bool,
     pub(crate) turn_summary_enabled: bool,
@@ -104,6 +113,9 @@ impl Default for PersistedSettings {
             bluetooth_battery_alert_enabled: default_true(),
             bluetooth_battery_alert_threshold: default_battery_threshold(),
             windows_edge_position: default_windows_edge_position(),
+            windows_pet_position: None,
+            windows_pet_size: default_windows_pet_size(),
+            windows_pet_snap_to_edge: default_true(),
             energy_mode: default_energy_mode(),
             offline_mode: false,
             turn_summary_enabled: default_true(),
@@ -283,7 +295,9 @@ pub(crate) fn persist_settings_value(key: &str, value: Value) {
         }
         "windowsEdgePosition" => {
             if let Some(pos) = value.as_f64() {
-                s.windows_edge_position = crate::windows_edge::normalize_edge_position(pos);
+                if pos.is_finite() {
+                    s.windows_edge_position = pos.clamp(0.0, 1.0);
+                }
             }
         }
         "offlineMode" => {
@@ -417,8 +431,28 @@ pub(crate) fn persist_bluetooth_battery_alert_threshold(threshold: u8) {
     update_settings(|s| s.bluetooth_battery_alert_threshold = clamped);
 }
 
-pub(crate) fn load_windows_edge_position() -> f64 {
-    crate::windows_edge::normalize_edge_position(read_settings().windows_edge_position)
+pub(crate) fn load_windows_pet_position() -> Option<crate::windows_pet::PetPosition> {
+    read_settings()
+        .windows_pet_position
+        .map(crate::windows_pet::normalize_pet_position)
+}
+pub(crate) fn persist_windows_pet_position(pos: Option<crate::windows_pet::PetPosition>) {
+    let normalized = pos.map(crate::windows_pet::normalize_pet_position);
+    update_settings(|s| s.windows_pet_position = normalized);
+}
+
+pub(crate) fn load_windows_pet_size() -> crate::windows_pet::PetSize {
+    read_settings().windows_pet_size
+}
+pub(crate) fn persist_windows_pet_size(size: crate::windows_pet::PetSize) {
+    update_settings(|s| s.windows_pet_size = size);
+}
+
+pub(crate) fn load_windows_pet_snap_to_edge() -> bool {
+    read_settings().windows_pet_snap_to_edge
+}
+pub(crate) fn persist_windows_pet_snap_to_edge(enabled: bool) {
+    update_settings(|s| s.windows_pet_snap_to_edge = enabled);
 }
 
 pub(crate) fn load_offline_mode() -> bool {

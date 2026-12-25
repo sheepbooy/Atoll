@@ -134,7 +134,7 @@ pub fn start_display_change_monitor(app: AppHandle) {
         macos::start_display_change_monitor(app);
     }
     #[cfg(target_os = "windows")]
-    crate::start_windows_edge_display_monitor(app);
+    crate::start_windows_pet_display_monitor(app);
     #[cfg(not(any(target_os = "macos", target_os = "windows")))]
     {
         let _ = app;
@@ -232,6 +232,28 @@ pub fn cursor_distance_to_island_points(window: &WebviewWindow) -> Option<f64> {
         let _ = window;
         None
     }
+}
+
+pub fn set_pet_dragging(window: &WebviewWindow, dragging: bool) {
+    #[cfg(target_os = "windows")]
+    windows::set_pet_dragging(window, dragging);
+    #[cfg(not(target_os = "windows"))]
+    let _ = (window, dragging);
+}
+
+#[cfg(target_os = "windows")]
+pub fn update_pet_click_through(window: &WebviewWindow, ignore: bool) {
+    windows::update_pet_click_through(window, ignore);
+}
+
+#[cfg(target_os = "windows")]
+pub fn is_left_mouse_button_down() -> bool {
+    windows::is_left_mouse_button_down()
+}
+
+#[cfg(target_os = "windows")]
+pub fn is_pet_expanded() -> bool {
+    windows::is_pet_expanded()
 }
 
 pub fn set_island_cursor_events_ignored(window: &WebviewWindow, ignore: bool) {

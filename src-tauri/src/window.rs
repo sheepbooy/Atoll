@@ -15,17 +15,34 @@ pub(crate) fn uses_micro_island() -> bool {
     cfg!(target_os = "windows")
 }
 
-#[derive(serde::Serialize)]
+#[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct WindowsEdgePosition {
-    ratio: f64,
-    drag_ratio: f64,
-    /// Native physical coordinates avoid mixed-DPI browser screenY conversions.
+pub(crate) struct WindowsPetSettings {
+    size: crate::windows_pet::PetSize,
+    snap_to_edge: bool,
+    position: Option<crate::windows_pet::PetPosition>,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct WindowsPetDragOrigin {
+    window_x: f64,
+    window_y: f64,
+    cursor_x: f64,
     cursor_y: f64,
+    expanded: bool,
+}
+
+fn current_windows_pet_settings(state: &AppState) -> WindowsPetSettings {
+    WindowsPetSettings {
+        size: *lock_state(&state.windows_pet_size),
+        snap_to_edge: *lock_state(&state.windows_pet_snap_to_edge),
+        position: *lock_state(&state.windows_pet_position),
+    }
 }
 
 #[cfg(target_os = "windows")]
-fn refresh_windows_edge_home(
+fn refresh_windows_pet_home(
     window: &tauri::WebviewWindow,
     state: &AppState,
 ) -> Result<(), String> {
@@ -33,67 +50,32 @@ fn refresh_windows_edge_home(
     let Some(monitor) = resolve_island_monitor(window, preferred.as_deref()) else {
         return Ok(());
     };
-    let edge = crate::windows_edge::EdgeAnchor::for_monitor(
+    let pet = crate::windows_pet::PetAnchor::for_monitor(
         &monitor,
-        *lock_state(&state.windows_edge_position),
+        *lock_state(&state.windows_pet_position),
+        *lock_state(&state.windows_pet_size),
+        *lock_state(&state.windows_pet_snap_to_edge),
     );
     if let Some(home) = lock_state(&state.home_bounds).as_mut() {
-        home.edge_anchor = Some(edge);
+        home.pet_anchor = Some(pet);
         home.compact_size = PhysicalSize::new(
-            (COMPACT_WINDOW_WIDTH * edge.scale_factor).round() as u32,
-            (MICRO_WINDOW_HEIGHT * edge.scale_factor).round() as u32,
+            (COMPACT_WINDOW_WIDTH * pet.work.scale_factor).round() as u32,
+            (pet.pet_size * pet.work.scale_factor).round() as u32,
         );
     }
     Ok(())
 }
 
-#[tauri::command]
-pub(crate) fn get_windows_edge_position(
-    app: AppHandle,
-    state: State<'_, AppState>,
-) -> Result<WindowsEdgePosition, String> {
-    let window = app
-        .get_webview_window("main")
-        .ok_or("island window unavailable")?;
-    let ratio = *lock_state(&state.windows_edge_position);
-    let edge = lock_state(&state.home_bounds).and_then(|home| home.edge_anchor);
-    let drag_ratio = if let Some(edge) = edge {
-        let y = window.outer_position().map_err(|e| e.to_string())?.y as f64 / edge.scale_factor;
-        crate::windows_edge::normalize_edge_position(
-            (y - edge.top) / (edge.height - MICRO_WINDOW_HEIGHT).max(1.0),
-        )
-    } else {
-        ratio
-    };
-    Ok(WindowsEdgePosition {
-        ratio,
-        drag_ratio,
-        cursor_y: window.cursor_position().map_err(|e| e.to_string())?.y,
-    })
-}
-
-#[tauri::command]
-pub(crate) fn set_windows_edge_position(
-    app: AppHandle,
-    state: State<'_, AppState>,
-    ratio: f64,
-    persist: bool,
-) -> Result<f64, String> {
-    if !ratio.is_finite() {
-        return Err("edge position must be finite".into());
-    }
-    if !cfg!(target_os = "windows") {
-        return Err("edge positioning is Windows-only".into());
-    }
-    let ratio = crate::windows_edge::normalize_edge_position(ratio);
-    *lock_state(&state.windows_edge_position) = ratio;
-    state.shape_pulse_generation.fetch_add(1, Ordering::SeqCst);
+#[cfg(target_os = "windows")]
+fn snap_windows_pet_to_anchor(
+    window: &tauri::WebviewWindow,
+    state: &AppState,
+) -> Result<(), String> {
+    refresh_windows_pet_home(window, state)?;
     let generation = state.presentation_generation.fetch_add(1, Ordering::SeqCst) + 1;
-    let window = app
-        .get_webview_window("main")
-        .ok_or("island window unavailable")?;
-    #[cfg(target_os = "windows")]
-    refresh_windows_edge_home(&window, &state)?;
+    state.shape_pulse_generation.fetch_add(1, Ordering::SeqCst);
+    let pet_side = lock_state(&state.windows_pet_size).logical_size();
+    let is_expanded = platform::is_pet_expanded();
     let home = *lock_state(&state.home_bounds);
     let frame_window = window.clone();
     let guard = Arc::clone(&state.presentation_generation);
@@ -103,52 +85,387 @@ pub(crate) fn set_windows_edge_position(
                 return;
             }
             if let Some(home) = home {
-                if let Some(edge) = home.edge_anchor {
-                    if let Ok(size) = frame_window.outer_size() {
-                        let size = edge.size(home.edge_requested_size.unwrap_or_else(|| {
-                            size.to_logical::<f64>(
-                                frame_window.scale_factor().unwrap_or(edge.scale_factor),
-                            )
-                        }));
-                        let _ = platform::set_island_window_frame_now(
-                            &frame_window,
-                            edge.position(size),
-                            size,
-                            edge.scale_factor,
-                            home,
-                            None,
-                        );
-                    }
+                if let Some(pet) = home.pet_anchor {
+                    let size = if is_expanded {
+                        pet.clamp_size(home.pet_requested_size.unwrap_or_else(|| {
+                            frame_window
+                                .outer_size()
+                                .map(|s| s.to_logical::<f64>(pet.work.scale_factor))
+                                .unwrap_or(LogicalSize::new(
+                                    EXPANDED_WINDOW_WIDTH,
+                                    EXPANDED_WINDOW_HEIGHT,
+                                ))
+                        }))
+                    } else {
+                        pet.clamp_size(LogicalSize::new(pet_side, pet_side))
+                    };
+                    let mode = if is_expanded {
+                        IslandWindowMode::Expanded
+                    } else {
+                        IslandWindowMode::Micro
+                    };
+                    let _ = platform::set_island_window_frame_now(
+                        &frame_window,
+                        pet.position_for_mode(mode, size),
+                        size,
+                        pet.work.scale_factor,
+                        home,
+                        None,
+                    );
                 }
             }
         })
-        .map_err(|e| e.to_string())?;
-    if persist {
-        persist_settings_value("windowsEdgePosition", serde_json::Value::from(ratio));
-    }
-    Ok(ratio)
+        .map_err(|e| e.to_string())
 }
 
 #[tauri::command]
-pub(crate) fn move_windows_edge_island(
+pub(crate) fn get_windows_pet_settings(state: State<'_, AppState>) -> WindowsPetSettings {
+    current_windows_pet_settings(&state)
+}
+
+fn apply_windows_pet_size_inner(
+    app: &AppHandle,
+    size: crate::windows_pet::PetSize,
+) -> Result<WindowsPetSettings, String> {
+    let state = app.state::<AppState>();
+    *lock_state(&state.windows_pet_size) = size;
+    persist_windows_pet_size(size);
+    #[cfg(target_os = "windows")]
+    if let Some(window) = app.get_webview_window("main") {
+        let side = size.logical_size();
+        if let Some(home) = lock_state(&state.home_bounds).as_mut() {
+            if !platform::is_pet_expanded() {
+                home.pet_requested_size = Some(LogicalSize::new(side, side));
+            }
+        }
+        snap_windows_pet_to_anchor(&window, &state)?;
+    }
+    let settings = current_windows_pet_settings(&state);
+    let _ = app.emit("windows-pet-settings-changed", &settings);
+    Ok(settings)
+}
+
+#[tauri::command]
+pub(crate) fn set_windows_pet_size(
+    app: AppHandle,
+    size: crate::windows_pet::PetSize,
+) -> Result<WindowsPetSettings, String> {
+    apply_windows_pet_size_inner(&app, size)
+}
+
+fn apply_windows_pet_snap_inner(
+    app: &AppHandle,
+    enabled: bool,
+) -> Result<WindowsPetSettings, String> {
+    let state = app.state::<AppState>();
+    *lock_state(&state.windows_pet_snap_to_edge) = enabled;
+    persist_windows_pet_snap_to_edge(enabled);
+    #[cfg(target_os = "windows")]
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = refresh_windows_pet_home(&window, &state);
+    }
+    let settings = current_windows_pet_settings(&state);
+    let _ = app.emit("windows-pet-settings-changed", &settings);
+    Ok(settings)
+}
+
+#[tauri::command]
+pub(crate) fn set_windows_pet_snap_to_edge(
+    app: AppHandle,
+    enabled: bool,
+) -> Result<WindowsPetSettings, String> {
+    apply_windows_pet_snap_inner(&app, enabled)
+}
+
+pub(crate) fn reset_windows_pet_position_inner(app: &AppHandle) -> WindowsPetSettings {
+    let state = app.state::<AppState>();
+    *lock_state(&state.windows_pet_position) = None;
+    persist_windows_pet_position(None);
+    #[cfg(target_os = "windows")]
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = snap_windows_pet_to_anchor(&window, &state);
+    }
+    let settings = current_windows_pet_settings(&state);
+    let _ = app.emit("windows-pet-settings-changed", &settings);
+    settings
+}
+
+#[tauri::command]
+pub(crate) fn reset_windows_pet_position(app: AppHandle) -> WindowsPetSettings {
+    reset_windows_pet_position_inner(&app)
+}
+
+#[tauri::command]
+pub(crate) fn get_windows_pet_drag_origin(app: AppHandle) -> Result<WindowsPetDragOrigin, String> {
+    let window = app
+        .get_webview_window("main")
+        .ok_or("island window unavailable")?;
+    let window_pos = window.outer_position().map_err(|e| e.to_string())?;
+    let cursor = window.cursor_position().map_err(|e| e.to_string())?;
+    #[cfg(target_os = "windows")]
+    let expanded = platform::is_pet_expanded();
+    #[cfg(not(target_os = "windows"))]
+    let expanded = false;
+    Ok(WindowsPetDragOrigin {
+        window_x: window_pos.x as f64,
+        window_y: window_pos.y as f64,
+        cursor_x: cursor.x,
+        cursor_y: cursor.y,
+        expanded,
+    })
+}
+
+#[tauri::command]
+pub(crate) fn move_windows_pet_window(
     app: AppHandle,
     state: State<'_, AppState>,
-    start_ratio: f64,
-    start_cursor_y: f64,
+    origin: WindowsPetDragOrigin,
     persist: bool,
-) -> Result<f64, String> {
-    if !start_ratio.is_finite() || !start_cursor_y.is_finite() {
+) -> Result<crate::windows_pet::PetPosition, String> {
+    if !origin.window_x.is_finite()
+        || !origin.window_y.is_finite()
+        || !origin.cursor_x.is_finite()
+        || !origin.cursor_y.is_finite()
+    {
         return Err("invalid drag origin".into());
+    }
+    if !cfg!(target_os = "windows") {
+        return Err("pet positioning is Windows-only".into());
     }
     let window = app
         .get_webview_window("main")
         .ok_or("island window unavailable")?;
-    let edge = lock_state(&state.home_bounds)
-        .and_then(|home| home.edge_anchor)
-        .ok_or("edge geometry unavailable")?;
-    let cursor_y = window.cursor_position().map_err(|e| e.to_string())?.y;
-    let ratio = edge.dragged_ratio(start_ratio, cursor_y - start_cursor_y);
-    set_windows_edge_position(app, state, ratio, persist)
+    let cursor = window.cursor_position().map_err(|e| e.to_string())?;
+    let desired_x = origin.window_x + (cursor.x - origin.cursor_x);
+    let desired_y = origin.window_y + (cursor.y - origin.cursor_y);
+
+    let monitors = window.available_monitors().map_err(|e| e.to_string())?;
+    let areas: Vec<crate::windows_pet::WorkAreaRect> = monitors
+        .iter()
+        .map(crate::windows_pet::WorkAreaRect::from_monitor)
+        .collect();
+    let target_idx = crate::windows_pet::select_best_work_area_index(&areas, cursor.x, cursor.y)
+        .ok_or("no monitor available")?;
+    let target_monitor = &monitors[target_idx];
+    let pet_size = *lock_state(&state.windows_pet_size);
+    let snap_to_edge = *lock_state(&state.windows_pet_snap_to_edge);
+    let saved_pos = *lock_state(&state.windows_pet_position);
+    let mut pet =
+        crate::windows_pet::PetAnchor::for_monitor(target_monitor, saved_pos, pet_size, snap_to_edge);
+    let previous_home = *lock_state(&state.home_bounds);
+    let current_size = previous_home
+        .and_then(|home| home.pet_requested_size)
+        .unwrap_or_else(|| {
+            if origin.expanded {
+                LogicalSize::new(EXPANDED_WINDOW_WIDTH, EXPANDED_WINDOW_HEIGHT)
+            } else {
+                LogicalSize::new(pet.pet_size, pet.pet_size)
+            }
+        });
+    let clamped_size = pet.clamp_size(current_size);
+    let (new_pos, logical_pos) = pet.position_from_physical_window_top_left(
+        desired_x,
+        desired_y,
+        clamped_size,
+        origin.expanded,
+        persist,
+    );
+    pet.pos = new_pos;
+    *lock_state(&state.windows_pet_position) = Some(new_pos);
+
+    if let Some(home) = lock_state(&state.home_bounds).as_mut() {
+        home.pet_anchor = Some(pet);
+        home.pet_requested_size = Some(current_size);
+        home.compact_size = PhysicalSize::new(
+            (COMPACT_WINDOW_WIDTH * pet.work.scale_factor).round() as u32,
+            (pet.pet_size * pet.work.scale_factor).round() as u32,
+        );
+    }
+
+    state.shape_pulse_generation.fetch_add(1, Ordering::SeqCst);
+    let generation = state.presentation_generation.fetch_add(1, Ordering::SeqCst) + 1;
+    let home = *lock_state(&state.home_bounds);
+    let frame_window = window.clone();
+    let guard = Arc::clone(&state.presentation_generation);
+    window
+        .run_on_main_thread(move || {
+            if guard.load(Ordering::SeqCst) != generation {
+                return;
+            }
+            if let Some(home) = home {
+                let _ = platform::set_island_window_frame_now(
+                    &frame_window,
+                    logical_pos,
+                    clamped_size,
+                    pet.work.scale_factor,
+                    home,
+                    None,
+                );
+            }
+        })
+        .map_err(|e| e.to_string())?;
+
+    if persist {
+        persist_windows_pet_position(Some(new_pos));
+        if let Some(target_name) = target_monitor.name() {
+            let current_pref = lock_state(&state.preferred_monitor).clone();
+            if current_pref.as_deref() != Some(target_name.as_str()) {
+                *lock_state(&state.preferred_monitor) = Some(target_name.clone());
+                persist_preferred_monitor_name(Some(target_name));
+            }
+        }
+    }
+    Ok(new_pos)
+}
+
+#[tauri::command]
+pub(crate) fn set_windows_pet_dragging(app: AppHandle, dragging: bool) {
+    if let Some(window) = app.get_webview_window("main") {
+        platform::set_pet_dragging(&window, dragging);
+    }
+}
+
+#[tauri::command]
+pub(crate) fn set_windows_pet_badge_state(state: State<'_, AppState>, has_reminders: bool) {
+    state
+        .windows_pet_has_reminders
+        .store(has_reminders, Ordering::Relaxed);
+}
+
+#[tauri::command]
+pub(crate) fn show_windows_pet_context_menu(
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> Result<(), String> {
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = (app, state);
+        return Ok(());
+    }
+    #[cfg(target_os = "windows")]
+    {
+        use tauri::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem, Submenu};
+        let window = app
+            .get_webview_window("main")
+            .ok_or("island window unavailable")?;
+        let is_zh = lock_state(&state.notification_language).as_str() == "zh-CN";
+        let current_size = *lock_state(&state.windows_pet_size);
+        let snap_enabled = *lock_state(&state.windows_pet_snap_to_edge);
+
+        let open_item = MenuItem::with_id(
+            &app,
+            "pet:open",
+            if is_zh { "打开 Atoll" } else { "Open Atoll" },
+            true,
+            None::<&str>,
+        )
+        .map_err(|e| e.to_string())?;
+        let size_small = CheckMenuItem::with_id(
+            &app,
+            "pet:size:small",
+            if is_zh { "小 (76px)" } else { "Small (76px)" },
+            true,
+            current_size == crate::windows_pet::PetSize::Small,
+            None::<&str>,
+        )
+        .map_err(|e| e.to_string())?;
+        let size_medium = CheckMenuItem::with_id(
+            &app,
+            "pet:size:medium",
+            if is_zh { "中 (96px)" } else { "Medium (96px)" },
+            true,
+            current_size == crate::windows_pet::PetSize::Medium,
+            None::<&str>,
+        )
+        .map_err(|e| e.to_string())?;
+        let size_large = CheckMenuItem::with_id(
+            &app,
+            "pet:size:large",
+            if is_zh { "大 (120px)" } else { "Large (120px)" },
+            true,
+            current_size == crate::windows_pet::PetSize::Large,
+            None::<&str>,
+        )
+        .map_err(|e| e.to_string())?;
+        let size_menu = Submenu::with_items(
+            &app,
+            if is_zh { "宠物大小" } else { "Pet size" },
+            true,
+            &[&size_small, &size_medium, &size_large],
+        )
+        .map_err(|e| e.to_string())?;
+        let snap_item = CheckMenuItem::with_id(
+            &app,
+            "pet:snap:toggle",
+            if is_zh { "吸附屏幕边缘" } else { "Snap to screen edges" },
+            true,
+            snap_enabled,
+            None::<&str>,
+        )
+        .map_err(|e| e.to_string())?;
+        let reset_item = MenuItem::with_id(
+            &app,
+            "pet:reset",
+            if is_zh { "重置宠物位置" } else { "Reset pet position" },
+            true,
+            None::<&str>,
+        )
+        .map_err(|e| e.to_string())?;
+        let quit_item = MenuItem::with_id(
+            &app,
+            "pet:quit",
+            if is_zh { "退出 Atoll" } else { "Quit Atoll" },
+            true,
+            None::<&str>,
+        )
+        .map_err(|e| e.to_string())?;
+        let sep1 = PredefinedMenuItem::separator(&app).map_err(|e| e.to_string())?;
+        let sep2 = PredefinedMenuItem::separator(&app).map_err(|e| e.to_string())?;
+        let menu = Menu::with_items(
+            &app,
+            &[
+                &open_item,
+                &sep1,
+                &size_menu,
+                &snap_item,
+                &reset_item,
+                &sep2,
+                &quit_item,
+            ],
+        )
+        .map_err(|e| e.to_string())?;
+
+        let popup_window = window.clone();
+        window
+            .run_on_main_thread(move || {
+                let _ = popup_window.popup_menu(&menu);
+            })
+            .map_err(|e| e.to_string())
+    }
+}
+
+pub(crate) fn handle_windows_pet_menu_event(app: &AppHandle, id: &str) {
+    match id {
+        "pet:open" => show_main_window(app),
+        "pet:size:small" => {
+            let _ = apply_windows_pet_size_inner(app, crate::windows_pet::PetSize::Small);
+        }
+        "pet:size:medium" => {
+            let _ = apply_windows_pet_size_inner(app, crate::windows_pet::PetSize::Medium);
+        }
+        "pet:size:large" => {
+            let _ = apply_windows_pet_size_inner(app, crate::windows_pet::PetSize::Large);
+        }
+        "pet:snap:toggle" => {
+            let next = !*lock_state(&app.state::<AppState>().windows_pet_snap_to_edge);
+            let _ = apply_windows_pet_snap_inner(app, next);
+        }
+        "pet:reset" => {
+            reset_windows_pet_position_inner(app);
+        }
+        "pet:quit" => exit_atoll(app),
+        _ => {}
+    }
 }
 #[tauri::command]
 pub(crate) async fn set_island_presentation(
@@ -303,11 +620,16 @@ pub(crate) async fn set_island_presentation(
     );
     #[cfg(target_os = "windows")]
     {
-        refresh_windows_edge_home(&window, &state)?;
+        refresh_windows_pet_home(&window, &state)?;
         if let Some(home) = lock_state(&state.home_bounds).as_mut() {
-            home.edge_requested_size = Some(island_window_logical_size(
+            let effective_width = if matches!(mode, IslandWindowMode::Micro) {
+                compact_width.unwrap_or_else(|| lock_state(&state.windows_pet_size).logical_size())
+            } else {
+                presentation_width
+            };
+            home.pet_requested_size = Some(island_window_logical_size(
                 mode,
-                presentation_width,
+                effective_width,
                 NotchMetrics::default(),
                 expanded_idle.unwrap_or(false),
                 expanded_plan.unwrap_or(false),
@@ -557,8 +879,8 @@ fn animate_island_shape_pulse(
         home_bounds.map(|home| home.notch).unwrap_or_default(),
     );
     let _target_position = home_bounds
-        .and_then(|home| home.edge_anchor)
-        .map(|edge| edge.position(target_size))
+        .and_then(|home| home.pet_anchor)
+        .map(|pet| pet.pulse_position(start_position, start_size, target_size))
         .unwrap_or(target_position);
     let animation_frame = platform::display_animation_frame_interval(window);
     let notch = home_bounds.map(|home| home.notch).unwrap_or_default();
@@ -606,8 +928,8 @@ fn animate_island_shape_pulse(
         } else {
             let size = LogicalSize::new(cur_w.value.max(80.0), cur_h.value.max(20.0));
             let pos = home_bounds
-                .and_then(|home| home.edge_anchor)
-                .map(|edge| edge.position(size))
+                .and_then(|home| home.pet_anchor)
+                .map(|pet| pet.pulse_position(start_position, start_size, size))
                 .unwrap_or_else(|| pulse_target_position(start_position, start_size, size, notch));
             (pos, size)
         };
@@ -854,7 +1176,62 @@ pub(crate) fn start_island_hover_monitor(app: AppHandle) {
             };
 
             let cursor_over_window = is_cursor_over_window(&window).unwrap_or(false);
-            let hovering = cursor_over_window;
+            #[cfg_attr(not(target_os = "windows"), allow(unused_mut))]
+            let mut hovering = cursor_over_window;
+
+            #[cfg(target_os = "windows")]
+            {
+                let mut near_window = cursor_over_window;
+                if let (Ok(cursor), Ok(pos), Ok(size)) = (
+                    window.cursor_position(),
+                    window.outer_position(),
+                    window.outer_size(),
+                ) {
+                    let left = pos.x as f64;
+                    let top = pos.y as f64;
+                    let right = left + size.width as f64;
+                    let bottom = top + size.height as f64;
+                    let pad = 48.0;
+                    near_window = cursor.x >= left - pad
+                        && cursor.x <= right + pad
+                        && cursor.y >= top - pad
+                        && cursor.y <= bottom + pad;
+
+                    if !platform::is_pet_expanded() {
+                        let inside = cursor.x >= left
+                            && cursor.x <= right
+                            && cursor.y >= top
+                            && cursor.y <= bottom;
+                        let should_ignore = if !inside {
+                            true
+                        } else if platform::is_left_mouse_button_down() {
+                            false
+                        } else {
+                            let state = app.state::<AppState>();
+                            let has_pending = approval_notice_has_pending(&state);
+                            let has_reminders =
+                                state.windows_pet_has_reminders.load(Ordering::Relaxed);
+                            let norm_x = (cursor.x - left) / (size.width as f64).max(1.0);
+                            let norm_y = (cursor.y - top) / (size.height as f64).max(1.0);
+                            !crate::windows_pet::is_pet_hit(
+                                norm_x,
+                                norm_y,
+                                has_pending,
+                                has_reminders,
+                            )
+                        };
+                        platform::update_pet_click_through(&window, should_ignore);
+                        if should_ignore {
+                            hovering = false;
+                        }
+                    }
+                }
+                poll_interval = if near_window {
+                    Duration::from_millis(16)
+                } else {
+                    Duration::from_millis(100)
+                };
+            }
 
             #[cfg(target_os = "macos")]
             {
@@ -865,7 +1242,7 @@ pub(crate) fn start_island_hover_monitor(app: AppHandle) {
                 };
                 poll_interval = adaptive_hover_poll_interval(cursor_over_window, distance);
             }
-            #[cfg(not(target_os = "macos"))]
+            #[cfg(not(any(target_os = "macos", target_os = "windows")))]
             {
                 poll_interval = if cursor_over_window {
                     Duration::from_millis(16)
@@ -912,37 +1289,43 @@ pub(crate) fn start_island_hover_monitor(app: AppHandle) {
 /// Work-area changes include taskbar moves, resolution, scaling and unplugging
 /// the preferred display. Refresh even while expanded; CSS follows the viewport.
 #[cfg(target_os = "windows")]
-pub(crate) fn start_windows_edge_display_monitor(app: AppHandle) {
+pub(crate) fn start_windows_pet_display_monitor(app: AppHandle) {
     thread::spawn(move || loop {
         thread::sleep(Duration::from_secs(1));
         let Some(window) = app.get_webview_window("main") else {
             continue;
         };
         let state = app.state::<AppState>();
-        let before = lock_state(&state.home_bounds).and_then(|home| home.edge_anchor);
-        if refresh_windows_edge_home(&window, &state).is_err() {
+        let before = lock_state(&state.home_bounds).and_then(|home| home.pet_anchor);
+        if refresh_windows_pet_home(&window, &state).is_err() {
             continue;
         }
         let after = *lock_state(&state.home_bounds);
         let Some(home) = after else {
             continue;
         };
-        if home.edge_anchor == before {
+        if home.pet_anchor == before {
             continue;
         }
+        let is_expanded = platform::is_pet_expanded();
         let frame_window = window.clone();
         let _ = window.run_on_main_thread(move || {
-            if let (Some(edge), Ok(size)) = (home.edge_anchor, frame_window.outer_size()) {
-                let scale = frame_window.scale_factor().unwrap_or(edge.scale_factor);
-                let size = edge.size(
-                    home.edge_requested_size
+            if let (Some(pet), Ok(size)) = (home.pet_anchor, frame_window.outer_size()) {
+                let scale = frame_window.scale_factor().unwrap_or(pet.work.scale_factor);
+                let size = pet.clamp_size(
+                    home.pet_requested_size
                         .unwrap_or_else(|| size.to_logical::<f64>(scale)),
                 );
+                let mode = if is_expanded {
+                    IslandWindowMode::Expanded
+                } else {
+                    IslandWindowMode::Micro
+                };
                 let _ = platform::set_island_window_frame_now(
                     &frame_window,
-                    edge.position(size),
+                    pet.position_for_mode(mode, size),
                     size,
-                    edge.scale_factor,
+                    pet.work.scale_factor,
                     home,
                     None,
                 );
@@ -1046,18 +1429,26 @@ pub(crate) fn apply_island_window_mode(
     // height inside the web view. On non-notched screens this is unchanged.
     let centered_y = monitor_top;
     #[cfg(target_os = "windows")]
-    let edge_anchor = Some(crate::windows_edge::EdgeAnchor::for_monitor(
-        &monitor,
-        *lock_state(&window.state::<AppState>().windows_edge_position),
-    ));
+    let pet_anchor = {
+        let state = window.state::<AppState>();
+        let saved_pos = *lock_state(&state.windows_pet_position);
+        let pet_size = *lock_state(&state.windows_pet_size);
+        let snap_to_edge = *lock_state(&state.windows_pet_snap_to_edge);
+        Some(crate::windows_pet::PetAnchor::for_monitor(
+            &monitor,
+            saved_pos,
+            pet_size,
+            snap_to_edge,
+        ))
+    };
     #[cfg(not(target_os = "windows"))]
-    let edge_anchor: Option<crate::windows_edge::EdgeAnchor> = None;
-    let edge_requested_size = edge_anchor.map(|_| logical_window_size);
-    let logical_window_size = edge_anchor
-        .map(|edge| edge.size(logical_window_size))
+    let pet_anchor: Option<crate::windows_pet::PetAnchor> = None;
+    let pet_requested_size = pet_anchor.map(|_| logical_window_size);
+    let logical_window_size = pet_anchor
+        .map(|pet| pet.clamp_size(logical_window_size))
         .unwrap_or(logical_window_size);
-    let position = edge_anchor
-        .map(|edge| edge.position(logical_window_size))
+    let position = pet_anchor
+        .map(|pet| pet.position_for_mode(mode, logical_window_size))
         .unwrap_or(LogicalPosition::new(centered_x, centered_y));
     if platform::notch_debug_enabled() {
         eprintln!(
@@ -1069,8 +1460,8 @@ pub(crate) fn apply_island_window_mode(
         );
     }
     let home = HomeWindowBounds {
-        edge_anchor,
-        edge_requested_size,
+        pet_anchor,
+        pet_requested_size,
         position,
         // Fixed reference size for animation scale-factor recovery:
         //   compact_size.width / COMPACT_WINDOW_WIDTH == scale_factor
@@ -1209,8 +1600,8 @@ pub(crate) fn animate_island_window_mode(
     );
     let target_logical_size = target_size.to_logical::<f64>(scale_factor);
     let target_logical_size = home_bounds
-        .and_then(|home| home.edge_anchor)
-        .map(|edge| edge.size(target_logical_size))
+        .and_then(|home| home.pet_anchor)
+        .map(|pet| pet.clamp_size(target_logical_size))
         .unwrap_or(target_logical_size);
     // Center the target window on the screen center.  Using monitor_center_x
     // instead of deriving from home.position avoids mis-centering when the
@@ -1218,8 +1609,8 @@ pub(crate) fn animate_island_window_mode(
     // vs compact 460px).
     let (target_x, target_y) = home_bounds
         .map(|home| {
-            if let Some(edge) = home.edge_anchor {
-                let position = edge.position(target_logical_size);
+            if let Some(pet) = home.pet_anchor {
+                let position = pet.position_for_mode(mode, target_logical_size);
                 return (position.x, position.y);
             }
             // The compact capsule anchors its left pane against the notch's
@@ -1313,7 +1704,8 @@ pub(crate) fn animate_island_window_mode(
             || dt >= max_secs
             || (cur_w.is_settled(target_logical_size.width, 0.25, 1.5)
                 && cur_h.is_settled(target_logical_size.height, 0.25, 1.5)
-                && cur_x.is_settled(target_x, 0.25, 1.5));
+                && cur_x.is_settled(target_x, 0.25, 1.5)
+                && cur_y.is_settled(target_y, 0.25, 1.5));
 
         let (position, size) = if settled {
             lock_state(motion_state).reset();
@@ -1324,8 +1716,16 @@ pub(crate) fn animate_island_window_mode(
         } else {
             let size = LogicalSize::new(cur_w.value.max(72.0), cur_h.value.max(20.0));
             let pos = home_bounds
-                .and_then(|home| home.edge_anchor)
-                .map(|edge| edge.position(size))
+                .and_then(|home| home.pet_anchor)
+                .map(|pet| {
+                    let clamped = pet.clamp_size(size);
+                    let max_x = pet.work.left + (pet.work.width - clamped.width).max(0.0);
+                    let max_y = pet.work.top + (pet.work.height - clamped.height).max(0.0);
+                    LogicalPosition::new(
+                        cur_x.value.clamp(pet.work.left, max_x),
+                        cur_y.value.clamp(pet.work.top, max_y),
+                    )
+                })
                 .unwrap_or_else(|| LogicalPosition::new(cur_x.value, cur_y.value));
             *lock_state(motion_state) = crate::spring::IslandMotionState {
                 x: crate::spring::SpringAxis {
@@ -1517,11 +1917,11 @@ pub(crate) fn island_window_logical_size(
     let compact_width = sanitize_compact_width(compact_width);
     let min_notch_width = if notch.has_notch { notch.width } else { 0.0 };
     match mode {
-        // Windows-only super-collapsed strip; keeps a minimal top-edge footprint
-        // so full-screen apps stay clickable underneath.
+        // Windows-only transparent desktop pet canvas; fixed square size so
+        // floating badges never resize or jitter the mascot.
         IslandWindowMode::Micro => {
-            let w = sanitize_micro_width(compact_width);
-            LogicalSize::new(w, MICRO_WINDOW_HEIGHT)
+            let side = sanitize_micro_width(compact_width);
+            LogicalSize::new(side, side)
         }
         // Dormant sits within the menu-bar band. On notched displays the pill
         // spans the notch plus padding on each side; logo is left-aligned inside
@@ -1618,10 +2018,7 @@ pub(crate) fn sanitize_compact_width(width: f64) -> f64 {
     width.clamp(MIN_COMPACT_WINDOW_WIDTH, EXPANDED_WINDOW_WIDTH)
 }
 pub(crate) fn sanitize_micro_width(width: f64) -> f64 {
-    if !width.is_finite() {
-        return MICRO_WINDOW_WIDTH;
-    }
-    width.clamp(MICRO_WINDOW_WIDTH, EXPANDED_WINDOW_WIDTH)
+    crate::windows_pet::sanitize_pet_size(width)
 }
 pub(crate) fn should_persist_compact_width(mode: IslandWindowMode) -> bool {
     !matches!(mode, IslandWindowMode::Micro)
