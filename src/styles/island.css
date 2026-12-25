@@ -618,9 +618,7 @@
   height: 13px;
 }
 
-.is-micro .compact-session-dot .clawd,
-.is-micro .compact-session-dot .codex,
-.is-micro .compact-session-dot .cursor-mascot {
+.is-micro .compact-session-dot .agent-mascot {
   transform: scale(0.6);
   transform-origin: center center;
 }
@@ -815,6 +813,31 @@
   animation: atoll-to-idle-rest-menu-open var(--atoll-exit-ms) ease-in both;
 }
 
+/* Props above the head (thought bubble, bulb, moon, headphones) sit lower inside the compact clip. */
+.is-compact:not(.is-dormant) .atoll-indicator:has(.atoll-logo.is-thinking),
+.is-closing:not(.is-dormant) .atoll-indicator:has(.atoll-logo.is-thinking),
+.is-compact:not(.is-dormant) .atoll-indicator:has(.atoll-logo.is-idea),
+.is-closing:not(.is-dormant) .atoll-indicator:has(.atoll-logo.is-idea),
+.is-compact:not(.is-dormant) .atoll-indicator:has(.atoll-logo.is-stargazing),
+.is-closing:not(.is-dormant) .atoll-indicator:has(.atoll-logo.is-stargazing),
+.is-compact:not(.is-dormant) .atoll-indicator:has(.atoll-logo.is-music),
+.is-closing:not(.is-dormant) .atoll-indicator:has(.atoll-logo.is-music) {
+  height: 34px;
+  margin-top: -2px;
+  overflow: hidden;
+}
+
+.is-compact:not(.is-dormant) .atoll-indicator:has(.atoll-logo.is-thinking) .atoll-indicator-inner,
+.is-closing:not(.is-dormant) .atoll-indicator:has(.atoll-logo.is-thinking) .atoll-indicator-inner,
+.is-compact:not(.is-dormant) .atoll-indicator:has(.atoll-logo.is-idea) .atoll-indicator-inner,
+.is-closing:not(.is-dormant) .atoll-indicator:has(.atoll-logo.is-idea) .atoll-indicator-inner,
+.is-compact:not(.is-dormant) .atoll-indicator:has(.atoll-logo.is-stargazing) .atoll-indicator-inner,
+.is-closing:not(.is-dormant) .atoll-indicator:has(.atoll-logo.is-stargazing) .atoll-indicator-inner,
+.is-compact:not(.is-dormant) .atoll-indicator:has(.atoll-logo.is-music) .atoll-indicator-inner,
+.is-closing:not(.is-dormant) .atoll-indicator:has(.atoll-logo.is-music) .atoll-indicator-inner {
+  transform: translateY(1px);
+}
+
 /* Napping pose: reveal sleep cap + rising zzz above the head in compact clip */
 .is-compact:not(.is-dormant) .atoll-indicator:has(.atoll-logo.is-napping),
 .is-closing:not(.is-dormant) .atoll-indicator:has(.atoll-logo.is-napping) {
@@ -862,9 +885,7 @@
   overflow: hidden;
 }
 
-.header-agent-logo.clawd,
-.header-agent-logo.codex,
-.header-agent-logo.cursor-mascot {
+.header-agent-logo.agent-mascot {
   height: 100%;
 }
 
@@ -874,6 +895,14 @@
 
 .atoll-indicator.is-hook-attention {
   cursor: pointer;
+}
+
+.atoll-indicator:hover:not(.is-offline) .atoll-logo:not(.is-dead):not(.is-motion-paused) .atoll-interact-layer {
+  transform: translateY(-1.5px) scale(1.06);
+}
+
+.atoll-indicator:hover:not(.is-offline) .atoll-logo.is-idle:not(.is-motion-paused) .atoll-blush {
+  opacity: 0.42;
 }
 
 @keyframes atoll-idle-float-menu-open {
@@ -889,33 +918,6 @@
 @keyframes atoll-to-idle-rest-menu-open {
   from { transform: translateY(-2%); }
   to   { transform: translateY(2%); }
-}
-
-.is-compact:not(.is-dormant) .atoll-indicator .atoll-logo.is-idle.is-phase-loop {
-  animation: atoll-idle-float-menu 2.2s ease-in-out infinite;
-}
-
-.is-compact:not(.is-dormant) .atoll-indicator .atoll-logo.is-idle.is-phase-enter {
-  animation: atoll-from-idle-rest-menu var(--atoll-enter-ms) ease-out both;
-}
-
-.is-compact:not(.is-dormant) .atoll-indicator .atoll-logo.is-idle.is-phase-exit {
-  animation: atoll-to-idle-rest-menu var(--atoll-exit-ms) ease-in both;
-}
-
-@keyframes atoll-idle-float-menu {
-  0%, 100% { transform: translate3d(0, 0, 0); }
-  50%      { transform: translate3d(0, -6%, 0); }
-}
-
-@keyframes atoll-from-idle-rest-menu {
-  from { transform: translateY(4%); }
-  to   { transform: translateY(0); }
-}
-
-@keyframes atoll-to-idle-rest-menu {
-  from { transform: translateY(0); }
-  to   { transform: translateY(4%); }
 }
 
 .is-expanded .atoll-indicator {
@@ -1244,6 +1246,7 @@
 .agent-tab-indicator.lime { background-color: #a9df74; }
 .agent-tab-indicator.teal { background-color: #64d1c2; }
 .agent-tab-indicator.violet { background-color: #bfb0fa; }
+.agent-tab-indicator.purple { background-color: #a99cfa; }
 .agent-tab-indicator.blue { background-color: #71b5d4; }
 .agent-tab-indicator.neutral { background-color: #c2b6fb; }
 
@@ -1322,6 +1325,10 @@
 .agent-tab.violet.is-active.is-static {
   background: linear-gradient(130deg, #ddd4ff, #a78bfa);
 }
+.agent-tabbar:not(.has-indicator) .agent-tab.purple.is-active,
+.agent-tab.purple.is-active.is-static {
+  background: linear-gradient(130deg, #cbc2ff, #9383f9);
+}
 .agent-tabbar:not(.has-indicator) .agent-tab.blue.is-active,
 .agent-tab.blue.is-active.is-static {
   background: linear-gradient(130deg, #a9d6ec, #4d9abf);
@@ -1374,6 +1381,7 @@
 
 /* Saving only affects ambient loops. Finite UI entrances and feedback finish. */
 .island.is-energy-saving .agent-mascot:not(.has-action) [data-part],
+.island.is-energy-saving .agent-mascot .mascot-extras *,
 .island.is-energy-saving .atoll-logo,
 .island.is-energy-saving .atoll-logo *,
 .island.is-energy-saving .listener-dot::after,
@@ -1390,7 +1398,15 @@
 .island.is-energy-saving.has-pending::after {
   animation: none !important;
 }
+.island.is-energy-saving .agent-mascot,
+.island.is-energy-saving .atoll-interact-layer,
+.island.is-energy-saving .atoll-blush { transition: none !important; }
+.island.is-energy-saving .atoll-indicator:hover .atoll-interact-layer { transform: none !important; }
 .island.is-energy-saving .agent-mascot:not(.has-action) [data-part] { transform: none !important; }
+.island.is-energy-saving .agent-mascot:not(.has-action) [data-part="shadow"] { opacity: 1 !important; }
+.island.is-energy-saving .agent-mascot .mascot-extras [class*="-z-"] { opacity: .6; }
+.island.is-energy-saving .agent-mascot .mascot-extras [class*="-z-1"] { opacity: .4; }
+.island.is-energy-saving .agent-mascot .mascot-extras [class*="-z-2"] { opacity: .2; }
 .island.is-energy-saving .agent-mascot:not(.has-action) .zcode-ink { opacity: 0; }
 .island.is-energy-saving .agent-mascot:not(.has-action) .zcode-letter-base { opacity: 1; }
 .island.is-energy-saving .lyrics-marquee * { animation: none !important; will-change: auto; }

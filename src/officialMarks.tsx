@@ -221,20 +221,11 @@ export function GeminiOfficialMark({
       </defs>
       {/* Same visual band as the Codex blossom / Cursor cube / ZCode tile. */}
       <g transform="translate(56 39) scale(3.15) translate(-12 -12)">
-        <defs>
-          {["12,12 -40,-40 64,-40", "12,12 64,-40 64,64", "12,12 64,64 -40,64", "12,12 -40,64 -40,-40"].map((points, i) =>
-            <clipPath id={`${gradientId}-tip-${i}`} key={i}><polygon points={points} /></clipPath>)}
-        </defs>
         <path className="mascot-original" fill={`url(#${gradientId})`} d={GEMINI_SPARK_PATH} />
         <g className="mascot-articulated">
           <g data-part="core" className="gemini-core"><path fill={`url(#${gradientId})`} d={GEMINI_SPARK_PATH}>
             <GeminiContourAnimation key={`${timeline?.key}:${timeline?.durationMs}`} timeline={timeline} />
           </path></g>
-          {[0, 1, 2, 3].map(i => <g key={i} data-part={`tip-${i}`} className={`gemini-tip gemini-tip-${i}`}>
-            <path fill={`url(#${gradientId})`} d={GEMINI_SPARK_PATH} clipPath={`url(#${gradientId}-tip-${i})`}>
-              <GeminiContourAnimation key={`${timeline?.key}:${timeline?.durationMs}`} timeline={timeline} />
-            </path>
-          </g>)}
         </g>
       </g>
     </g>
@@ -350,9 +341,9 @@ export function PiOfficialMark({
       {/* Same visual band as the other brand marks (75.6px inside 152×136). */}
       <g data-part="mark">
         <g transform="translate(56 39) scale(0.0945) translate(-400 -400)">
-          <path fill={colors.salmon} d={PI_LOGO_PATHS.salmon} />
-          <path fill={colors.blue} d={PI_LOGO_PATHS.blue} />
-          <path fill={colors.yellow} fillOpacity={colors.yellowOpacity} d={PI_LOGO_PATHS.yellow} />
+          <g data-part="arm" className="pi-arm"><path fill={colors.salmon} d={PI_LOGO_PATHS.salmon} /></g>
+          <g data-part="stair" className="pi-stair"><path fill={colors.blue} d={PI_LOGO_PATHS.blue} /></g>
+          <g data-part="block" className="pi-block"><path fill={colors.yellow} fillOpacity={colors.yellowOpacity} d={PI_LOGO_PATHS.yellow} /></g>
         </g>
       </g>
     </g>
@@ -426,9 +417,113 @@ export function DshOfficialMark({
         </linearGradient>
       </defs>
       <g transform="translate(56 39) scale(1.5) translate(-25 -25)">
-        <g data-part="body" className="dsh-body">
+        <g className="dsh-mark-inner">
           <path className="mascot-original" fill={`url(#${gradientId})`} d={DSH_WHALE_PATH} fillRule="nonzero" />
           <path className="mascot-articulated" fill={`url(#${gradientId})`} d={DSH_WHALE_PATH} fillRule="nonzero" />
+        </g>
+      </g>
+    </g>
+  );
+}
+
+/** Official Google Antigravity mark: smooth rounded arch ("A" without crossbar,
+ * flared feet) on its 192×192 grid, filled with Google's 4-color gradient mesh. */
+export const ANTIGRAVITY_ARCH_PATH =
+  "M144.248 149.062C151.748 154.688 162.998 150.938 152.685 140.625C121.748 110.625 128.31 28.125 89.8727 28.125C51.4352 28.125 57.9977 110.625 27.0602 140.625C15.8102 151.875 27.9977 154.688 35.4977 149.062C64.5602 129.375 62.6852 94.6875 89.8727 94.6875C117.06 94.6875 115.185 129.375 144.248 149.062Z";
+
+export const ANTIGRAVITY_BRAND_COLORS = {
+  blue: "#3186FF",
+  green: "#00B95C",
+  yellow: "#FFE432",
+  red: "#FC413D",
+} as const;
+
+export function antigravityGradientStops(
+  mood: ClawdMood,
+  accent?: string,
+  accentDark?: string,
+): { from: string; to: string } | null {
+  if (mood === "dead") return { from: "#8a8a8a", to: "#666666" };
+  if (mood === "worried") return { from: "#7cb97c", to: "#5a8b5a" };
+  if (mood === "sleeping") return { from: "#6f7f95", to: "#495a72" };
+  if (accent) return { from: accent, to: accentDark || accent };
+  return null;
+}
+
+export function AntigravityOfficialMark({
+  mood,
+  accent,
+  accentDark,
+  className,
+}: {
+  mood: ClawdMood;
+  accent?: string;
+  accentDark?: string;
+  className?: string;
+}) {
+  const id = `antigravity-mark-${useId().replace(/[^a-zA-Z0-9]/g, "")}`;
+  const solidStops = antigravityGradientStops(mood, accent, accentDark);
+
+  const renderArch = (articulated: boolean) => {
+    if (solidStops) {
+      return <path fill={`url(#${id}-solid)`} d={ANTIGRAVITY_ARCH_PATH} />;
+    }
+    return (
+      <g clipPath={`url(#${id}-clip)`}>
+        <path fill={ANTIGRAVITY_BRAND_COLORS.blue} d={ANTIGRAVITY_ARCH_PATH} />
+        <g
+          data-part={articulated ? "aura" : undefined}
+          className={articulated ? "antigravity-aura" : undefined}
+        >
+          <circle cx="42" cy="140" r="82" fill={`url(#${id}-green)`} />
+          <circle cx="124" cy="144" r="82" fill={`url(#${id}-yellow)`} />
+          <circle cx="132" cy="54" r="86" fill={`url(#${id}-red)`} />
+          <circle cx="54" cy="52" r="76" fill={`url(#${id}-blue)`} />
+        </g>
+      </g>
+    );
+  };
+
+  return (
+    <g className={className}>
+      <defs>
+        {solidStops ? (
+          <linearGradient id={`${id}-solid`} gradientUnits="userSpaceOnUse" x1="24" y1="28" x2="156" y2="152">
+            <stop offset="0" stopColor={solidStops.from} />
+            <stop offset="1" stopColor={solidStops.to} />
+          </linearGradient>
+        ) : (
+          <>
+            <clipPath id={`${id}-clip`}>
+              <path d={ANTIGRAVITY_ARCH_PATH} />
+            </clipPath>
+            <radialGradient id={`${id}-green`} gradientUnits="userSpaceOnUse" cx="42" cy="140" r="82">
+              <stop offset="0" stopColor={ANTIGRAVITY_BRAND_COLORS.green} stopOpacity={0.95} />
+              <stop offset="0.6" stopColor={ANTIGRAVITY_BRAND_COLORS.green} stopOpacity={0.45} />
+              <stop offset="1" stopColor={ANTIGRAVITY_BRAND_COLORS.green} stopOpacity={0} />
+            </radialGradient>
+            <radialGradient id={`${id}-yellow`} gradientUnits="userSpaceOnUse" cx="124" cy="144" r="82">
+              <stop offset="0" stopColor={ANTIGRAVITY_BRAND_COLORS.yellow} stopOpacity={0.95} />
+              <stop offset="0.6" stopColor={ANTIGRAVITY_BRAND_COLORS.yellow} stopOpacity={0.42} />
+              <stop offset="1" stopColor={ANTIGRAVITY_BRAND_COLORS.yellow} stopOpacity={0} />
+            </radialGradient>
+            <radialGradient id={`${id}-red`} gradientUnits="userSpaceOnUse" cx="132" cy="54" r="86">
+              <stop offset="0" stopColor={ANTIGRAVITY_BRAND_COLORS.red} stopOpacity={0.96} />
+              <stop offset="0.58" stopColor={ANTIGRAVITY_BRAND_COLORS.red} stopOpacity={0.45} />
+              <stop offset="1" stopColor={ANTIGRAVITY_BRAND_COLORS.red} stopOpacity={0} />
+            </radialGradient>
+            <radialGradient id={`${id}-blue`} gradientUnits="userSpaceOnUse" cx="54" cy="52" r="76">
+              <stop offset="0" stopColor={ANTIGRAVITY_BRAND_COLORS.blue} stopOpacity={0.9} />
+              <stop offset="0.65" stopColor={ANTIGRAVITY_BRAND_COLORS.blue} stopOpacity={0.35} />
+              <stop offset="1" stopColor={ANTIGRAVITY_BRAND_COLORS.blue} stopOpacity={0} />
+            </radialGradient>
+          </>
+        )}
+      </defs>
+      <g transform="translate(56 39) scale(0.55) translate(-89.873 -90)">
+        <g className="mascot-original">{renderArch(false)}</g>
+        <g className="mascot-articulated">
+          <g data-part="arch" className="antigravity-arch">{renderArch(true)}</g>
         </g>
       </g>
     </g>

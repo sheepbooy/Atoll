@@ -75,6 +75,7 @@ export function PlanApprovalCard({ request, onResolve }: PlanApprovalCardProps) 
           <span className="kicker-label">
             <AgentMascot
               agent={request.agent}
+              instanceKey={request.session}
               mood="alert"
               accent={sessionColor.accent}
               accentDark={sessionColor.accentDark}

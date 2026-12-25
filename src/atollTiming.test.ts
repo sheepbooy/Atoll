@@ -30,9 +30,9 @@ function collectRootPhaseRules(): PhaseRule[] {
   while ((match = re.exec(css))) {
     const durations = [
       ...[...match[3].matchAll(/(\d+(?:\.\d+)?)s\b/g)].map((d) => Number(d[1])),
-      ...[...match[3].matchAll(/var\((--[\w-]+)\)/g)].map((v) =>
-        varToSeconds(v[1]),
-      ),
+      ...[...match[3].matchAll(/var\((--[\w-]+)\)/g)]
+        .filter((v) => !v[1].startsWith("--ease-"))
+        .map((v) => varToSeconds(v[1])),
     ];
     rules.push({
       activity: match[1],

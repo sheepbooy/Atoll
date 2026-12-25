@@ -20,7 +20,7 @@ const DENIED: readonly Frame[] = [[0,REST],[130,REST],[250,{right:-2,left:-2,top
   [380,{right:-2,left:-2,top:1}],[510,{right:-2.3,left:-2.3}],[640,{right:-2.3,left:-2.3}],
   [780,{right:-2.5,left:-2.5,top:-1}],[1010,REST]];
 const OTHER: Record<string, readonly Frame[]> = {
-  idle:[[0,REST],[8400,REST],[9600,{top:-1,bottom:-1}],[10800,{left:1.5,right:1.5}],[12000,REST]],
+  idle:[[0,REST],[2100,{top:.9,bottom:.9,left:-.5,right:-.5}],[4200,REST],[5400,{top:-1.2,bottom:-1.2}],[6800,{left:1.8,right:1.8,top:.6,bottom:.6}],[8400,REST]],
   concerned:[[0,REST],[180,{left:2,right:-1}],[420,{left:-1,right:2}],[650,{left:1.5,right:-.5}],[900,REST]],
   downcast:[[0,REST],[280,{top:-3,left:-1.5,leftWave:2}],[660,{top:-3,left:-1.5,leftWave:2}],[900,REST]],
   turnEnded:[[0,REST],[180,{top:-2}],[360,{right:-2}],[540,{bottom:-2}],[700,{left:-2}],[900,REST]],

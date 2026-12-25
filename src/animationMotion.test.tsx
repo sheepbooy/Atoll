@@ -1,11 +1,12 @@
-import { act, render } from "@testing-library/react";
+import { act, fireEvent, render } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { AtollLogo } from "./AtollLogo";
+import { ATOLL_MICRO_MOTIONS, ATOLL_POKE_MS, AtollLogo } from "./AtollLogo";
 import { TokenCounter } from "./TokenCounter";
 import { TokenHeatmapView } from "./TokenHeatmapView";
 import { waitForMotion } from "./animationTiming";
-import { ATOLL_REACTION_MS } from "./atollTransitions";
+import { ATOLL_EXIT_MS, ATOLL_REACTION_MS } from "./atollTransitions";
 import { mockMotionPreference } from "./test-utils/motionPreference";
+import { readStylesSource } from "./test-utils/stylesSource";
 
 describe("live animation lifecycle", () => {
   beforeEach(() => { vi.useFakeTimers(); });
@@ -81,5 +82,71 @@ describe("live animation lifecycle", () => {
     expect(container.querySelectorAll('[role="gridcell"]').length).toBeGreaterThan(0);
     act(() => vi.advanceTimersByTime(16));
     expect(container.querySelector(".is-settled")).not.toBeNull();
+  });
+
+  it("renders all six Atoll micro motions and isolated transform layers", () => {
+    mockMotionPreference();
+    expect(ATOLL_MICRO_MOTIONS).toEqual(["yawn", "stretch", "look", "hop", "wiggle", "peek"]);
+    for (const micro of ATOLL_MICRO_MOTIONS) {
+      const { container, unmount } = render(<AtollLogo activity="idle" microMotion={micro} motionPaused />);
+      expect(container.querySelector(".atoll-logo")).toHaveClass(`is-micro-${micro}`);
+      expect(container.querySelector(".atoll-interact-layer")).not.toBeNull();
+      expect(container.querySelector(".atoll-feed-pose")).not.toBeNull();
+      expect(container.querySelector(".atoll-eye-track")).not.toBeNull();
+      expect(vi.getTimerCount()).toBe(0);
+      unmount();
+    }
+  });
+
+  it("handles interactive poke lifecycle, repeated restart, and motion guards", () => {
+    const reduce = mockMotionPreference();
+    const poke = { animationName: "atoll-poke-boing", currentTime: 180 };
+    const idle = { animationName: "atoll-idle-breathe", currentTime: 400 };
+    Object.defineProperty(HTMLElement.prototype, "getAnimations", {
+      configurable: true, value: vi.fn(() => [poke, idle]),
+    });
+    try {
+      const { container, rerender } = render(<AtollLogo activity="idle" interactive />);
+      const logo = container.querySelector(".atoll-logo") as HTMLElement;
+      expect(logo).toHaveClass("is-interactive");
+      fireEvent.click(logo);
+      expect(logo).toHaveClass("is-poked");
+      expect(poke.currentTime).toBe(0);
+      expect(idle.currentTime).toBe(400);
+
+      poke.currentTime = 240;
+      fireEvent.click(logo);
+      expect(poke.currentTime).toBe(0);
+
+      act(() => vi.advanceTimersByTime(ATOLL_POKE_MS));
+      expect(logo).not.toHaveClass("is-poked");
+
+      // Dead pose and motionPaused ignore pokes.
+      rerender(<AtollLogo activity="dead" interactive />);
+      fireEvent.click(logo);
+      expect(logo).not.toHaveClass("is-poked");
+
+      rerender(<AtollLogo activity="idle" interactive motionPaused />);
+      fireEvent.click(logo);
+      expect(logo).not.toHaveClass("is-poked");
+
+      // Reduced motion blocks poke and cleans up any active poke.
+      rerender(<AtollLogo activity="idle" interactive />);
+      act(() => vi.advanceTimersByTime(ATOLL_EXIT_MS));
+      fireEvent.click(logo);
+      expect(logo).toHaveClass("is-poked");
+      act(() => reduce(true));
+      expect(logo).not.toHaveClass("is-poked");
+    } finally {
+      Reflect.deleteProperty(HTMLElement.prototype, "getAnimations");
+    }
+  });
+
+  it("keeps mascot CSS free of duplicate keyframes and dangling selector commas", () => {
+    const css = readStylesSource();
+    const names = [...css.matchAll(/@keyframes\s+([\w-]+)/g)].map((m) => m[1]);
+    const duplicates = names.filter((name, i) => names.indexOf(name) !== i);
+    expect(duplicates).toEqual([]);
+    expect(css).not.toMatch(/\.clawd\.is-small\s+\.clawd-eyes\s*,/);
   });
 });

@@ -6,7 +6,7 @@
 
 <p align="center">
   <strong>macOS 顶栏 / Windows 贴边的 AI 权限审批浮岛</strong><br/>
-  <sub>Claude Code / Codex / Cursor / ZCode / Gemini CLI / OpenCode / Pi / DeepSeek Harness 发起权限请求时，不用切窗口，一眼批准或拒绝</sub>
+  <sub>Claude Code / Codex / Cursor / ZCode / Gemini CLI / Antigravity / OpenCode / Pi / DeepSeek Harness 的本地工作流浮岛：权限审批、任务看板、工作日报与 Token 追踪一站完成</sub>
 </p>
 
 <p align="center">
@@ -19,7 +19,7 @@
 
 <p align="center">
   <a href="https://sheepbooy.github.io/Atoll/">官网</a> ·
-  <a href="#开发版预览">开发版预览</a> ·
+  <a href="#最新功能">最新功能</a> ·
   <a href="#安装">安装</a> ·
   <a href="#接入-agent">接入 Agent</a> ·
   <a href="#视觉">视觉</a> ·
@@ -62,10 +62,16 @@
 - **应用内更新** — 启动时自动检测新版本，三点菜单一键下载安装并重启
 - **Cursor IDE** — Hook 集成、会话与 subagent 追踪、Token 统计；Shell 权限由 Cursor 自带 UI 处理，Atoll 以 observer hooks 异步监听，不阻塞 IDE；顶栏 **Open Cursor** 一键跳回 IDE
 - **Gemini CLI** — Hook 集成：`BeforeTool` 阻断式审批，Shell / 写文件 / 网络抓取等有副作用的工具先经 Atoll 批准才执行，拒绝时模型直接收到阻断原因；Atoll 未运行时自动回落 Gemini 自带权限流程，不阻塞会话
-- **DeepSeek Harness** — Cordis 进程内桥接：Atoll 接管 DSH 的 `approval/request`，沙箱升级与审批在浮岛完成；Atoll 不在线时自动回落 DSH 自带审批。安装写入 `~/.dsh/cordis.patch.yml` 的受管理条目，重启 DSH 后生效
+- **Antigravity（macOS）** — 一键安装接入 Antigravity App 与 `agy` 本地会话，同步回合状态、最近 50 条聊天记录与 Token 用量统计，顶栏 **Open Antigravity** 一键跳转；命令权限遵循 Antigravity 原生设置，不重复弹窗
+- **DeepSeek Harness** — Cordis 进程内桥接：Atoll 接管 DSH 的 `approval/request`，同步会话状态、本地聊天记录与 Token 用量统计；Atoll 不在线时自动回落 DSH 自带审批。安装写入 `~/.dsh/cordis.patch.yml` 的受管理条目，重启 DSH 后生效
 - **文件中转站** — 把文件拖到浮岛上即可"投喂"Atoll：拖近时岛自动展开张嘴待喂，按存量分档播放吃掉动画、空闲形象常驻鼓肚；文件以引用方式记录（绝不移动/复制/删除原文件），面板内搜索、多选复制、在文件管理器中显示、拖出即发起原生拖拽
+- **任务看板与工作日报** — 顶栏打开跨 Agent 任务看板，按待审批、运行中、异常和已完成分组查看耗时、Token、估算费用、编辑文件与测试结果；工作日报汇总本地当天项目用量与结束回合，支持手动复制
+- **会话重命名、草稿与跨 Agent 交接** — 会话支持本地重命名、按会话隔离的草稿，以及可编辑最近 4 条对话后追加到目标草稿的跨 Agent 交接（由你确认发送）
+- **可调节阅读面板与媒体背景控制** — 打开会话或子 Agent 聊天时浮岛自动加高，提供三档高度、底边拖拽记忆与双击复位；聊天支持搜索已加载消息、代码复制、回到最新与向前加载；媒体设置支持调节封面不透明度、磨砂程度、纯黑背景与高对比度模式
+- **应用内更新说明与设置搜索** — 设置支持中英文标题与关键词检索，并可离线查看当前版本更新说明、在线查看新版本说明
+- **可中断双轴弹簧物理动效** — 引入原生双轴弹簧引擎，浮岛展开/收起与面板切换支持随时中断并自然衔接，配合 Atoll 与 9 大 Agent 全新形象动效
 - **中英文双语** — Settings → Display 一键切换 English / 中文，全量界面文案跟随
-- **Windows 贴边入口（开发版）** — 右侧小胶囊，点击向左展开，可上下拖动并记住位置；普通悬停不展开，审批提醒沿用现有设置，文件拖入仍会展开。[使用与验证说明](docs/windows-edge-island.md)。
+- **Windows 贴边入口** — 右侧小胶囊，点击向左展开，可上下拖动并记住位置；普通悬停不展开，审批提醒沿用现有设置，文件拖入仍会展开。[使用与验证说明](docs/windows-edge-island.md)。
 - **多显示器驻留** — 多屏环境可在设置中指定浮岛固定驻留的显示器，按名称持久化，缺席时自动回落主屏
 - **刘海屏适配** — 有刘海的 MacBook 上与实体刘海像素级贴合：折叠胶囊锚定刘海居中，展开态「贴顶 + 左右对称翼」随内容自适应加宽，顶栏内容不落入摄像头模组区域，展开/收起动画零平移
 - **本地优先与严格离线模式** — Hook 桥接默认监听 `127.0.0.1:47777` 并以常量时间令牌校验，审批与历史数据保存在本地。仅歌词查询、远端模型定价刷新与应用内更新检测会在启用时发起可选出站请求；在设置中开启**离线模式**即可阻断全部外部 HTTP 请求。
@@ -75,16 +81,16 @@
 - **审批洞察与成本治理** — 审批历史提供自动化率统计与 Top 5 放行规则一键推荐；Token 历史升级至 v3 支持按项目与模型归因分析（向后兼容 v2），并可配置每日费用预算（80% / 100% 告警）与单会话消耗速率告警（5 分钟冷却）。
 - **隐私与诊断** — 剪贴板历史遵循 macOS 密码管理器敏感标记（Concealed/Transient 等）与 Windows 监控排除标记，默认过滤常见私钥/API Key 文本，数据目录权限收紧为 `0700`/`0600`；支持一键导出脱敏诊断包。
 
-目前支持 **Claude Code**（CLI 与 Desktop）、**Codex**（CLI 与 Desktop）、**Cursor IDE**、**ZCode**（CLI 与 Desktop）、**Gemini CLI**、**OpenCode**、**Pi** 和 **DeepSeek Harness**（Web 与 Desktop）。
+目前支持 **Claude Code**（CLI 与 Desktop）、**Codex**（CLI 与 Desktop）、**Cursor IDE**、**ZCode**（CLI 与 Desktop）、**Gemini CLI**、**Antigravity**（App 与 CLI，macOS）、**OpenCode**、**Pi** 和 **DeepSeek Harness**（Web 与 Desktop）。
 
 ## 最新功能
 
-以下功能已在 v0.1.71 中提供。
+以下能力均已在 **v0.1.84** 正式版中提供：
 
-- **综合提醒** — 顶栏铃铛或 `Cmd/Ctrl+Alt+R` 打开独立提醒面板，5 / 15 / 25 / 60 分钟一键倒计时，中英文输入（如「20分钟后喝水」「明天下午3点开会」）回车创建；支持每天、工作日、每周及固定间隔重复。到点可完成、延后或重新计时，折叠态显示最近提醒与独立待处理徽标。Rust 后台调度、SQLite 本地保存、睡眠及重启补报；需要保持 Atoll 运行。[使用与验证说明](docs/reminders.md)。
-- **自动省电** — 设置 → 岛屿外观 → 动效与省电，默认 10 秒无交互后暂停装饰循环、彩蛋计时和数字动画。悬停、快捷键召回、文件拖拽或新审批立即恢复；也可选择「始终完整动效」。状态、计数、播放与歌词同步继续工作。音乐卡片、封面背景和歌词共享采样源，三项全部关闭后停止媒体采样；歌词按曲目缓存在 `~/.atoll/lyrics-cache`，切歌丢弃旧查询结果。
-- **接入验证** — 配置安装与真实连接分开呈现。点击「验证连接」后等待新的真实事件，60 秒无事件可查看检查步骤并重试；重装后需要重新验证。Cursor 显示「观察连接已验证」，权限请求另行确认；不会自动启动 Agent 或执行命令。
-- **Agent 小剧场** — 真实生命周期触发码字、子 Agent 挥手入队、离场和「本轮结束」短互动。复用 SVG 吉祥物，按可用空间最多显示三个角色，其余 `+N`；每次 2.4 秒，不回放历史、不积压队列、不主动展开，审批和拖拽优先。开启减弱动态效果时直接显示静态结果。
+- **v0.1.84 · 形象动效重塑 & Antigravity 独立形象** — 为 Antigravity 打造官方 Google 四色光晕拱形标（`#3186FF` / `#00B95C` / `#FFE432` / `#FC413D`）与零重力悬浮编排；Atoll 新增 6 种空闲微动作（`yawn` / `stretch` / `look` / `hop` / `wiggle` / `peek`）、点击果冻弹跳 Poke 互动、三层变换隔离与零残影表情切换；全线升级 9 大 Agent 角色部件动作、地面阴影联动、外围情绪装饰与悬停/按压弹簧回弹。
+- **v0.1.82–v0.1.83 · 工作区、阅读体验与登录项可靠性** — 新增跨 Agent 任务看板、工作日报、会话重命名/独立草稿/跨 Agent 交接、设置搜索与离线更新说明；大面板支持三档高度与底边拖拽记忆，聊天支持搜索与代码复制，媒体支持纯黑/高对比度背景；修复 macOS 首次登记登录项与自动更新包签名校验。
+- **v0.1.81 · 双轴弹簧物理、审批增强与严格离线** — 引入可中断双轴弹簧物理引擎、Diff 预览与行内编辑放行、15 分钟临时规则（TTL）、规则测试器、SHA-256 仓库信任规则、Token 项目归因与每日预算/激增告警、专注模式与严格离线模式。
+- **v0.1.71–v0.1.80 · 综合提醒、自动省电与连接验证** — 顶栏铃铛或 `Cmd/Ctrl+Alt+R` 打开独立提醒面板，支持中英文自然语言创建倒计时与重复提醒（Rust 后台调度 + SQLite 本地保存，[使用与验证说明](docs/reminders.md)）；默认 10 秒无交互自动省电，鼠标/热键/拖拽/审批即时唤醒；区分配置安装与真实事件连接验证；Agent 小剧场按真实事件播放短互动。
 
 同机固定场景对照，每组预热 30 秒、采样 60 秒；CPU 为主进程与所属 WebKit 合计，100% 表示一个核心：
 
@@ -108,7 +114,7 @@
 curl -fsSL https://raw.githubusercontent.com/sheepbooy/Atoll/main/scripts/install.sh | bash
 ```
 
-指定版本：`ATOLL_VERSION=0.1.68 curl -fsSL .../install.sh | bash`
+指定版本：`ATOLL_VERSION=0.1.84 curl -fsSL .../install.sh | bash`
 
 <details>
 <summary>其他 macOS 安装方式</summary>
@@ -149,11 +155,11 @@ irm https://raw.githubusercontent.com/sheepbooy/Atoll/main/scripts/install.ps1 |
 指定版本：
 
 ```cmd
-set ATOLL_VERSION=0.1.68 && powershell -NoProfile -ExecutionPolicy Bypass -Command "irm https://raw.githubusercontent.com/sheepbooy/Atoll/main/scripts/install.ps1 | iex"
+set ATOLL_VERSION=0.1.84 && powershell -NoProfile -ExecutionPolicy Bypass -Command "irm https://raw.githubusercontent.com/sheepbooy/Atoll/main/scripts/install.ps1 | iex"
 ```
 
 ```powershell
-$env:ATOLL_VERSION = "0.1.68"; irm https://raw.githubusercontent.com/sheepbooy/Atoll/main/scripts/install.ps1 | iex
+$env:ATOLL_VERSION = "0.1.84"; irm https://raw.githubusercontent.com/sheepbooy/Atoll/main/scripts/install.ps1 | iex
 ```
 
 **手动下载** — 从 [Releases](https://github.com/sheepbooy/Atoll/releases) 下载 `Atoll-x64.msi` 并安装。
@@ -178,15 +184,16 @@ Atoll 通过应用内 **一键安装 Hook**，无需手动编辑配置文件。
 | **Cursor**（IDE Agent） | 同上 → Install Cursor | 安装后在 Cursor Settings → Hooks 确认 hook 已加载，重启 Cursor，再在 Agent 模式触发一次 Shell 工具以验证 observer hooks；Shell 权限仍由 Cursor 自身 UI 处理 |
 | **ZCode**（CLI + Desktop） | 同上 → Install ZCode | 安装后完全退出并重启 ZCode，再触发一次 shell 权限验证；Token 统计读取 `~/.zcode/cli/rollout`（含子代理归集） |
 | **Gemini CLI** | 同上 → Install Gemini | 安装后在 Gemini 中打开 `/hooks` 并信任 Atoll hook，重启 Gemini，再触发一次 shell 命令验证（在 Atoll 各执行一次批准与拒绝） |
+| **Antigravity**（App + CLI，macOS） | 同上 → Install Antigravity | 一键接入 Antigravity App 与 `agy` 本地会话、最近 50 条聊天记录与 Token 用量统计，顶栏一键 **Open Antigravity**；命令权限按 Antigravity 原生设置处理，不重复弹窗 |
 | **OpenCode** | 同上 → Install OpenCode | OpenCode 没有 hooks 配置文件——Atoll 在其插件目录 `~/.config/opencode/plugins` 部署进程内桥接插件，安装后重启 OpenCode，再触发一次需要批准的操作验证；Atoll 不在线时 OpenCode 自带的 TUI 确认自动兜底 |
 | **DeepSeek Harness**（Web + Desktop） | 同上 → Install DeepSeek Harness | DSH 没有命令 hook 管线——Atoll 在 `~/.dsh/profiles/node_modules/@atoll/dsh-bridge` 部署 Cordis 插件，并向 `~/.dsh/cordis.patch.yml` 写入受管理条目；安装后完全退出并重启 DSH，再触发一次沙箱升级或审批验证；Atoll 不在线时 DSH 自带审批自动兜底。[使用与验证说明](docs/deepseek-harness.md) |
 | **Pi** | 同上 → Install Pi | Pi 没有内置权限系统——Atoll 在 `~/.pi/agent/extensions` 部署全局扩展，通过 `tool_call` 事件拦截 bash / PowerShell / write / edit 并等待 Atoll 决定；安装后重启 Pi 才会加载。Atoll 不在线时 Pi 在自己的 TUI 中询问，print/JSON 模式默认失败关闭 |
 
-DeepSeek Harness 支持 Web / Desktop 审批、会话状态和已跟踪会话的本地聊天记录。对话详情显示最近 50 条用户和助手文本消息。
+DeepSeek Harness 支持 Web / Desktop 审批、会话状态、本地聊天记录（最近 50 条用户和助手文本消息）与 Token 用量统计。
 
-Hook 注册 `PermissionRequest`、`BeforeTool`、`PostToolUse`、`Stop` 等事件，写入 `~/.claude/settings.json`（CLI 与 Desktop 共用）、`~/.codex/hooks.json`、`~/.zcode/cli/config.json`、Cursor hooks 配置或 `~/.gemini/settings.json`；OpenCode、Pi 与 DeepSeek Harness 例外，见上表——部署的是进程内桥接插件而非 hooks 配置；Pi 扩展和 DSH 插件运行在各自 Agent 的 Node 运行时中，不需要写入 Node 路径。使用命令 Hook 的 Agent 安装时会写入 Node.js 的绝对路径，避免 Desktop 子进程找不到 `node`；系统没有 Node 时（如全新电脑）自动回退到 Atoll 自带的运行时，无需单独安装 Node.js。
+Hook 注册 `PermissionRequest`、`BeforeTool`、`PostToolUse`、`Stop` 等事件，写入 `~/.claude/settings.json`（CLI 与 Desktop 共用）、`~/.codex/hooks.json`、`~/.zcode/cli/config.json`、Cursor hooks 配置、Antigravity 配置或 `~/.gemini/settings.json`；OpenCode、Pi 与 DeepSeek Harness 例外，见上表——部署的是进程内桥接插件而非 hooks 配置；Pi 扩展和 DSH 插件运行在各自 Agent 的 Node 运行时中，不需要写入 Node 路径。使用命令 Hook 的 Agent 安装时会写入 Node.js 的绝对路径，避免 Desktop 子进程找不到 `node`；系统没有 Node 时（如全新电脑）自动回退到 Atoll 自带的运行时，无需单独安装 Node.js。
 
-开发版安装后可点击对应 Agent 的「验证连接」：**配置已安装 → 等待真实事件 → 连接已验证**。按上表完成信任与重启后，在该 Agent 中发送消息并触发工具调用；旧事件或其他 Agent 的事件不会完成本次验证。支持权限接入的 Agent 收到新审批时另显示「权限请求已收到」，Cursor 仅确认观察连接。60 秒无事件可重试，重新安装后验证状态重置。
+安装后可点击对应 Agent 的「验证连接」：**配置已安装 → 等待真实事件 → 连接已验证**。按上表完成信任与重启后，在该 Agent 中发送消息并触发工具调用；旧事件或其他 Agent 的事件不会完成本次验证。支持权限接入的 Agent 收到新审批时另显示「权限请求已收到」，Cursor 仅确认观察连接。60 秒无事件可重试，重新安装后验证状态重置。
 
 > Gemini CLI 的 hook 按"项目路径 + hook 键"管理信任：安装后需在 Gemini 中执行 `/hooks` 信任 Atoll hook。Gemini 自身审批模式（如默认确认）仍会生效——Atoll 的拒绝先于 Gemini 确认生效，Atoll 的批准则在 Gemini 判定需要确认时仍走其原生确认。
 
@@ -223,7 +230,7 @@ Hook 注册 `PermissionRequest`、`BeforeTool`、`PostToolUse`、`Stop` 等事�
 | 工作中 | 有活跃 Agent 会话 |
 | 离线 | Hook 未就绪或 bridge 不可达 |
 
-完整动效下，空闲时还会随机播放彩蛋活动（钓鱼 / 观星 / 浇花 / 听歌 / 掌机 / 咖啡 / 读书 / 灯泡 / 摸鱼 / 睡觉），全部为多段式循环编排；状态切换时有 cheer / collapse / revive 一次性过场。开发版默认自动省电，无交互 10 秒后暂停装饰动效，交互时恢复：
+完整动效下，Atoll 在空闲时内置 6 种微动作（`yawn` / `stretch` / `look` / `hop` / `wiggle` / `peek`），点击小岛还能触发果冻弹跳 Poke 互动；同时会随机播放彩蛋活动（钓鱼 / 观星 / 浇花 / 听歌 / 掌机 / 咖啡 / 读书 / 灯泡 / 摸鱼 / 睡觉），全部为多段式循环与弹簧物理编排，状态切换时有 cheer / collapse / revive 一次性过场。默认开启自动省电，无交互 10 秒后暂停装饰动效，交互时恢复：
 
 <p align="center">
   <img src="docs/assets/atoll-activities.png" alt="Atoll Logo 全部活动姿态" width="620" />
@@ -233,10 +240,10 @@ Hook 注册 `PermissionRequest`、`BeforeTool`、`PostToolUse`、`Stop` 等事�
 
 ### Agent 形象
 
-每个 Agent 有独立形象：Claude 是像素风 Clawd，Codex / Cursor 使用官方品牌标，ZCode 是天蓝渐变、白色斜体 Z 的官方方块形象，Gemini 是官方四角星 spark 渐变形象，OpenCode 是取形官方字标的像素圆环 "o"（青色系、随心情变化），Pi 是官方珊瑚 / 蓝 / 黄三色拼块标，DeepSeek Harness 使用官方鲸鱼标（深蓝渐变）：
+9 个 Agent 均拥有独立形象与专属部件动作（悬停/按压带弹簧反馈、地面阴影与外围情绪装饰联动）：Claude 是像素风 Clawd，Codex / Cursor 使用官方品牌标，ZCode 是天蓝渐变、白色斜体 Z 的官方方块形象，Gemini 是官方四角星 spark 渐变形象（连续轮廓变形），Antigravity 是官方 Google 四色光晕拱形标（`#3186FF` / `#00B95C` / `#FFE432` / `#FC413D`，零重力悬浮编排），OpenCode 是取形官方字标的像素圆环 "o"（青色系、随心情变化），Pi 是官方珊瑚 / 蓝 / 黄三色拼块标（三部件联动），DeepSeek Harness 使用官方鲸鱼标（深蓝渐变）：
 
 <p align="center">
-  <img src="docs/assets/agent-mascots.png" alt="Claude / Codex / Cursor / ZCode / Gemini / OpenCode / Pi / DeepSeek Harness mascots" width="800" />
+  <img src="docs/assets/agent-mascots.png" alt="Claude / Codex / Cursor / ZCode / Gemini / Antigravity / OpenCode / DeepSeek Harness / Pi mascots" width="880" />
 </p>
 
 ### 多 Session 与终端
@@ -286,7 +293,7 @@ src/App.tsx                    浮岛壳层（hook 编排；面板/Header 组件
 src/styles/                    样式（按域拆分，styles.css 为入口 barrel）
 src-tauri/src/commands/        Tauri command（按域拆分）
 src-tauri/src/session.rs       会话状态与快照组装
-src-tauri/src/hook_bridge.rs   本地 HTTP 桥接（七个 Agent 的 hook 事件入口）
+src-tauri/src/hook_bridge.rs   本地 HTTP 桥接（九个 Agent 的 hook 事件入口）
 src-tauri/src/hooks.rs         Hook 安装 / 健康检测 / 卸载（+ hooks/ 子模块）
 src-tauri/src/transcript.rs    JSONL 会话 & Token 解析
 scripts/atoll-*-hook.mjs       Hook shim（随应用分发）
@@ -302,7 +309,7 @@ npm run export:brand     # Logo 状态 + Agent 形象
 发布新版本（Git Bash / WSL / macOS）：
 
 ```bash
-./scripts/release.sh 0.1.31
+./scripts/release.sh 0.1.84
 ```
 
 推送 `v*` tag 后会并行构建 macOS DMG 与 Windows MSI，并上传到 GitHub Releases。
@@ -319,6 +326,7 @@ npm run export:brand     # Logo 状态 + Agent 形象
 - [x] ZCode hook 适配
 - [x] ZCode token 用量统计（rollout JSONL，含子代理归集）
 - [x] Gemini CLI hook 适配（BeforeTool 阻断式审批）
+- [x] Antigravity 接入（macOS App + CLI，会话/聊天记录/Token 统计与官方四色拱形标）
 - [x] OpenCode 接入（插件桥接，无 hooks 管线）
 - [x] DeepSeek Harness 接入（Cordis 插件桥接，审批与会话）
 - [x] Pi 接入（全局扩展，`tool_call` 阻断式审批）
@@ -330,14 +338,16 @@ npm run export:brand     # Logo 状态 + Agent 形象
 - [x] 新请求自动展开、通知中心提醒（强制打断 / 仅通知两种模式，Settings → Notifications）
 - [x] 审批历史持久化、导出、会话搜索
 - [x] 中英文双语 UI、多显示器驻留
-- [x] 自动省电与共享媒体采样（开发版）
-- [x] 真实事件接入验证与权限能力区分（开发版）
-- [x] Agent 生命周期小剧场（开发版）
+- [x] 自动省电与共享媒体采样
+- [x] 真实事件接入验证与权限能力区分
+- [x] Agent 生命周期小剧场
 - [x] 风险护栏强化、审批队列 / Diff 预览 / 编辑放行 / 附原因拒绝
 - [x] 严格离线模式、剪贴板敏感过滤、脱敏诊断包导出
 - [x] Git 状态胶囊、轮次摘要提示、会话快速追问与专注模式
 - [x] 临时 TTL 规则、快捷预设、规则测试器、JSON 导入导出与 SHA-256 信任项目规则
 - [x] 审批洞察推荐、按项目成本归因、每日预算与速率告警
+- [x] 任务看板、工作日报、会话重命名 / 独立草稿 / 跨 Agent 交接
+- [x] 双轴弹簧物理、可调节阅读面板高度记忆、Atoll & 全套 9 大 Agent 形象动效重构
 
 ---
 

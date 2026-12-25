@@ -268,6 +268,7 @@ export function ApprovalCard({
           <span className="kicker-label">
             <AgentMascot
               agent={request.agent}
+              instanceKey={request.session}
               mood={mascotMood}
               accent={sessionColor.accent}
               accentDark={sessionColor.accentDark}

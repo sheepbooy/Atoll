@@ -236,7 +236,7 @@
       const wrapper = '<g class="atoll-body-outer"><g class="atoll-body-mid"></g></g>';
       props = notes.replace(
         wrapper,
-        `<g class="atoll-body-outer"><g class="atoll-body-mid">${body}</g></g>`,
+        `<g class="atoll-body-outer"><g class="atoll-body-mid"><g class="atoll-interact-layer">${body}</g></g></g>`,
       );
       return `<span class="atoll-logo is-${activity} is-phase-loop" aria-hidden="true">
         <svg class="atoll-logo-svg" viewBox="${VIEWBOX}" preserveAspectRatio="xMidYMid meet" shape-rendering="crispEdges">${props}</svg>
@@ -245,7 +245,7 @@
     if (config.props) props = config.props();
     return `<span class="atoll-logo is-${activity} is-phase-loop" aria-hidden="true">
       <svg class="atoll-logo-svg" viewBox="${VIEWBOX}" preserveAspectRatio="xMidYMid meet" shape-rendering="crispEdges">
-        ${body}
+        <g class="atoll-interact-layer">${body}</g>
         ${props}
       </svg>
     </span>`;
@@ -293,11 +293,32 @@
     reducedMotion.addEventListener("change", update);
   }
 
+  function enablePoke(slot) {
+    if (!slot.closest("#visual")) return;
+    const logo = slot.querySelector(".atoll-logo");
+    if (!logo) return;
+    logo.classList.add("is-interactive");
+    const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+    let pokeTimer;
+    logo.addEventListener("click", () => {
+      if (reducedMotion.matches) return;
+      window.clearTimeout(pokeTimer);
+      logo.classList.remove("is-poked");
+      void logo.offsetWidth;
+      logo.classList.add("is-poked");
+      pokeTimer = window.setTimeout(() => {
+        logo.classList.remove("is-poked");
+        pokeTimer = undefined;
+      }, 520);
+    });
+  }
+
   function init() {
     document.querySelectorAll(".atoll-logo-slot[data-activity]").forEach((slot) => {
       const activity = slot.dataset.activity;
       slot.innerHTML = renderAtoll(activity);
       startBlink(slot);
+      enablePoke(slot);
     });
   }
 

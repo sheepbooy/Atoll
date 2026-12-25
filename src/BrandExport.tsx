@@ -33,6 +33,7 @@ const AGENTS = [
   { id: "cursor", label: "Cursor" },
   { id: "zcode", label: "ZCode" },
   { id: "gemini", label: "Gemini" },
+  { id: "antigravity", label: "Antigravity" },
   { id: "opencode", label: "OpenCode" },
   { id: "dsh", label: "DSH" },
   { id: "pi", label: "Pi" },
@@ -287,6 +288,9 @@ function AtollPlayground() {
         <ReactionDemo label="cheer · 审批清空/任务完成" initial="coding" target="idle" reaction="cheer" />
         <ReactionDemo label="collapse · 掉线挣扎瘫倒" initial="idle" target="dead" reaction="collapse" />
         <ReactionDemo label="revive · 恢复在线苏醒" initial="dead" target="idle" reaction="revive" />
+        <PlaygroundCard title="悬停 & 点击互动 · poke" hint="悬停微抬头 · 点击果冻弹跳">
+          <AtollLogo activity="idle" size={64} interactive idleIntervalSec={999_999} />
+        </PlaygroundCard>
       </div>
     </section>
   );
@@ -357,7 +361,7 @@ export function BrandExportPage() {
           data-export="agent-mascots"
           style={{
             display: "flex",
-            gap: 32,
+            gap: 20,
             alignItems: "flex-end",
             flexWrap: "wrap",
           }}

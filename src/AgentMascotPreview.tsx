@@ -6,14 +6,15 @@ import type { AgentKind } from "./tauri";
 import type { ClawdMood } from "./mascotShared";
 
 const CHARACTERS: { agent: AgentKind; label: string; parts: string; gesture: string }[] = [
-  { agent: "claude", label: "Claude", parts: "眼睛 · 双爪 · 四条腿", gesture: "看一看、挠脸、交替轻敲与挥爪" },
+  { agent: "claude", label: "Claude", parts: "身体 · 眼睛 · 双爪 · 四条腿", gesture: "呼吸弹性、看一看、挠脸、全身雀跃与挥爪" },
   { agent: "codex", label: "Codex", parts: "花瓣 · > 提示符 · _ 光标", gesture: "左右敲键、举瓣提问、张瓣雀跃与摇头" },
   { agent: "cursor", label: "Cursor", parts: "三面立方体 · 内部箭头", gesture: "箭头先探出，立方体各面随后响应" },
   { agent: "gemini", label: "Gemini", parts: "四个星尖 · 连续轮廓", gesture: "左右忙活、歪头招手、蓄力雀跃与摇头收身" },
+  { agent: "antigravity", label: "Antigravity", parts: "四色光晕拱形 · 悬浮气场", gesture: "无重力悬停、推进浮升、跃空雀跃与失重微沉" },
   { agent: "opencode", label: "OpenCode", parts: "像素外框 · 内部白块", gesture: "探头点头、左右查看、顶起盒子与缩头摇头" },
-  { agent: "pi", label: "Pi", parts: "珊瑚臂 · 蓝色阶梯 · 黄色方块", gesture: "倾斜张望、轻点拼块、炫耀式弹起与缩身" },
+  { agent: "pi", label: "Pi", parts: "珊瑚臂 · 蓝色阶梯 · 黄色方块", gesture: "三块拼图错峰呼吸、交替轻点、舒展弹起与收紧" },
   { agent: "zcode", label: "ZCode", parts: "底板 · Z 字 · 三段笔画", gesture: "前倾用力、抬身等待、挺胸弹起与后仰回撤" },
-  { agent: "dsh", label: "DSH", parts: "DeepSeek 鲸鱼标 · 单部件", gesture: "呼吸、摆尾、抬头等待与下沉回撤" },
+  { agent: "dsh", label: "DSH", parts: "DeepSeek 鲸鱼标 · 中心支点", gesture: "轻柔呼吸、游动摆尾、跃水雀跃与下沉低落" },
 ];
 const STATES: { label: string; mood: ClawdMood; activity: "idle" | "working" | "rest" }[] = [
   { label: "空闲", mood: "calm", activity: "idle" },
@@ -53,7 +54,7 @@ export function AgentMascotPreviewPage() {
   const [saving, setSaving] = useState(false);
   const [monochrome, setMonochrome] = useState(false);
   const [labels, setLabels] = useState(true);
-  const [extras, setExtras] = useState(false);
+  const [extras, setExtras] = useState(true);
   const reduced = useReducedMotion();
   const pose = STATES[state];
   const fire = (kind: MascotAction) => setShot(prev => ({ kind, key: (prev?.key ?? 0) + 1 }));
@@ -124,7 +125,7 @@ export function AgentMascotPreviewPage() {
           </article>;
         })}
       </section>}
-      <footer>{comparison ? "工作持续循环 · 反馈每 4 秒重播 · 18px / 14px 按实际显示尺寸对照" : "空闲约 12 秒一轮 · 工作含停顿 · 提醒约 4 秒一轮 · 一次性反馈完成后自动复位"}</footer>
+      <footer>{comparison ? "工作持续循环 · 反馈每 4 秒重播 · 18px / 14px 按实际显示尺寸对照" : "空闲约 8.4 秒一轮 · 工作含停顿 · 提醒约 4 秒一轮 · 支持悬停轻弹 · 一次性反馈完成后自动复位"}</footer>
     </main>
   </MascotEnvironmentProvider>;
 }

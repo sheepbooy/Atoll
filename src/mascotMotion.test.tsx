@@ -5,7 +5,7 @@ import { MASCOT_ACTION_MS, MascotEnvironmentProvider } from "./mascotMotion";
 import { mockMotionPreference } from "./test-utils/motionPreference";
 import type { AgentKind } from "./tauri";
 
-const agents: AgentKind[] = ["claude", "codex", "cursor", "gemini", "opencode", "zcode", "dsh", "pi", "other"];
+const agents: AgentKind[] = ["claude", "codex", "cursor", "gemini", "antigravity", "opencode", "zcode", "dsh", "pi", "other"];
 beforeEach(() => { vi.useFakeTimers(); mockMotionPreference(); });
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); Reflect.deleteProperty(HTMLElement.prototype, "getAnimations"); });
 
@@ -85,9 +85,9 @@ describe("character motion lifecycle", () => {
     try {
       const { container,rerender } = render(<AgentMascot agent="gemini" mood="calm" activity="rest" action="approved" actionKey={1} />);
       const svg = container.querySelector("svg");
-      expect(begin).toHaveBeenCalledTimes(5);
+      expect(begin).toHaveBeenCalledTimes(1);
       rerender(<AgentMascot agent="gemini" mood="calm" activity="rest" action="approved" actionKey={2} />);
-      expect(begin).toHaveBeenCalledTimes(10);
+      expect(begin).toHaveBeenCalledTimes(2);
       expect(container.querySelector("svg")).toBe(svg);
       rerender(<AgentMascot agent="gemini" mood="calm" activity="rest" action={null} />);
       expect(container.querySelector("animate")).toBeNull();
@@ -144,5 +144,23 @@ describe("character motion lifecycle", () => {
     </MascotEnvironmentProvider>);
     expect(container.querySelectorAll(".is-loop-working")).toHaveLength(1);
     expect(container.querySelectorAll(".is-loop-idle")).toHaveLength(2);
+  });
+
+  it.each(["claude", "pi", "dsh", "antigravity"] as const)("%s exposes body and shadow parts and plays downcast on sad mood", agent => {
+    const { container } = render(<AgentMascot agent={agent} mood="sad" activity="rest" />);
+    expect(container.querySelector('[data-part="body"]')).not.toBeNull();
+    expect(container.querySelector('[data-part="shadow"]')).not.toBeNull();
+    expect(container.querySelector(".agent-mascot")).toHaveClass("is-action-downcast");
+    act(() => vi.advanceTimersByTime(MASCOT_ACTION_MS));
+    expect(container.querySelector(".is-action-downcast")).toBeNull();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("uses the livelier 8.4s idle cycle scaled by playback rate", () => {
+    const { container } = render(<MascotEnvironmentProvider ambientPaused={false} feedback={null} rate={2}>
+      <AgentMascot agent="codex" mood="calm" />
+    </MascotEnvironmentProvider>);
+    const root = container.querySelector(".codex") as HTMLElement;
+    expect(root.style.getPropertyValue("--agent-idle-ms")).toBe("4200ms");
   });
 });

@@ -69,7 +69,7 @@ export function ClawdMascot({
       >
         <MascotShadow className="clawd-shadow" />
 
-        <g className="clawd-body">
+        <g className="clawd-body" data-part="body">
           <rect x={MASCOT_BODY.x} y={MASCOT_BODY.y} width={MASCOT_BODY.w} height={MASCOT_BODY.h} fill={body} />
           <rect x={MASCOT_BODY.x} y={MASCOT_BODY.y} width={MASCOT_BODY.w} height={MASCOT_BODY.topH} fill={bodyTop} />
           <MascotClaws classPrefix="clawd" fill={body} />

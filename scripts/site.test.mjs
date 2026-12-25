@@ -186,6 +186,33 @@ test('both installation instructions remain present without JavaScript', () => {
   dom.window.close();
 });
 
+test('Antigravity renders unique arch marks alongside all 9 agents', t => {
+  const { window } = setup(t);
+  window.eval(mascots);
+  window.document.dispatchEvent(new window.Event('DOMContentLoaded'));
+  const card = window.document.querySelector('.agent-card .mascot-slot[data-agent="antigravity"]')?.closest('.agent-card');
+  assert.ok(card?.textContent.includes('Antigravity'));
+  const slots = [...window.document.querySelectorAll('[data-agent="antigravity"].mascot-slot, [data-agent="antigravity"].agent-mascot-slot')];
+  assert.equal(slots.length, 2);
+  const clipIds = new Set();
+  for (const slot of slots) {
+    const svg = slot.querySelector('.antigravity-svg');
+    assert.ok(svg);
+    assert.ok(svg.innerHTML.includes('#3186FF'));
+    const clip = svg.querySelector('clipPath');
+    assert.ok(clip?.id);
+    clipIds.add(clip.id);
+  }
+  assert.equal(clipIds.size, 2);
+  const galleryAgents = [...window.document.querySelectorAll('.agent-mascot-grid .agent-mascot-slot')].map(el => el.dataset.agent);
+  assert.deepEqual(galleryAgents, ['claude', 'codex', 'cursor', 'zcode', 'gemini', 'antigravity', 'opencode', 'pi', 'dsh']);
+});
+
+test('website no longer carries stale development preview disclaimer', () => {
+  assert.equal(html.includes('现有 Release 安装包尚未包含'), false);
+  assert.ok(html.includes('v0.1.84'));
+});
+
 test('mascot blink timers stop offscreen and on hidden pages', t => {
   const { $, window, observation, timers } = setup(t);
   window.eval(readFileSync(new URL('../docs/js/atoll-logo.js', import.meta.url), 'utf8'));
@@ -202,4 +229,20 @@ test('mascot blink timers stop offscreen and on hidden pages', t => {
   window.document.dispatchEvent(new window.Event('visibilitychange'));
   assert.equal(timers.size, 0);
   assert.equal(slot.querySelector('.atoll-logo').classList.contains('is-blinking'), false);
+});
+
+test('clicking Atoll mascot in visual gallery triggers temporary poke animation', t => {
+  const { $, window, observation, timers, flushTimers } = setup(t);
+  window.eval(readFileSync(new URL('../docs/js/atoll-logo.js', import.meta.url), 'utf8'));
+  if (window.document.readyState === 'loading') window.document.dispatchEvent(new window.Event('DOMContentLoaded'));
+  const slot = $('#visual .atoll-logo-slot[data-activity="idle"]');
+  const logo = slot.querySelector('.atoll-logo');
+  assert.ok(logo.classList.contains('is-interactive'));
+  const observer = observation.find(item => item.element === slot);
+  observer.callback([{ isIntersecting: true }]);
+  assert.equal(timers.size, 1);
+  logo.dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
+  assert.ok(logo.classList.contains('is-poked'));
+  flushTimers();
+  assert.equal(logo.classList.contains('is-poked'), false);
 });

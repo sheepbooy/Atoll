@@ -47,7 +47,7 @@ export function useMascotMotion({ mood, animated = true, size, activity = "idle"
   const event = useRef<{ key: string; expiresAt: number } | null>(null);
   const settled = useRef(false);
   const enabled = animated && !motionPaused && !reduced;
-  const implied = mood === "alert" ? "attention" : mood === "happy" ? "approved" : mood === "worried" ? "concerned" : mood === "sleeping" ? "sleeping" : mood === "sad" && character !== "claude" ? "downcast" : null;
+  const implied = mood === "alert" ? "attention" : mood === "happy" ? "approved" : mood === "worried" ? "concerned" : mood === "sleeping" ? "sleeping" : mood === "sad" ? "downcast" : null;
   const requested = action === undefined ? implied : action;
   const actionMs = requested === "attention" && character !== "claude" ? 1600 : MASCOT_ACTION_MS;
   const key = requested ? `${action === undefined ? "mood" : "event"}:${requested}:${actionKey ?? mood}` : "";
@@ -82,13 +82,13 @@ export function useMascotMotion({ mood, animated = true, size, activity = "idle"
   const timeline: MascotTimeline | null = activeShot
     ? { state: activeShot.kind, key: activeShot.key, durationMs: actionMs / rate, phaseMs: 0, repeat: false }
     : loop
-      ? { state: loop, key: `loop:${loop}`, durationMs: (loop === "working" ? 3200 : loop === "attention" ? 4000 : 12000) / rate, phaseMs: loop === "attention" && character !== "claude" ? -reminderDelay : phase / rate, repeat: true }
+      ? { state: loop, key: `loop:${loop}`, durationMs: (loop === "working" ? 3200 : loop === "attention" ? 4000 : 8400) / rate, phaseMs: loop === "attention" && character !== "claude" ? -reminderDelay : phase / rate, repeat: true }
       : null;
   return {
     ref,
     timeline,
     ambientEnabled: enabled && !ambientPaused && activity !== "rest",
     motionClassName: `agent-mascot is-activity-${activity}${loop ? ` is-loop-${loop}` : ""}${size !== undefined && size <= 20 ? " is-small" : ""}${!enabled ? " is-motion-disabled" : ""}${shot && enabled && shot.key === key ? ` has-action is-action-${shot.kind}` : ""}`,
-    motionStyle: { "--agent-phase": `-${phase / rate}ms`, "--agent-remind-phase": `${reminderDelay}ms`, "--agent-shot-ms": `${actionMs / rate}ms`, "--agent-idle-ms": `${12000 / rate}ms`, "--agent-work-ms": `${3200 / rate}ms`, "--agent-remind-ms": `${4000 / rate}ms` } as CSSProperties,
+    motionStyle: { "--agent-phase": `-${phase / rate}ms`, "--agent-remind-phase": `${reminderDelay}ms`, "--agent-shot-ms": `${actionMs / rate}ms`, "--agent-idle-ms": `${8400 / rate}ms`, "--agent-work-ms": `${3200 / rate}ms`, "--agent-remind-ms": `${4000 / rate}ms` } as CSSProperties,
   };
 }

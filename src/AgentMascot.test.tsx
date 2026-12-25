@@ -53,7 +53,18 @@ describe("AgentMascot", () => {
     expect(pi.container.querySelector(".pi.is-static")).not.toBeNull();
     expect(pi.container.querySelector(".pi-mark")).not.toBeNull();
     expect(pi.container.querySelector('[data-part="mark"]')).not.toBeNull();
+    expect(pi.container.querySelector('[data-part="arm"]')).not.toBeNull();
+    expect(pi.container.querySelector('[data-part="stair"]')).not.toBeNull();
+    expect(pi.container.querySelector('[data-part="block"]')).not.toBeNull();
     expect(pi.container.querySelectorAll(".pi-mark path")).toHaveLength(3);
+  });
+
+  it("places DSH body pivot outside the inner mark scale transform", () => {
+    const dsh = render(<AgentMascot agent="dsh" mood="calm" animated={false} />);
+    const bodies = dsh.container.querySelectorAll('[data-part="body"]');
+    expect(bodies).toHaveLength(1);
+    expect(bodies[0].classList.contains("dsh-body")).toBe(true);
+    expect(bodies[0].closest("g[transform]")).toBeNull();
   });
 
   it("renders the official Cursor 2.5D cube mark", () => {
@@ -121,6 +132,34 @@ describe("AgentMascot", () => {
 
     expect(setTimeoutSpy).not.toHaveBeenCalled();
     expect(container.querySelector(".gemini.is-static")).not.toBeNull();
+  });
+
+  it("renders the official Google Antigravity arch mark instead of reusing Gemini", () => {
+    vi.useFakeTimers();
+    const setTimeoutSpy = vi.spyOn(window, "setTimeout");
+    const ag = render(<AgentMascot agent="antigravity" mood="calm" animated={false} />);
+    expect(setTimeoutSpy).not.toHaveBeenCalled();
+    expect(ag.container.querySelector(".antigravity.is-static")).not.toBeNull();
+    expect(ag.container.querySelector(".antigravity-mark")).not.toBeNull();
+    expect(ag.container.querySelector(".gemini")).toBeNull();
+    expect(ag.container.querySelector(".antigravity-mark")?.innerHTML).toContain("#3186FF");
+    expect(ag.container.querySelector(".antigravity-mark")?.innerHTML).toContain("#00B95C");
+    expect(ag.container.querySelector(".antigravity-mark")?.innerHTML).toContain("#FFE432");
+    expect(ag.container.querySelector(".antigravity-mark")?.innerHTML).toContain("#FC413D");
+  });
+
+  it("recolors the Antigravity arch with the session accent and dead mood", () => {
+    const tinted = render(
+      <AgentMascot agent="antigravity" mood="calm" accent="#ff8175" accentDark="#c05a54" animated={false} />,
+    );
+    const stops = tinted.container.querySelectorAll(".antigravity-mark linearGradient stop");
+    expect(stops).toHaveLength(2);
+    expect(stops[0]?.getAttribute("stop-color")).toBe("#ff8175");
+    expect(stops[1]?.getAttribute("stop-color")).toBe("#c05a54");
+
+    const dead = render(<AgentMascot agent="antigravity" mood="dead" animated={false} />);
+    const deadStops = dead.container.querySelectorAll(".antigravity-mark linearGradient stop");
+    expect(deadStops[0]?.getAttribute("stop-color")).toBe("#8a8a8a");
   });
 
   it("recolors official marks for offline and error moods", () => {

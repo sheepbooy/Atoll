@@ -48,7 +48,7 @@ export function DshMascot({
       >
         <MascotShadow className="dsh-shadow" />
 
-        <g className="dsh-mark-wrap">
+        <g className="dsh-body" data-part="body">
           <DshOfficialMark
             mood={mood}
             accent={accent}

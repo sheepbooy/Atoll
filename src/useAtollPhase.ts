@@ -4,15 +4,15 @@ import { isAppStatePose } from "./logoStates";
 import { ATOLL_ENTER_MS, ATOLL_EXIT_MS, type AtollPhase } from "./atollTransitions";
 import { motionDelay, useReducedMotion } from "./animationTiming";
 
-function initialPhase(targetAct: AtollActivity): AtollPhase {
-  if (targetAct === "idle" || isAppStatePose(targetAct)) return "loop";
+function initialPhase(targetAct: AtollActivity, immediate = false): AtollPhase {
+  if (immediate || targetAct === "idle" || isAppStatePose(targetAct)) return "loop";
   return "enter";
 }
 
 export function useAtollPhase(targetAct: AtollActivity, motionPaused = false) {
   const reducedMotion = useReducedMotion();
   const [renderAct, setRenderAct] = useState<AtollActivity>(targetAct);
-  const [phase, setPhase] = useState<AtollPhase>(() => initialPhase(targetAct));
+  const [phase, setPhase] = useState<AtollPhase>(() => initialPhase(targetAct, motionPaused || reducedMotion));
   const enterTimerRef = useRef<number | null>(null);
   const transitionTimerRef = useRef<number | null>(null);
   const prevTargetRef = useRef(targetAct);

@@ -1,3 +1,4 @@
+import { AntigravityMascot } from "./AntigravityMascot";
 import { ClawdMascot, type ClawdMood } from "./ClawdMascot";
 import { CodexMascot } from "./CodexMascot";
 import { CursorMascot } from "./CursorMascot";
@@ -16,7 +17,7 @@ export const AGENT_ACCENT: Record<AgentKind, { accent?: string; accentDark?: str
   codex: { accent: "#61d8f7", accentDark: "#3d9fb8" },
   cursor: { accent: "#a78bfa", accentDark: "#7c5fd4" },
   zcode: { accent: "#7cc8f0", accentDark: "#2f88b8" },
-  antigravity: { accent: "#9383f9", accentDark: "#6452bf" },
+  antigravity: { accent: undefined, accentDark: undefined },
   gemini: { accent: "#4796E3", accentDark: "#CA6673" },
   opencode: { accent: "#70d8c8", accentDark: "#2aa896" },
   dsh: { accent: "#4d6bfe", accentDark: "#2f4bd8" },
@@ -39,7 +40,7 @@ export interface AgentMascotProps extends MascotMotionProps {
 }
 
 const CHARACTERS = { claude: ClawdMascot, codex: CodexMascot, cursor: CursorMascot,
-  zcode: ZcodeMascot, gemini: GeminiMascot, antigravity: GeminiMascot, opencode: OpencodeMascot, dsh: DshMascot, pi: PiMascot, other: ClawdMascot };
+  zcode: ZcodeMascot, gemini: GeminiMascot, antigravity: AntigravityMascot, opencode: OpencodeMascot, dsh: DshMascot, pi: PiMascot, other: ClawdMascot };
 
 export function AgentMascot({ agent, feedbackScope = "session", ...props }: AgentMascotProps) {
   const { feedback, workingSessions } = useMascotEnvironment();

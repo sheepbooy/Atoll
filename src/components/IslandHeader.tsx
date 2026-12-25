@@ -336,6 +336,7 @@ export function IslandHeader(props: IslandHeaderProps) {
                 reactionKey={logoReactionKey}
                 stashLevel={logoStashLevel}
                 mouthOpen={dragOverIsland}
+                interactive={!hooksNeedAttention}
               />}
             </span>
           </span>

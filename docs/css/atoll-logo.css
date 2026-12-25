@@ -7,6 +7,11 @@
   50% { transform: translate3d(0, -6%, 0); }
 }
 
+@keyframes atoll-idle-breathe {
+  0%, 100% { transform: scale(1.018, 0.984) rotate(-0.8deg); }
+  50%      { transform: scale(0.988, 1.015) rotate(0.8deg); }
+}
+
 /* coding：打字 → 停顿思考 → 高亮 → 回位（简化：键帽保持节奏敲击） */
 @keyframes atoll-coding-body {
   0%   { transform: translateY(0) rotate(0deg); }
@@ -28,9 +33,10 @@
   74%, 100% { transform: translateY(0) rotate(0deg); }
 }
 
-@keyframes atoll-desk-shake {
-  0%, 100% { transform: translate3d(0, 0, 0); }
-  50% { transform: translate3d(-0.5px, -0.5px, 0); }
+@keyframes atoll-coding-desk-rhythm {
+  0%, 38%, 40%, 84%, 98%, 100% { transform: translate3d(0, 0, 0); }
+  2%, 8%, 14%, 20%, 26%, 32%, 87%, 93% { transform: translate3d(0.45px, 0.25px, 0); }
+  5%, 11%, 17%, 23%, 29%, 35%, 90%, 96% { transform: translate3d(-0.45px, 0, 0); }
 }
 
 @keyframes atoll-code-blink {
@@ -185,7 +191,7 @@
   86%, 100% { transform: rotate(0deg); opacity: 1; }
 }
 
-@keyframes atoll-fishing-bob {
+@keyframes atoll-fishing-bobber-dip {
   0%, 100% { transform: translateY(0); }
   50% { transform: translateY(1.6px); }
 }
@@ -335,6 +341,46 @@
   80%, 100% { opacity: 0; transform: translateY(-14px) scale(1); }
 }
 
+/* coffee */
+@keyframes atoll-coffee-body {
+  0%, 20% { transform: translate3d(0, 0, 0) rotate(-2deg); }
+  25% { transform: translate3d(-2px, -1px, 0) rotate(-5deg); }
+  32%, 42% { transform: translate3d(-4px, -3px, 0) rotate(-8deg); }
+  50% { transform: translate3d(-2px, -1px, 0) rotate(-4deg); }
+  58%, 66% { transform: translate3d(0, 0, 0) rotate(-2deg) scaleY(1.015); }
+  80%, 100% { transform: translate3d(0, 0, 0) rotate(-2deg); }
+}
+
+@keyframes atoll-mug-sip {
+  0%, 20% { transform: translate3d(0, 0, 0) rotate(0deg); }
+  25% { transform: translate3d(-3px, -5px, 0) rotate(-10deg); }
+  32%, 42% { transform: translate3d(-5px, -10px, 0) rotate(-16deg); }
+  50% { transform: translate3d(-2px, -4px, 0) rotate(-8deg); }
+  58%, 100% { transform: translate3d(0, 0, 0) rotate(0deg); }
+}
+
+@keyframes atoll-grip-squeeze {
+  0%, 20% { transform: scaleY(1); opacity: 0.7; }
+  26%, 44% { transform: scaleY(0.65); opacity: 1; }
+  52%, 100% { transform: scaleY(1); opacity: 0.7; }
+}
+
+@keyframes atoll-steam-rise {
+  0%   { opacity: 0; transform: translate3d(0, 20%, 0); }
+  25%  { opacity: 0.85; }
+  100% { opacity: 0; transform: translate3d(0, -130%, 0); }
+}
+
+/* poke */
+@keyframes atoll-poke-boing {
+  0%   { transform: translateY(0) scale(1, 1); }
+  18%  { transform: translateY(2px) scale(1.14, 0.86); }
+  42%  { transform: translateY(-4px) scale(0.93, 1.1); }
+  66%  { transform: translateY(1px) scale(1.04, 0.96); }
+  84%  { transform: translateY(-1px) scale(0.99, 1.01); }
+  100% { transform: translateY(0) scale(1, 1); }
+}
+
 /* gaming */
 @keyframes atoll-gaming-body {
   0%, 22% { transform: rotate(0deg) translateY(0) scaleY(1); }
@@ -415,13 +461,13 @@
   0%, 26% { opacity: 0; }
   28% { opacity: 1; }
   30% { opacity: 0; }
-  36%, 38% { opacity: 0; }
+  36% { opacity: 0; }
   38% { opacity: 1; }
   40% { opacity: 0; }
-  46%, 48% { opacity: 0; }
+  46% { opacity: 0; }
   48% { opacity: 1; }
   50% { opacity: 0; }
-  52%, 54% { opacity: 0; }
+  52% { opacity: 0; }
   54% { opacity: 1; }
   56%, 100% { opacity: 0; }
 }
@@ -473,14 +519,28 @@
 }
 
 .atoll-logo .atoll-body-group { transform-origin: center 82%; }
+.atoll-logo .atoll-interact-layer {
+  transform-origin: center 75%;
+  transition: transform 280ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+.atoll-logo.is-interactive { cursor: pointer; }
+.atoll-logo.is-interactive:hover .atoll-interact-layer {
+  transform: translateY(-2px) scale(1.04);
+}
+.atoll-logo.is-poked .atoll-interact-layer {
+  animation: atoll-poke-boing 520ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
 
 .atoll-logo.is-idle.is-phase-loop {
   animation: atoll-idle-float-pos 2.2s ease-in-out infinite;
 }
+.atoll-logo.is-idle.is-phase-loop .atoll-body-group {
+  animation: atoll-idle-breathe 3.6s ease-in-out infinite;
+}
 
 /* coding */
-.atoll-logo.is-coding.is-phase-loop {
-  animation: atoll-desk-shake 0.48s linear infinite;
+.atoll-logo.is-coding.is-phase-loop .atoll-desk {
+  animation: atoll-coding-desk-rhythm 9.6s linear infinite;
 }
 
 .atoll-logo.is-coding.is-phase-loop .atoll-body-group {
@@ -554,7 +614,7 @@
 .atoll-logo.is-fishing.is-phase-loop .atoll-body-group { animation: atoll-fishing-body 10s ease-in-out infinite; }
 .atoll-logo.is-fishing.is-phase-loop .atoll-rod { transform-origin: left bottom; animation: atoll-fishing-rod 10s ease-in-out infinite; }
 .atoll-logo.is-fishing.is-phase-loop .atoll-line { transform-origin: top center; animation: atoll-fishing-line 10s ease-in-out infinite; }
-.atoll-logo.is-fishing.is-phase-loop .atoll-bobber { animation: atoll-fishing-bob 2.2s ease-in-out infinite; }
+.atoll-logo.is-fishing.is-phase-loop .atoll-bobber { animation: atoll-fishing-bobber-dip 2.2s ease-in-out infinite; }
 .atoll-logo.is-fishing.is-phase-loop .atoll-fish { animation: atoll-fishing-jump 10s ease-in-out infinite; }
 .atoll-logo.is-fishing.is-phase-loop .atoll-fish-inner { animation: atoll-fishing-wiggle 0.5s ease-in-out infinite; }
 .atoll-logo.is-fishing.is-phase-loop .atoll-splash rect { animation: atoll-fishing-splash 10s ease-out infinite; }
@@ -594,6 +654,14 @@
 .atoll-logo.is-music.is-phase-loop .atoll-note.n4 { animation-delay: -1.8s; }
 .atoll-logo.is-music.is-phase-loop .atoll-note-accent { animation: atoll-note-accent 9.6s ease-in-out infinite; }
 
+/* coffee */
+.atoll-logo.is-coffee.is-phase-loop .atoll-body-group { animation: atoll-coffee-body 10.8s ease-in-out infinite; }
+.atoll-logo.is-coffee.is-phase-loop .atoll-mug-group { animation: atoll-mug-sip 10.8s ease-in-out infinite; transform-origin: left bottom; }
+.atoll-logo.is-coffee.is-phase-loop .atoll-coffee-grip { animation: atoll-grip-squeeze 10.8s ease-in-out infinite; transform-origin: center bottom; }
+.atoll-logo.is-coffee.is-phase-loop .atoll-steam { opacity: 0; }
+.atoll-logo.is-coffee.is-phase-loop .atoll-steam-0 { animation: atoll-steam-rise 1.6s ease-out infinite; }
+.atoll-logo.is-coffee.is-phase-loop .atoll-steam-1 { animation: atoll-steam-rise 1.6s ease-out infinite 0.5s; }
+
 /* gaming */
 .atoll-logo.is-gaming.is-phase-loop .atoll-body-group { animation: atoll-gaming-body 10s ease-in-out infinite; }
 .atoll-logo.is-gaming.is-phase-loop .atoll-console { animation: atoll-gaming-console 10s ease-in-out infinite; }
@@ -621,5 +689,6 @@
   .atoll-logo *,
   .atoll-logo.is-blinking .atoll-eye {
     animation: none !important;
+    transition: none !important;
   }
 }

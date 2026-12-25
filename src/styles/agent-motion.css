@@ -19,10 +19,10 @@
 @keyframes agent-shot-sleep-claw-left { from { transform: none; } to { transform: translateX(3px) rotate(14deg); } }
 @keyframes agent-shot-sleep-claw-right { from { transform: none; } to { transform: translateX(-3px) rotate(-14deg); } }
 @keyframes agent-shot-sleep-eyes { from { height: 16px; y: 12px; } to { height: 2.4px; y: 16px; } }
-.clawd.is-loop-idle [data-part="eyes"] { --part-animation: agent-idle-look var(--agent-idle-ms, 12s) ease-in-out calc(var(--agent-phase, 0ms) + 0ms) infinite; }
-.clawd.is-loop-idle [data-part="claw-left"] { --part-animation: agent-idle-scratch var(--agent-idle-ms, 12s) ease-in-out calc(var(--agent-phase, 0ms) + 0ms) infinite; }
-.clawd.is-loop-idle [data-part="leg-0"] { --part-animation: agent-idle-stretch var(--agent-idle-ms, 12s) ease-in-out calc(var(--agent-phase, 0ms) + 0ms) infinite; }
-.clawd.is-loop-idle [data-part="leg-3"] { --part-animation: agent-idle-stretch var(--agent-idle-ms, 12s) ease-in-out calc(var(--agent-phase, 0ms) + 80ms) infinite; }
+.clawd.is-loop-idle [data-part="eyes"] { --part-animation: agent-idle-look var(--agent-idle-ms, 8.4s) ease-in-out calc(var(--agent-phase, 0ms) + 0ms) infinite; }
+.clawd.is-loop-idle [data-part="claw-left"] { --part-animation: agent-idle-scratch var(--agent-idle-ms, 8.4s) ease-in-out calc(var(--agent-phase, 0ms) + 0ms) infinite; }
+.clawd.is-loop-idle [data-part="leg-0"] { --part-animation: agent-idle-stretch var(--agent-idle-ms, 8.4s) ease-in-out calc(var(--agent-phase, 0ms) + 0ms) infinite; }
+.clawd.is-loop-idle [data-part="leg-3"] { --part-animation: agent-idle-stretch var(--agent-idle-ms, 8.4s) ease-in-out calc(var(--agent-phase, 0ms) + 80ms) infinite; }
 .clawd.is-loop-working [data-part="claw-left"] { --part-animation: agent-work-tap var(--agent-work-ms, 3.2s) ease-in-out calc(var(--agent-phase, 0ms) + 0ms) infinite; }
 .clawd.is-loop-working [data-part="claw-right"] { --part-animation: agent-work-tap var(--agent-work-ms, 3.2s) ease-in-out calc(var(--agent-phase, 0ms) + 180ms) infinite; }
 .clawd.is-loop-working [data-part="leg-0"] { --part-animation: agent-work-support var(--agent-work-ms, 3.2s) ease-in-out calc(var(--agent-phase, 0ms) + 0ms) infinite; }
@@ -52,7 +52,86 @@
 .agent-mascot.is-sleeping .clawd-claw-right { transform: translateX(-3px) rotate(-14deg); }
 .agent-mascot.is-sad .clawd-claw-left { transform: rotate(12deg); }
 .agent-mascot.is-sad .clawd-claw-right { transform: rotate(-12deg); }
-.clawd.is-small .clawd-leg, .clawd.is-small .clawd-eyes,
+@keyframes agent-idle-clawd-body {
+  0%, 54%, 100% { transform: none; }
+  26% { transform: translateY(-2.5px) scale(.985, 1.02); }
+  74% { transform: translateY(1.5px) rotate(-3deg) scale(1.02, .98); }
+  88% { transform: translateY(-2px) rotate(2.5deg) scale(.99, 1.015); }
+}
+@keyframes agent-work-clawd-body {
+  0%, 60%, 100% { transform: none; }
+  12%, 40% { transform: translateY(3px) rotate(-3deg) scale(1.03, .96); }
+  25%, 52% { transform: translateY(-2px) rotate(2.5deg) scale(.985, 1.02); }
+}
+@keyframes agent-shot-clawd-attention-body {
+  0%, 100% { transform: none; }
+  14% { transform: translateY(2.5px) scale(1.05, .94); }
+  32%, 72% { transform: translateY(-6px) rotate(4deg) scale(.96, 1.05); }
+  88% { transform: translateY(1px) rotate(-2deg); }
+}
+@keyframes agent-remind-clawd-body {
+  0%, 40%, 100% { transform: none; }
+  5.6% { transform: translateY(2.5px) scale(1.05, .94); }
+  12.8%, 28.8% { transform: translateY(-6px) rotate(4deg) scale(.96, 1.05); }
+  35.2% { transform: translateY(1px) rotate(-2deg); }
+}
+@keyframes agent-shot-clawd-approved-body {
+  0%, 100% { transform: none; }
+  16% { transform: translateY(6px) scale(1.14, .82); }
+  38% { transform: translateY(-16px) scale(.92, 1.1) rotate(-4deg); }
+  54% { transform: translateY(-12px) scale(.97, 1.04) rotate(3deg); }
+  74% { transform: translateY(4px) scale(1.09, .89); }
+  88% { transform: translateY(-2px) scale(.99, 1.02); }
+}
+@keyframes agent-shot-clawd-denied-body {
+  0%, 100% { transform: none; }
+  14% { transform: scale(.96, 1.05); }
+  28%, 54% { transform: translateX(-6px) rotate(-10deg); }
+  41%, 67% { transform: translateX(6px) rotate(10deg); }
+  82% { transform: translateY(2px) scale(1.03, .95); }
+}
+@keyframes agent-shot-clawd-concerned-body {
+  0%, 100% { transform: none; }
+  20% { transform: translateX(-3px) rotate(-5deg); }
+  45% { transform: translateX(3px) rotate(5deg); }
+  70% { transform: translateX(-1.5px) rotate(-2.5deg); }
+}
+@keyframes agent-shot-clawd-downcast-body {
+  0%, 100% { transform: none; }
+  32%, 72% { transform: translateY(6px) rotate(-5deg) scale(1.04, .92); }
+}
+@keyframes agent-shot-clawd-turnEnded-body {
+  0%, 100% { transform: none; }
+  34% { transform: translateY(5px) scale(1.04, .93); }
+  70% { transform: translateY(-2px) scale(.99, 1.015); }
+}
+@keyframes agent-shot-clawd-join-body {
+  0%, 100% { transform: none; }
+  16% { transform: translateY(4px) scale(1.08, .9); }
+  40% { transform: translateY(-10px) rotate(-5deg) scale(.95, 1.07); }
+  68% { transform: translateY(2px) rotate(3deg) scale(1.04, .96); }
+}
+@keyframes agent-shot-clawd-leave-body {
+  0%, 100% { transform: none; }
+  32%, 68% { transform: translate(-8px, 4px) rotate(-9deg) scale(.94); }
+}
+@keyframes agent-shot-clawd-sleeping-body {
+  0%, 100% { transform: none; }
+  45%, 74% { transform: translateY(7px) rotate(4deg) scale(1.06, .88); }
+}
+.clawd.is-loop-idle { --body-animation: agent-idle-clawd-body var(--agent-idle-ms) ease-in-out var(--agent-phase) infinite; }
+.clawd.is-loop-working { --body-animation: agent-work-clawd-body var(--agent-work-ms) ease-in-out var(--agent-phase) infinite; }
+.clawd.has-action.is-action-started { --body-animation: agent-work-clawd-body var(--agent-shot-ms) var(--ease-apple-spring) 1 both; }
+.clawd.is-loop-attention { --body-animation: agent-remind-clawd-body var(--agent-remind-ms) var(--ease-apple-spring) var(--agent-remind-phase) infinite; }
+.clawd.has-action.is-action-attention { --body-animation: agent-shot-clawd-attention-body var(--agent-shot-ms) var(--ease-apple-pop) 1 both; }
+.clawd.has-action.is-action-approved { --body-animation: agent-shot-clawd-approved-body var(--agent-shot-ms) var(--ease-apple-pop) 1 both; }
+.clawd.has-action.is-action-denied { --body-animation: agent-shot-clawd-denied-body var(--agent-shot-ms) var(--ease-apple-spring) 1 both; }
+.clawd.has-action.is-action-concerned { --body-animation: agent-shot-clawd-concerned-body var(--agent-shot-ms) ease-in-out 1 both; }
+.clawd.has-action.is-action-downcast { --body-animation: agent-shot-clawd-downcast-body var(--agent-shot-ms) ease-in-out 1 both; }
+.clawd.has-action.is-action-turnEnded { --body-animation: agent-shot-clawd-turnEnded-body var(--agent-shot-ms) var(--ease-apple-spring) 1 both; }
+.clawd.has-action.is-action-join { --body-animation: agent-shot-clawd-join-body var(--agent-shot-ms) var(--ease-apple-pop) 1 both; }
+.clawd.has-action.is-action-leave { --body-animation: agent-shot-clawd-leave-body var(--agent-shot-ms) ease-in-out 1 both; }
+.clawd.has-action.is-action-sleeping { --body-animation: agent-shot-clawd-sleeping-body var(--agent-shot-ms) ease-in-out 1 both; }
 .clawd.is-action-started [data-part="claw-left"] { --part-animation: agent-shot-work-tap var(--agent-shot-ms) ease-in-out 1 both; }
 .clawd.is-action-started [data-part="claw-right"] { --part-animation: agent-shot-work-tap var(--agent-shot-ms) ease-in-out 1 both; }
 .clawd.is-action-started [data-part="leg-0"] { --part-animation: agent-shot-work-support var(--agent-shot-ms) ease-in-out 1 both; }
@@ -62,146 +141,146 @@
 .clawd.is-action-sleeping .mascot-eye { animation: agent-shot-sleep-eyes var(--agent-shot-ms) ease-in-out both; }
 .clawd.is-action-sleeping [data-part="claw-left"] { --part-animation: agent-shot-sleep-claw-left var(--agent-shot-ms) ease-in-out 1 both; }
 .clawd.is-action-sleeping [data-part="claw-right"] { --part-animation: agent-shot-sleep-claw-right var(--agent-shot-ms) ease-in-out 1 both; }
-@keyframes agent-idle-codex-body { 0%,72%,100% { transform: none; } 80% { transform: rotate(-7deg) scale(.96); } 89% { transform: rotate(5deg) scale(1.03); } }
+@keyframes agent-idle-codex-body { 0%,56%,100% { transform: none; } 28% { transform: translateY(-2px) scale(.985,1.02); } 74% { transform: rotate(-7.5deg) scale(1.03,.95); } 87% { transform: rotate(5.5deg) scale(.97,1.04); } }
 .codex.is-loop-idle { --body-animation: agent-idle-codex-body var(--agent-idle-ms) ease-in-out var(--agent-phase) infinite; }
-@keyframes agent-work-codex-body { 0%,76%,100% { transform: none; } 9%,29% { transform: translateY(7px) rotate(-8deg) scaleY(.94); } 18%,40% { transform: translateY(5px) rotate(8deg) scaleY(.96); } 55% { transform: translateY(-5px) scaleY(1.05); } 65% { transform: none; } }
+@keyframes agent-work-codex-body { 0%,76%,100% { transform: none; } 9%,29% { transform: translateY(7px) rotate(-8deg) scale(1.05,.93); } 18%,40% { transform: translateY(5px) rotate(8deg) scale(1.03,.95); } 55% { transform: translateY(-5px) scale(.96,1.05); } 65% { transform: none; } }
 .codex.is-loop-working { --body-animation: agent-work-codex-body var(--agent-work-ms) ease-in-out var(--agent-phase) infinite; }
-@keyframes agent-shot-work-codex-body { 0%,76%,100% { transform: none; } 9%,29% { transform: translateY(7px) rotate(-8deg) scaleY(.94); } 18%,40% { transform: translateY(5px) rotate(8deg) scaleY(.96); } 55% { transform: translateY(-5px) scaleY(1.05); } 65% { transform: none; } }
-.codex.has-action.is-action-started { --body-animation: agent-shot-work-codex-body var(--agent-shot-ms) ease-in-out 1 both; }
-@keyframes agent-shot-codex-attention-body { 0%,100% { transform: none; } 10% { transform: translate(-3px,3px) rotate(-5deg); } 24%,76% { transform: translate(7px,-5px) rotate(16deg); } 90% { transform: rotate(-3deg); } }
-.codex.has-action.is-action-attention { --body-animation: agent-shot-codex-attention-body var(--agent-shot-ms) ease-in-out 1 both; }
+@keyframes agent-shot-work-codex-body { 0%,76%,100% { transform: none; } 9%,29% { transform: translateY(7px) rotate(-8deg) scale(1.05,.93); } 18%,40% { transform: translateY(5px) rotate(8deg) scale(1.03,.95); } 55% { transform: translateY(-5px) scale(.96,1.05); } 65% { transform: none; } }
+.codex.has-action.is-action-started { --body-animation: agent-shot-work-codex-body var(--agent-shot-ms) var(--ease-apple-spring) 1 both; }
+@keyframes agent-shot-codex-attention-body { 0%,100% { transform: none; } 10% { transform: translate(-3px,3px) rotate(-5deg) scale(1.04,.96); } 24%,76% { transform: translate(7px,-5px) rotate(16deg) scale(.98,1.03); } 90% { transform: rotate(-3deg); } }
+.codex.has-action.is-action-attention { --body-animation: agent-shot-codex-attention-body var(--agent-shot-ms) var(--ease-apple-pop) 1 both; }
 @keyframes agent-remind-codex-body { 0%,40% { transform: none; } 4% { transform: translate(-3px,3px) rotate(-5deg); } 9.6%,30.4% { transform: translate(7px,-5px) rotate(16deg); } 36% { transform: rotate(-3deg); } 40%,100% { transform: none; } }
-.codex.is-loop-attention { --body-animation: agent-remind-codex-body var(--agent-remind-ms) ease-in-out var(--agent-remind-phase) infinite; }
-@keyframes agent-shot-codex-approved-body { 0%,100% { transform: none; } 16% { transform: translateY(8px) scale(1.13,.79); } 37% { transform: translateY(-17px) scale(.98,1.1) rotate(-5deg); } 53% { transform: translateY(-14px) rotate(4deg); } 73% { transform: translateY(5px) scale(1.1,.87); } 86% { transform: translateY(-3px); } }
-.codex.has-action.is-action-approved { --body-animation: agent-shot-codex-approved-body var(--agent-shot-ms) ease-in-out 1 both; }
-@keyframes agent-shot-codex-denied-body { 0%,100% { transform: none; } 12% { transform: scale(.95,1.07); } 25%,51% { transform: translateX(-7px) rotate(-17deg); } 38%,64% { transform: translateX(7px) rotate(17deg); } 80% { transform: translateY(3px) scale(.9); } }
-.codex.has-action.is-action-denied { --body-animation: agent-shot-codex-denied-body var(--agent-shot-ms) ease-in-out 1 both; }
+.codex.is-loop-attention { --body-animation: agent-remind-codex-body var(--agent-remind-ms) var(--ease-apple-spring) var(--agent-remind-phase) infinite; }
+@keyframes agent-shot-codex-approved-body { 0%,100% { transform: none; } 16% { transform: translateY(8px) scale(1.15,.79); } 37% { transform: translateY(-18px) scale(.93,1.12) rotate(-5deg); } 53% { transform: translateY(-14px) rotate(4deg); } 73% { transform: translateY(5px) scale(1.11,.87); } 86% { transform: translateY(-3px); } }
+.codex.has-action.is-action-approved { --body-animation: agent-shot-codex-approved-body var(--agent-shot-ms) var(--ease-apple-pop) 1 both; }
+@keyframes agent-shot-codex-denied-body { 0%,100% { transform: none; } 12% { transform: scale(.94,1.07); } 25%,51% { transform: translateX(-7px) rotate(-17deg); } 38%,64% { transform: translateX(7px) rotate(17deg); } 80% { transform: translateY(3px) scale(.92); } }
+.codex.has-action.is-action-denied { --body-animation: agent-shot-codex-denied-body var(--agent-shot-ms) var(--ease-apple-spring) 1 both; }
 @keyframes agent-shot-codex-concerned-body { 0%,100% { transform: none; } 20% { transform: translateX(5px) rotate(8deg); } 42% { transform: translateX(-4px) rotate(-8deg); } 66% { transform: translateX(2px) rotate(4deg); } }
 .codex.has-action.is-action-concerned { --body-animation: agent-shot-codex-concerned-body var(--agent-shot-ms) ease-in-out 1 both; }
-@keyframes agent-shot-codex-turnEnded-body { 0%,100% { transform: none; } 30% { transform: translateY(6px) scaleY(.94); } 68% { transform: translateY(-2px); } }
-.codex.has-action.is-action-turnEnded { --body-animation: agent-shot-codex-turnEnded-body var(--agent-shot-ms) ease-in-out 1 both; }
-@keyframes agent-shot-codex-join-body { 0%,100% { transform: none; } 22% { transform: translateY(-8px) rotate(-8deg); } 54% { transform: rotate(8deg); } 76% { transform: none; } }
-.codex.has-action.is-action-join { --body-animation: agent-shot-codex-join-body var(--agent-shot-ms) ease-in-out 1 both; }
+@keyframes agent-shot-codex-turnEnded-body { 0%,100% { transform: none; } 30% { transform: translateY(6px) scale(1.04,.94); } 68% { transform: translateY(-2px); } }
+.codex.has-action.is-action-turnEnded { --body-animation: agent-shot-codex-turnEnded-body var(--agent-shot-ms) var(--ease-apple-spring) 1 both; }
+@keyframes agent-shot-codex-join-body { 0%,100% { transform: none; } 22% { transform: translateY(-9px) rotate(-8deg) scale(.96,1.06); } 54% { transform: rotate(8deg) scale(1.04,.96); } 76% { transform: none; } }
+.codex.has-action.is-action-join { --body-animation: agent-shot-codex-join-body var(--agent-shot-ms) var(--ease-apple-pop) 1 both; }
 @keyframes agent-shot-codex-leave-body { 0%,100% { transform: none; } 35%,65% { transform: translate(-10px,4px) rotate(-12deg) scale(.91); } }
 .codex.has-action.is-action-leave { --body-animation: agent-shot-codex-leave-body var(--agent-shot-ms) ease-in-out 1 both; }
-@keyframes agent-shot-codex-sleeping-body { 0%,100% { transform: none; } 45%,70% { transform: translateY(9px) rotate(10deg) scale(1.02,.82); } }
+@keyframes agent-shot-codex-sleeping-body { 0%,100% { transform: none; } 45%,70% { transform: translateY(9px) rotate(10deg) scale(1.06,.82); } }
 .codex.has-action.is-action-sleeping { --body-animation: agent-shot-codex-sleeping-body var(--agent-shot-ms) ease-in-out 1 both; }
-@keyframes agent-idle-cursor-mascot-body { 0%,74%,100% { transform: none; } 83%,88% { transform: rotate(9deg); } 94% { transform: rotate(-4deg); } }
+@keyframes agent-idle-cursor-mascot-body { 0%,56%,100% { transform: none; } 28% { transform: translateY(-2px) scale(.985,1.02); } 76%,84% { transform: rotate(9.5deg) scale(1.02,.98); } 93% { transform: rotate(-4.5deg); } }
 .cursor-mascot.is-loop-idle { --body-animation: agent-idle-cursor-mascot-body var(--agent-idle-ms) ease-in-out var(--agent-phase) infinite; }
-@keyframes agent-work-cursor-mascot-body { 0%,32%,67%,100% { transform: none; } 10%,45% { transform: translate(3px,-5px) rotate(5deg); } 20%,55% { transform: translate(6px,9px) rotate(10deg) scaleY(.91); } 27%,62% { transform: translateY(-3px); } }
+@keyframes agent-work-cursor-mascot-body { 0%,32%,67%,100% { transform: none; } 10%,45% { transform: translate(3px,-5px) rotate(5deg); } 20%,55% { transform: translate(6px,9px) rotate(10deg) scale(1.05,.91); } 27%,62% { transform: translateY(-3px); } }
 .cursor-mascot.is-loop-working { --body-animation: agent-work-cursor-mascot-body var(--agent-work-ms) ease-in-out var(--agent-phase) infinite; }
-@keyframes agent-shot-work-cursor-mascot-body { 0%,32%,67%,100% { transform: none; } 10%,45% { transform: translate(3px,-5px) rotate(5deg); } 20%,55% { transform: translate(6px,9px) rotate(10deg) scaleY(.91); } 27%,62% { transform: translateY(-3px); } }
-.cursor-mascot.has-action.is-action-started { --body-animation: agent-shot-work-cursor-mascot-body var(--agent-shot-ms) ease-in-out 1 both; }
-@keyframes agent-shot-cursor-mascot-attention-body { 0%,100% { transform: none; } 12% { transform: rotate(-6deg); } 26%,76% { transform: translate(7px,-5px) rotate(15deg); } 88% { transform: rotate(-3deg); } }
-.cursor-mascot.has-action.is-action-attention { --body-animation: agent-shot-cursor-mascot-attention-body var(--agent-shot-ms) ease-in-out 1 both; }
+@keyframes agent-shot-work-cursor-mascot-body { 0%,32%,67%,100% { transform: none; } 10%,45% { transform: translate(3px,-5px) rotate(5deg); } 20%,55% { transform: translate(6px,9px) rotate(10deg) scale(1.05,.91); } 27%,62% { transform: translateY(-3px); } }
+.cursor-mascot.has-action.is-action-started { --body-animation: agent-shot-work-cursor-mascot-body var(--agent-shot-ms) var(--ease-apple-spring) 1 both; }
+@keyframes agent-shot-cursor-mascot-attention-body { 0%,100% { transform: none; } 12% { transform: rotate(-6deg) scale(1.04,.96); } 26%,76% { transform: translate(7px,-5px) rotate(15deg) scale(.98,1.03); } 88% { transform: rotate(-3deg); } }
+.cursor-mascot.has-action.is-action-attention { --body-animation: agent-shot-cursor-mascot-attention-body var(--agent-shot-ms) var(--ease-apple-pop) 1 both; }
 @keyframes agent-remind-cursor-mascot-body { 0%,40% { transform: none; } 4.8% { transform: rotate(-6deg); } 10.4%,30.4% { transform: translate(7px,-5px) rotate(15deg); } 35.2% { transform: rotate(-3deg); } 40%,100% { transform: none; } }
-.cursor-mascot.is-loop-attention { --body-animation: agent-remind-cursor-mascot-body var(--agent-remind-ms) ease-in-out var(--agent-remind-phase) infinite; }
-@keyframes agent-shot-cursor-mascot-approved-body { 0%,100% { transform: none; } 16% { transform: translate(-4px,5px) scale(.95); } 36%,49% { transform: translate(14px,-19px) rotate(12deg); } 68% { transform: translate(4px,6px) rotate(-5deg) scaleY(.92); } 84% { transform: translateY(-2px); } }
-.cursor-mascot.has-action.is-action-approved { --body-animation: agent-shot-cursor-mascot-approved-body var(--agent-shot-ms) ease-in-out 1 both; }
+.cursor-mascot.is-loop-attention { --body-animation: agent-remind-cursor-mascot-body var(--agent-remind-ms) var(--ease-apple-spring) var(--agent-remind-phase) infinite; }
+@keyframes agent-shot-cursor-mascot-approved-body { 0%,100% { transform: none; } 16% { transform: translate(-4px,5px) scale(1.08,.91); } 36%,49% { transform: translate(14px,-19px) rotate(12deg) scale(.94,1.08); } 68% { transform: translate(4px,6px) rotate(-5deg) scale(1.08,.9); } 84% { transform: translateY(-2px); } }
+.cursor-mascot.has-action.is-action-approved { --body-animation: agent-shot-cursor-mascot-approved-body var(--agent-shot-ms) var(--ease-apple-pop) 1 both; }
 @keyframes agent-shot-cursor-mascot-denied-body { 0%,100% { transform: none; } 15% { transform: translate(3px,-2px); } 36%,66% { transform: translate(-14px,3px) rotate(-18deg) scaleX(.9); } 82% { transform: rotate(4deg); } }
-.cursor-mascot.has-action.is-action-denied { --body-animation: agent-shot-cursor-mascot-denied-body var(--agent-shot-ms) ease-in-out 1 both; }
+.cursor-mascot.has-action.is-action-denied { --body-animation: agent-shot-cursor-mascot-denied-body var(--agent-shot-ms) var(--ease-apple-spring) 1 both; }
 @keyframes agent-shot-cursor-mascot-concerned-body { 0%,100% { transform: none; } 22% { transform: rotate(-12deg); } 48% { transform: rotate(12deg); } 74% { transform: rotate(-5deg); } }
 .cursor-mascot.has-action.is-action-concerned { --body-animation: agent-shot-cursor-mascot-concerned-body var(--agent-shot-ms) ease-in-out 1 both; }
-@keyframes agent-shot-cursor-mascot-turnEnded-body { 0%,100% { transform: none; } 34% { transform: translateY(5px) scaleY(.95); } 72% { transform: translateY(-2px); } }
-.cursor-mascot.has-action.is-action-turnEnded { --body-animation: agent-shot-cursor-mascot-turnEnded-body var(--agent-shot-ms) ease-in-out 1 both; }
-@keyframes agent-shot-cursor-mascot-join-body { 0%,100% { transform: none; } 26% { transform: translate(6px,-8px) rotate(10deg); } 58% { transform: rotate(-5deg); } }
-.cursor-mascot.has-action.is-action-join { --body-animation: agent-shot-cursor-mascot-join-body var(--agent-shot-ms) ease-in-out 1 both; }
+@keyframes agent-shot-cursor-mascot-turnEnded-body { 0%,100% { transform: none; } 34% { transform: translateY(5px) scale(1.04,.95); } 72% { transform: translateY(-2px); } }
+.cursor-mascot.has-action.is-action-turnEnded { --body-animation: agent-shot-cursor-mascot-turnEnded-body var(--agent-shot-ms) var(--ease-apple-spring) 1 both; }
+@keyframes agent-shot-cursor-mascot-join-body { 0%,100% { transform: none; } 26% { transform: translate(6px,-9px) rotate(10deg) scale(.96,1.06); } 58% { transform: rotate(-5deg); } }
+.cursor-mascot.has-action.is-action-join { --body-animation: agent-shot-cursor-mascot-join-body var(--agent-shot-ms) var(--ease-apple-pop) 1 both; }
 @keyframes agent-shot-cursor-mascot-leave-body { 0%,100% { transform: none; } 30%,66% { transform: translate(-13px,2px) rotate(-12deg); } }
 .cursor-mascot.has-action.is-action-leave { --body-animation: agent-shot-cursor-mascot-leave-body var(--agent-shot-ms) ease-in-out 1 both; }
-@keyframes agent-shot-cursor-mascot-sleeping-body { 0%,100% { transform: none; } 48%,74% { transform: translateY(8px) rotate(13deg) scaleY(.86); } }
+@keyframes agent-shot-cursor-mascot-sleeping-body { 0%,100% { transform: none; } 48%,74% { transform: translateY(8px) rotate(13deg) scale(1.06,.86); } }
 .cursor-mascot.has-action.is-action-sleeping { --body-animation: agent-shot-cursor-mascot-sleeping-body var(--agent-shot-ms) ease-in-out 1 both; }
-@keyframes agent-idle-gemini-body { 0%,70%,100% { transform: none; } 80% { transform: rotate(-6deg) scale(.95,1.02); } 90% { transform: rotate(4deg) scale(1.04,.98); } }
+@keyframes agent-idle-gemini-body { 0%,56%,100% { transform: none; } 28% { transform: translateY(-2px) scale(.985,1.02); } 74% { transform: rotate(-6.5deg) scale(.95,1.03); } 88% { transform: rotate(4.5deg) scale(1.04,.97); } }
 .gemini.is-loop-idle { --body-animation: agent-idle-gemini-body var(--agent-idle-ms) ease-in-out var(--agent-phase) infinite; }
 @keyframes agent-work-gemini-body { 0%,78.125%,100% { transform: none; } 5.625% { transform: translateY(3.15px) scale(1.04,.94); } 13.4375% { transform: translate(-3.465px,5.04px) rotate(-13deg); } 21.25% { transform: rotate(-4deg); } 32.1875% { transform: translate(3.465px,5.04px) rotate(13deg); } 40.3125% { transform: rotate(4deg); } 49.375% { transform: translate(-2.205px,3.15px) rotate(-10deg); } 57.1875% { transform: translate(1.89px,3.15px) rotate(9deg); } 67.5% { transform: translateY(-3.15px) scale(.98,1.04); } }
 .gemini.is-loop-working { --body-animation: agent-work-gemini-body var(--agent-work-ms) ease-in-out var(--agent-phase) infinite; }
 @keyframes agent-shot-work-gemini-body { 0%,78.125%,100% { transform: none; } 5.625% { transform: translateY(3.15px) scale(1.04,.94); } 13.4375% { transform: translate(-3.465px,5.04px) rotate(-13deg); } 21.25% { transform: rotate(-4deg); } 32.1875% { transform: translate(3.465px,5.04px) rotate(13deg); } 40.3125% { transform: rotate(4deg); } 49.375% { transform: translate(-2.205px,3.15px) rotate(-10deg); } 57.1875% { transform: translate(1.89px,3.15px) rotate(9deg); } 67.5% { transform: translateY(-3.15px) scale(.98,1.04); } }
-.gemini.has-action.is-action-started { --body-animation: agent-shot-work-gemini-body var(--agent-shot-ms) ease-in-out 1 both; }
-@keyframes agent-shot-gemini-attention-body { 0%,100% { transform: none; } 8.75% { transform: translate(-2.205px,2.205px) rotate(-7deg) scaleY(.95); } 20.625%,75% { transform: translate(7.245px,-3.465px) rotate(17deg) scaleY(1.03); } 96.25% { transform: none; } }
-.gemini.has-action.is-action-attention { --body-animation: agent-shot-gemini-attention-body var(--agent-shot-ms) ease-in-out 1 both; }
+.gemini.has-action.is-action-started { --body-animation: agent-shot-work-gemini-body var(--agent-shot-ms) var(--ease-apple-spring) 1 both; }
+@keyframes agent-shot-gemini-attention-body { 0%,100% { transform: none; } 8.75% { transform: translate(-2.205px,2.205px) rotate(-7deg) scale(1.04,.95); } 20.625%,75% { transform: translate(7.245px,-3.465px) rotate(17deg) scale(.97,1.04); } 96.25% { transform: none; } }
+.gemini.has-action.is-action-attention { --body-animation: agent-shot-gemini-attention-body var(--agent-shot-ms) var(--ease-apple-pop) 1 both; }
 @keyframes agent-remind-gemini-body { 0%,40% { transform: none; } 3.5% { transform: translate(-2.205px,2.205px) rotate(-7deg) scaleY(.95); } 8.25%,30% { transform: translate(7.245px,-3.465px) rotate(17deg) scaleY(1.03); } 38.5% { transform: none; } 40%,100% { transform: none; } }
-.gemini.is-loop-attention { --body-animation: agent-remind-gemini-body var(--agent-remind-ms) ease-in-out var(--agent-remind-phase) infinite; }
-@keyframes agent-shot-gemini-approved-body { 0%,100% { transform: none; } 15.7895% { transform: translateY(8.82px) scale(1.22,.7); } 32.6316% { transform: translateY(-18.585px) rotate(-6deg) scale(.94,1.16); } 47.3684% { transform: translateY(-21.42px) rotate(6deg) scale(1.04); } 68.4211% { transform: translateY(5.985px) scale(1.18,.79); } 83.1579% { transform: translateY(-3.15px) scale(.98,1.05); } }
-.gemini.has-action.is-action-approved { --body-animation: agent-shot-gemini-approved-body var(--agent-shot-ms) ease-in-out 1 both; }
+.gemini.is-loop-attention { --body-animation: agent-remind-gemini-body var(--agent-remind-ms) var(--ease-apple-spring) var(--agent-remind-phase) infinite; }
+@keyframes agent-shot-gemini-approved-body { 0%,100% { transform: none; } 15.7895% { transform: translateY(8.82px) scale(1.22,.7); } 32.6316% { transform: translateY(-18.585px) rotate(-6deg) scale(.92,1.16); } 47.3684% { transform: translateY(-21.42px) rotate(6deg) scale(1.04); } 68.4211% { transform: translateY(5.985px) scale(1.18,.79); } 83.1579% { transform: translateY(-3.15px) scale(.98,1.05); } }
+.gemini.has-action.is-action-approved { --body-animation: agent-shot-gemini-approved-body var(--agent-shot-ms) var(--ease-apple-pop) 1 both; }
 @keyframes agent-shot-gemini-denied-body { 0%,100% { transform: none; } 12.8713% { transform: translateY(-2.52px) scale(.91,1.12); } 24.7525% { transform: translateX(-7.56px) rotate(-19deg); } 37.6238% { transform: translateX(7.56px) rotate(19deg); } 50.495% { transform: translateX(-6.3px) rotate(-16deg); } 63.3663% { transform: translateX(5.04px) rotate(13deg); } 77.2277% { transform: translateY(3.15px) scale(.88,.9); } }
-.gemini.has-action.is-action-denied { --body-animation: agent-shot-gemini-denied-body var(--agent-shot-ms) ease-in-out 1 both; }
+.gemini.has-action.is-action-denied { --body-animation: agent-shot-gemini-denied-body var(--agent-shot-ms) var(--ease-apple-spring) 1 both; }
 @keyframes agent-shot-gemini-concerned-body { 0%,100% { transform: none; } 20% { transform: rotate(-10deg); } 46% { transform: rotate(10deg); } 72% { transform: rotate(-6deg); } }
 .gemini.has-action.is-action-concerned { --body-animation: agent-shot-gemini-concerned-body var(--agent-shot-ms) ease-in-out 1 both; }
-@keyframes agent-shot-gemini-turnEnded-body { 0%,100% { transform: none; } 35% { transform: translateY(4px) scale(.96); } 72% { transform: translateY(-2px); } }
-.gemini.has-action.is-action-turnEnded { --body-animation: agent-shot-gemini-turnEnded-body var(--agent-shot-ms) ease-in-out 1 both; }
-@keyframes agent-shot-gemini-join-body { 0%,100% { transform: none; } 28% { transform: translateY(-7px) rotate(10deg); } 60% { transform: rotate(-6deg); } }
-.gemini.has-action.is-action-join { --body-animation: agent-shot-gemini-join-body var(--agent-shot-ms) ease-in-out 1 both; }
+@keyframes agent-shot-gemini-turnEnded-body { 0%,100% { transform: none; } 35% { transform: translateY(4px) scale(1.03,.96); } 72% { transform: translateY(-2px); } }
+.gemini.has-action.is-action-turnEnded { --body-animation: agent-shot-gemini-turnEnded-body var(--agent-shot-ms) var(--ease-apple-spring) 1 both; }
+@keyframes agent-shot-gemini-join-body { 0%,100% { transform: none; } 28% { transform: translateY(-8px) rotate(10deg) scale(.95,1.07); } 60% { transform: rotate(-6deg); } }
+.gemini.has-action.is-action-join { --body-animation: agent-shot-gemini-join-body var(--agent-shot-ms) var(--ease-apple-pop) 1 both; }
 @keyframes agent-shot-gemini-leave-body { 0%,100% { transform: none; } 38%,65% { transform: translate(-10px,5px) rotate(-13deg) scale(.9); } }
 .gemini.has-action.is-action-leave { --body-animation: agent-shot-gemini-leave-body var(--agent-shot-ms) ease-in-out 1 both; }
-@keyframes agent-shot-gemini-sleeping-body { 0%,100% { transform: none; } 43%,72% { transform: translateY(9px) rotate(13deg) scale(1.04,.84); } }
+@keyframes agent-shot-gemini-sleeping-body { 0%,100% { transform: none; } 43%,72% { transform: translateY(9px) rotate(13deg) scale(1.08,.84); } }
 .gemini.has-action.is-action-sleeping { --body-animation: agent-shot-gemini-sleeping-body var(--agent-shot-ms) ease-in-out 1 both; }
-@keyframes agent-idle-opencode-body { 0%,76%,100% { transform: none; } 84% { transform: translateY(-4px) rotate(-5deg); } 92% { transform: rotate(4deg); } }
+@keyframes agent-idle-opencode-body { 0%,56%,100% { transform: none; } 28% { transform: translateY(-2px) scale(.985,1.02); } 76% { transform: translateY(-4.5px) rotate(-5.5deg) scale(.97,1.03); } 90% { transform: rotate(4.5deg) scale(1.02,.98); } }
 .opencode.is-loop-idle { --body-animation: agent-idle-opencode-body var(--agent-idle-ms) ease-in-out var(--agent-phase) infinite; }
-@keyframes agent-work-opencode-body { 0%,33%,70%,100% { transform: none; } 9%,45% { transform: translateY(-4px) rotate(-3deg); } 21%,58% { transform: translateY(8px) scaleY(.91); } 28%,65% { transform: translateY(-2px); } }
+@keyframes agent-work-opencode-body { 0%,33%,70%,100% { transform: none; } 9%,45% { transform: translateY(-4px) rotate(-3deg); } 21%,58% { transform: translateY(8px) scale(1.06,.91); } 28%,65% { transform: translateY(-2px); } }
 .opencode.is-loop-working { --body-animation: agent-work-opencode-body var(--agent-work-ms) ease-in-out var(--agent-phase) infinite; }
-@keyframes agent-shot-work-opencode-body { 0%,33%,70%,100% { transform: none; } 9%,45% { transform: translateY(-4px) rotate(-3deg); } 21%,58% { transform: translateY(8px) scaleY(.91); } 28%,65% { transform: translateY(-2px); } }
-.opencode.has-action.is-action-started { --body-animation: agent-shot-work-opencode-body var(--agent-shot-ms) ease-in-out 1 both; }
-@keyframes agent-shot-opencode-attention-body { 0%,100% { transform: none; } 12% { transform: translateY(2px); } 28% { transform: translate(-5px,-5px) rotate(-14deg); } 48% { transform: translate(5px,-5px) rotate(14deg); } 65%,78% { transform: translate(3px,-5px) rotate(8deg); } }
-.opencode.has-action.is-action-attention { --body-animation: agent-shot-opencode-attention-body var(--agent-shot-ms) ease-in-out 1 both; }
+@keyframes agent-shot-work-opencode-body { 0%,33%,70%,100% { transform: none; } 9%,45% { transform: translateY(-4px) rotate(-3deg); } 21%,58% { transform: translateY(8px) scale(1.06,.91); } 28%,65% { transform: translateY(-2px); } }
+.opencode.has-action.is-action-started { --body-animation: agent-shot-work-opencode-body var(--agent-shot-ms) var(--ease-apple-spring) 1 both; }
+@keyframes agent-shot-opencode-attention-body { 0%,100% { transform: none; } 12% { transform: translateY(2px) scale(1.04,.96); } 28% { transform: translate(-5px,-5px) rotate(-14deg); } 48% { transform: translate(5px,-5px) rotate(14deg); } 65%,78% { transform: translate(3px,-5px) rotate(8deg); } }
+.opencode.has-action.is-action-attention { --body-animation: agent-shot-opencode-attention-body var(--agent-shot-ms) var(--ease-apple-pop) 1 both; }
 @keyframes agent-remind-opencode-body { 0%,40% { transform: none; } 4.8% { transform: translateY(2px); } 11.2% { transform: translate(-5px,-5px) rotate(-14deg); } 19.2% { transform: translate(5px,-5px) rotate(14deg); } 26%,31.2% { transform: translate(3px,-5px) rotate(8deg); } 40%,100% { transform: none; } }
-.opencode.is-loop-attention { --body-animation: agent-remind-opencode-body var(--agent-remind-ms) ease-in-out var(--agent-remind-phase) infinite; }
-@keyframes agent-shot-opencode-approved-body { 0%,100% { transform: none; } 19% { transform: translateY(7px) scale(1.09,.84); } 39%,50% { transform: translateY(-16px) scale(.98,1.08); } 71% { transform: translateY(5px) scale(1.08,.89); } 86% { transform: translateY(-2px); } }
-.opencode.has-action.is-action-approved { --body-animation: agent-shot-opencode-approved-body var(--agent-shot-ms) ease-in-out 1 both; }
-@keyframes agent-shot-opencode-denied-body { 0%,100% { transform: none; } 20% { transform: translateY(3px) scaleY(.92); } 34%,61% { transform: translateX(-5px) rotate(-14deg); } 47%,74% { transform: translateX(5px) rotate(14deg); } 86% { transform: scale(.94); } }
-.opencode.has-action.is-action-denied { --body-animation: agent-shot-opencode-denied-body var(--agent-shot-ms) ease-in-out 1 both; }
+.opencode.is-loop-attention { --body-animation: agent-remind-opencode-body var(--agent-remind-ms) var(--ease-apple-spring) var(--agent-remind-phase) infinite; }
+@keyframes agent-shot-opencode-approved-body { 0%,100% { transform: none; } 19% { transform: translateY(7px) scale(1.12,.82); } 39%,50% { transform: translateY(-17px) scale(.94,1.1); } 71% { transform: translateY(5px) scale(1.1,.88); } 86% { transform: translateY(-2px); } }
+.opencode.has-action.is-action-approved { --body-animation: agent-shot-opencode-approved-body var(--agent-shot-ms) var(--ease-apple-pop) 1 both; }
+@keyframes agent-shot-opencode-denied-body { 0%,100% { transform: none; } 20% { transform: translateY(3px) scale(1.05,.92); } 34%,61% { transform: translateX(-5px) rotate(-14deg); } 47%,74% { transform: translateX(5px) rotate(14deg); } 86% { transform: scale(.94); } }
+.opencode.has-action.is-action-denied { --body-animation: agent-shot-opencode-denied-body var(--agent-shot-ms) var(--ease-apple-spring) 1 both; }
 @keyframes agent-shot-opencode-concerned-body { 0%,100% { transform: none; } 24% { transform: rotate(-8deg); } 51% { transform: rotate(8deg); } 73% { transform: rotate(-3deg); } }
 .opencode.has-action.is-action-concerned { --body-animation: agent-shot-opencode-concerned-body var(--agent-shot-ms) ease-in-out 1 both; }
-@keyframes agent-shot-opencode-turnEnded-body { 0%,100% { transform: none; } 38% { transform: translateY(5px) scaleY(.96); } 74% { transform: none; } }
-.opencode.has-action.is-action-turnEnded { --body-animation: agent-shot-opencode-turnEnded-body var(--agent-shot-ms) ease-in-out 1 both; }
-@keyframes agent-shot-opencode-join-body { 0%,100% { transform: none; } 25% { transform: translateY(-6px); } 57% { transform: rotate(8deg); } }
-.opencode.has-action.is-action-join { --body-animation: agent-shot-opencode-join-body var(--agent-shot-ms) ease-in-out 1 both; }
+@keyframes agent-shot-opencode-turnEnded-body { 0%,100% { transform: none; } 38% { transform: translateY(5px) scale(1.03,.96); } 74% { transform: none; } }
+.opencode.has-action.is-action-turnEnded { --body-animation: agent-shot-opencode-turnEnded-body var(--agent-shot-ms) var(--ease-apple-spring) 1 both; }
+@keyframes agent-shot-opencode-join-body { 0%,100% { transform: none; } 25% { transform: translateY(-7px) scale(.96,1.06); } 57% { transform: rotate(8deg); } }
+.opencode.has-action.is-action-join { --body-animation: agent-shot-opencode-join-body var(--agent-shot-ms) var(--ease-apple-pop) 1 both; }
 @keyframes agent-shot-opencode-leave-body { 0%,100% { transform: none; } 34%,67% { transform: translate(-9px,4px) rotate(-8deg) scale(.92); } }
 .opencode.has-action.is-action-leave { --body-animation: agent-shot-opencode-leave-body var(--agent-shot-ms) ease-in-out 1 both; }
-@keyframes agent-shot-opencode-sleeping-body { 0%,100% { transform: none; } 46%,73% { transform: translateY(7px) rotate(7deg) scaleY(.86); } }
+@keyframes agent-shot-opencode-sleeping-body { 0%,100% { transform: none; } 46%,73% { transform: translateY(7px) rotate(7deg) scale(1.05,.86); } }
 .opencode.has-action.is-action-sleeping { --body-animation: agent-shot-opencode-sleeping-body var(--agent-shot-ms) ease-in-out 1 both; }
-@keyframes agent-idle-pi-body { 0%,76%,100% { transform: none; } 84% { transform: translateY(-4px) rotate(4deg); } 92% { transform: translateY(1px) rotate(-3deg); } }
+@keyframes agent-idle-pi-body { 0%,56%,100% { transform: none; } 28% { transform: translateY(-2px) scale(.985,1.02); } 76% { transform: translateY(-4.5px) rotate(4.5deg) scale(.98,1.03); } 90% { transform: translateY(1px) rotate(-3.5deg); } }
 .pi.is-loop-idle { --body-animation: agent-idle-pi-body var(--agent-idle-ms) ease-in-out var(--agent-phase) infinite; }
-@keyframes agent-work-pi-body { 0%,33%,70%,100% { transform: none; } 9%,45% { transform: translateY(-4px) rotate(-4deg); } 21%,58% { transform: translateY(7px) scaleY(.93); } 28%,65% { transform: translateY(-2px); } }
+@keyframes agent-work-pi-body { 0%,33%,70%,100% { transform: none; } 9%,45% { transform: translateY(-4px) rotate(-4deg); } 21%,58% { transform: translateY(7px) scale(1.05,.93); } 28%,65% { transform: translateY(-2px); } }
 .pi.is-loop-working { --body-animation: agent-work-pi-body var(--agent-work-ms) ease-in-out var(--agent-phase) infinite; }
-@keyframes agent-shot-work-pi-body { 0%,33%,70%,100% { transform: none; } 9%,45% { transform: translateY(-4px) rotate(-4deg); } 21%,58% { transform: translateY(7px) scaleY(.93); } 28%,65% { transform: translateY(-2px); } }
-.pi.has-action.is-action-started { --body-animation: agent-shot-work-pi-body var(--agent-shot-ms) ease-in-out 1 both; }
-@keyframes agent-shot-pi-attention-body { 0%,100% { transform: none; } 12% { transform: translateY(2px); } 28% { transform: translate(-4px,-5px) rotate(-12deg); } 48% { transform: translate(4px,-5px) rotate(12deg); } 65%,78% { transform: translate(3px,-4px) rotate(7deg); } }
-.pi.has-action.is-action-attention { --body-animation: agent-shot-pi-attention-body var(--agent-shot-ms) ease-in-out 1 both; }
+@keyframes agent-shot-work-pi-body { 0%,33%,70%,100% { transform: none; } 9%,45% { transform: translateY(-4px) rotate(-4deg); } 21%,58% { transform: translateY(7px) scale(1.05,.93); } 28%,65% { transform: translateY(-2px); } }
+.pi.has-action.is-action-started { --body-animation: agent-shot-work-pi-body var(--agent-shot-ms) var(--ease-apple-spring) 1 both; }
+@keyframes agent-shot-pi-attention-body { 0%,100% { transform: none; } 12% { transform: translateY(2px) scale(1.04,.96); } 28% { transform: translate(-4px,-5px) rotate(-12deg); } 48% { transform: translate(4px,-5px) rotate(12deg); } 65%,78% { transform: translate(3px,-4px) rotate(7deg); } }
+.pi.has-action.is-action-attention { --body-animation: agent-shot-pi-attention-body var(--agent-shot-ms) var(--ease-apple-pop) 1 both; }
 @keyframes agent-remind-pi-body { 0%,40% { transform: none; } 4.8% { transform: translateY(2px); } 11.2% { transform: translate(-4px,-5px) rotate(-12deg); } 19.2% { transform: translate(4px,-5px) rotate(12deg); } 26%,31.2% { transform: translate(3px,-4px) rotate(7deg); } 40%,100% { transform: none; } }
-.pi.is-loop-attention { --body-animation: agent-remind-pi-body var(--agent-remind-ms) ease-in-out var(--agent-remind-phase) infinite; }
-@keyframes agent-shot-pi-approved-body { 0%,100% { transform: none; } 19% { transform: translateY(6px) scale(1.08,.85); } 39%,50% { transform: translateY(-14px) scale(.98,1.07); } 71% { transform: translateY(5px) scale(1.06,.9); } 86% { transform: translateY(-2px); } }
-.pi.has-action.is-action-approved { --body-animation: agent-shot-pi-approved-body var(--agent-shot-ms) ease-in-out 1 both; }
-@keyframes agent-shot-pi-denied-body { 0%,100% { transform: none; } 20% { transform: translateY(3px) scaleY(.92); } 34%,61% { transform: translateX(-5px) rotate(-12deg); } 47%,74% { transform: translateX(5px) rotate(12deg); } 86% { transform: scale(.94); } }
-.pi.has-action.is-action-denied { --body-animation: agent-shot-pi-denied-body var(--agent-shot-ms) ease-in-out 1 both; }
+.pi.is-loop-attention { --body-animation: agent-remind-pi-body var(--agent-remind-ms) var(--ease-apple-spring) var(--agent-remind-phase) infinite; }
+@keyframes agent-shot-pi-approved-body { 0%,100% { transform: none; } 19% { transform: translateY(6px) scale(1.11,.83); } 39%,50% { transform: translateY(-15px) scale(.94,1.09); } 71% { transform: translateY(5px) scale(1.08,.89); } 86% { transform: translateY(-2px); } }
+.pi.has-action.is-action-approved { --body-animation: agent-shot-pi-approved-body var(--agent-shot-ms) var(--ease-apple-pop) 1 both; }
+@keyframes agent-shot-pi-denied-body { 0%,100% { transform: none; } 20% { transform: translateY(3px) scale(1.05,.92); } 34%,61% { transform: translateX(-5px) rotate(-12deg); } 47%,74% { transform: translateX(5px) rotate(12deg); } 86% { transform: scale(.94); } }
+.pi.has-action.is-action-denied { --body-animation: agent-shot-pi-denied-body var(--agent-shot-ms) var(--ease-apple-spring) 1 both; }
 @keyframes agent-shot-pi-concerned-body { 0%,100% { transform: none; } 24% { transform: rotate(-7deg); } 51% { transform: rotate(7deg); } 73% { transform: rotate(-3deg); } }
 .pi.has-action.is-action-concerned { --body-animation: agent-shot-pi-concerned-body var(--agent-shot-ms) ease-in-out 1 both; }
-@keyframes agent-shot-pi-turnEnded-body { 0%,100% { transform: none; } 38% { transform: translateY(5px) scaleY(.96); } 74% { transform: none; } }
-.pi.has-action.is-action-turnEnded { --body-animation: agent-shot-pi-turnEnded-body var(--agent-shot-ms) ease-in-out 1 both; }
-@keyframes agent-shot-pi-join-body { 0%,100% { transform: none; } 25% { transform: translateY(-6px) rotate(6deg); } 57% { transform: rotate(-5deg); } }
-.pi.has-action.is-action-join { --body-animation: agent-shot-pi-join-body var(--agent-shot-ms) ease-in-out 1 both; }
+@keyframes agent-shot-pi-turnEnded-body { 0%,100% { transform: none; } 38% { transform: translateY(5px) scale(1.03,.96); } 74% { transform: none; } }
+.pi.has-action.is-action-turnEnded { --body-animation: agent-shot-pi-turnEnded-body var(--agent-shot-ms) var(--ease-apple-spring) 1 both; }
+@keyframes agent-shot-pi-join-body { 0%,100% { transform: none; } 25% { transform: translateY(-7px) rotate(6deg) scale(.96,1.06); } 57% { transform: rotate(-5deg); } }
+.pi.has-action.is-action-join { --body-animation: agent-shot-pi-join-body var(--agent-shot-ms) var(--ease-apple-pop) 1 both; }
 @keyframes agent-shot-pi-leave-body { 0%,100% { transform: none; } 34%,67% { transform: translate(-8px,4px) rotate(-7deg) scale(.93); } }
 .pi.has-action.is-action-leave { --body-animation: agent-shot-pi-leave-body var(--agent-shot-ms) ease-in-out 1 both; }
-@keyframes agent-shot-pi-sleeping-body { 0%,100% { transform: none; } 46%,73% { transform: translateY(6px) rotate(6deg) scaleY(.88); } }
+@keyframes agent-shot-pi-sleeping-body { 0%,100% { transform: none; } 46%,73% { transform: translateY(6px) rotate(6deg) scale(1.05,.88); } }
 .pi.has-action.is-action-sleeping { --body-animation: agent-shot-pi-sleeping-body var(--agent-shot-ms) ease-in-out 1 both; }
-@keyframes agent-idle-zcode-body { 0%,75%,100% { transform: none; } 85% { transform: rotate(5deg); } 94% { transform: rotate(-2deg); } }
+@keyframes agent-idle-zcode-body { 0%,56%,100% { transform: none; } 28% { transform: translateY(-2px) scale(.985,1.02); } 78% { transform: rotate(5.5deg) scale(1.02,.98); } 92% { transform: rotate(-2.5deg); } }
 .zcode.is-loop-idle { --body-animation: agent-idle-zcode-body var(--agent-idle-ms) ease-in-out var(--agent-phase) infinite; }
 @keyframes agent-work-zcode-body { 0%,70%,100% { transform: none; } 12%,26% { transform: translate(4px,2px) rotate(9deg); } 38% { transform: translate(6px,4px) rotate(12deg); } 54% { transform: translate(-2px,-3px) rotate(-4deg); } }
 .zcode.is-loop-working { --body-animation: agent-work-zcode-body var(--agent-work-ms) ease-in-out var(--agent-phase) infinite; }
 @keyframes agent-shot-work-zcode-body { 0%,70%,100% { transform: none; } 12%,26% { transform: translate(4px,2px) rotate(9deg); } 38% { transform: translate(6px,4px) rotate(12deg); } 54% { transform: translate(-2px,-3px) rotate(-4deg); } }
-.zcode.has-action.is-action-started { --body-animation: agent-shot-work-zcode-body var(--agent-shot-ms) ease-in-out 1 both; }
-@keyframes agent-shot-zcode-attention-body { 0%,100% { transform: none; } 18% { transform: translateY(3px) rotate(-4deg); } 34%,76% { transform: translate(4px,-3px) rotate(6deg); } }
-.zcode.has-action.is-action-attention { --body-animation: agent-shot-zcode-attention-body var(--agent-shot-ms) ease-in-out 1 both; }
+.zcode.has-action.is-action-started { --body-animation: agent-shot-work-zcode-body var(--agent-shot-ms) var(--ease-apple-spring) 1 both; }
+@keyframes agent-shot-zcode-attention-body { 0%,100% { transform: none; } 18% { transform: translateY(3px) rotate(-4deg) scale(1.04,.96); } 34%,76% { transform: translate(4px,-3px) rotate(6deg) scale(.98,1.03); } }
+.zcode.has-action.is-action-attention { --body-animation: agent-shot-zcode-attention-body var(--agent-shot-ms) var(--ease-apple-pop) 1 both; }
 @keyframes agent-remind-zcode-body { 0%,40% { transform: none; } 7.2% { transform: translateY(3px) rotate(-4deg); } 13.6%,30.4% { transform: translate(4px,-3px) rotate(6deg); } 40%,100% { transform: none; } }
-.zcode.is-loop-attention { --body-animation: agent-remind-zcode-body var(--agent-remind-ms) ease-in-out var(--agent-remind-phase) infinite; }
-@keyframes agent-shot-zcode-approved-body { 0%,100% { transform: none; } 20% { transform: translateY(4px) scaleY(.93); } 43%,56% { transform: translateY(-9px) rotate(-3deg); } 75% { transform: translateY(3px) scaleY(.95); } }
-.zcode.has-action.is-action-approved { --body-animation: agent-shot-zcode-approved-body var(--agent-shot-ms) ease-in-out 1 both; }
+.zcode.is-loop-attention { --body-animation: agent-remind-zcode-body var(--agent-remind-ms) var(--ease-apple-spring) var(--agent-remind-phase) infinite; }
+@keyframes agent-shot-zcode-approved-body { 0%,100% { transform: none; } 20% { transform: translateY(4px) scale(1.07,.91); } 43%,56% { transform: translateY(-10px) rotate(-3deg) scale(.96,1.06); } 75% { transform: translateY(3px) scale(1.05,.94); } }
+.zcode.has-action.is-action-approved { --body-animation: agent-shot-zcode-approved-body var(--agent-shot-ms) var(--ease-apple-pop) 1 both; }
 @keyframes agent-shot-zcode-denied-body { 0%,100% { transform: none; } 76% { transform: translateY(2px); } }
-.zcode.has-action.is-action-denied { --body-animation: agent-shot-zcode-denied-body var(--agent-shot-ms) ease-in-out 1 both; }
+.zcode.has-action.is-action-denied { --body-animation: agent-shot-zcode-denied-body var(--agent-shot-ms) var(--ease-apple-spring) 1 both; }
 @keyframes agent-shot-zcode-concerned-body { 0%,100% { transform: none; } 24% { transform: rotate(5deg); } 54% { transform: rotate(-5deg); } 74% { transform: rotate(3deg); } }
 .zcode.has-action.is-action-concerned { --body-animation: agent-shot-zcode-concerned-body var(--agent-shot-ms) ease-in-out 1 both; }
-@keyframes agent-shot-zcode-turnEnded-body { 0%,100% { transform: none; } 38% { transform: translateY(3px) scaleY(.96); } 73% { transform: none; } }
-.zcode.has-action.is-action-turnEnded { --body-animation: agent-shot-zcode-turnEnded-body var(--agent-shot-ms) ease-in-out 1 both; }
-@keyframes agent-shot-zcode-join-body { 0%,100% { transform: none; } 28% { transform: translateY(-5px) rotate(5deg); } 63% { transform: rotate(-3deg); } }
-.zcode.has-action.is-action-join { --body-animation: agent-shot-zcode-join-body var(--agent-shot-ms) ease-in-out 1 both; }
+@keyframes agent-shot-zcode-turnEnded-body { 0%,100% { transform: none; } 38% { transform: translateY(3px) scale(1.03,.96); } 73% { transform: none; } }
+.zcode.has-action.is-action-turnEnded { --body-animation: agent-shot-zcode-turnEnded-body var(--agent-shot-ms) var(--ease-apple-spring) 1 both; }
+@keyframes agent-shot-zcode-join-body { 0%,100% { transform: none; } 28% { transform: translateY(-6px) rotate(5deg) scale(.97,1.05); } 63% { transform: rotate(-3deg); } }
+.zcode.has-action.is-action-join { --body-animation: agent-shot-zcode-join-body var(--agent-shot-ms) var(--ease-apple-pop) 1 both; }
 @keyframes agent-shot-zcode-leave-body { 0%,100% { transform: none; } 35%,68% { transform: translate(-5px,4px) rotate(-6deg); } }
 .zcode.has-action.is-action-leave { --body-animation: agent-shot-zcode-leave-body var(--agent-shot-ms) ease-in-out 1 both; }
 @keyframes agent-shot-zcode-sleeping-body { 0%,100% { transform: none; } 48%,74% { transform: translateY(5px) rotate(6deg); } }
@@ -285,10 +364,59 @@
 .opencode.is-loop-idle [data-part="block"] { --part-animation: agent-idle-opencode-block var(--agent-idle-ms) ease-in-out calc(var(--agent-phase) + 0ms) infinite; }
 .opencode.is-loop-working [data-part="block"] { --part-animation: agent-work-opencode-block var(--agent-work-ms) cubic-bezier(.2,0,.8,1) calc(var(--agent-phase) + 0ms) infinite; }
 .opencode.is-loop-working [data-part="ring"] { --part-animation: agent-work-opencode-ring var(--agent-work-ms) ease-in-out calc(var(--agent-phase) + 0ms) infinite; }
-@keyframes agent-idle-pi-mark { 0%,77%,100% { transform: none; } 84%,90% { transform: rotate(3deg) scale(1.02); } }
+/* Pi: three interlocking blocks breathe, tap, bloom, and droop in 800×800 space (~32u ≈ 3 viewBox units). */
+@keyframes agent-idle-pi-mark { 0%,56%,100% { transform: none; } 28% { transform: translateY(-1.5px); } 78%,88% { transform: rotate(3deg) scale(1.02); } }
 @keyframes agent-work-pi-mark { 0%,33%,70%,100% { transform: none; } 9%,45% { transform: rotate(-5deg); } 21%,58% { transform: scale(.95,1.05); } }
+@keyframes agent-idle-pi-arm { 0%,60%,100% { transform: none; } 28% { transform: translateY(-18px); } 78% { transform: translateY(-28px) rotate(-3deg); } }
+@keyframes agent-idle-pi-stair { 0%,60%,100% { transform: none; } 34% { transform: translateY(-12px); } 82% { transform: translateX(-16px); } }
+@keyframes agent-idle-pi-block { 0%,60%,100% { transform: none; } 38% { transform: translateY(-16px); } 86% { transform: translate(18px, -12px) scale(1.06); } }
+@keyframes agent-work-pi-arm { 0%,35%,72%,100% { transform: none; } 12% { transform: translate(22px, -30px) rotate(-4deg); } 48% { transform: translate(-12px, 14px); } }
+@keyframes agent-work-pi-stair { 0%,35%,72%,100% { transform: none; } 22% { transform: translate(-24px, 24px); } 58% { transform: translate(-10px, -22px); } }
+@keyframes agent-work-pi-block { 0%,35%,72%,100% { transform: none; } 16% { transform: translate(20px, -24px); } 42% { transform: translate(24px, 26px); } 62% { transform: translateY(-18px); } }
+@keyframes agent-shot-pi-arm-ask { 0%,100% { transform: none; } 24%,76% { transform: translate(18px, -48px) rotate(-7deg); } }
+@keyframes agent-remind-pi-arm-ask { 0%,40%,100% { transform: none; } 9.6%,30.4% { transform: translate(18px, -48px) rotate(-7deg); } }
+@keyframes agent-shot-pi-arm-bloom { 0%,100% { transform: none; } 18% { transform: translate(0, 16px) scale(.95); } 40%,54% { transform: translate(12px, -56px) rotate(-4deg) scale(1.05); } 74% { transform: translate(0, 8px); } }
+@keyframes agent-shot-pi-stair-bloom { 0%,100% { transform: none; } 18% { transform: translate(10px, 12px) scale(.95); } 40%,54% { transform: translate(-48px, 18px) rotate(3deg) scale(1.04); } 74% { transform: translate(-6px, 6px); } }
+@keyframes agent-shot-pi-block-bloom { 0%,100% { transform: none; } 18% { transform: translate(-16px, 12px) scale(.95); } 40%,54% { transform: translate(52px, 24px) rotate(8deg) scale(1.08); } 74% { transform: translate(8px, 8px); } }
+@keyframes agent-shot-pi-arm-pull { 0%,100% { transform: none; } 28%,66% { transform: translate(-22px, 24px) scale(.94); } }
+@keyframes agent-shot-pi-stair-pull { 0%,100% { transform: none; } 28%,66% { transform: translate(20px, -16px) scale(.95); } }
+@keyframes agent-shot-pi-block-pull { 0%,100% { transform: none; } 28%,66% { transform: translate(-34px, -22px) scale(.92); } }
+@keyframes agent-shot-pi-arm-check { 0%,100% { transform: none; } 24% { transform: translate(-18px, -18px); } 50% { transform: translate(18px, -18px); } 74% { transform: translate(-8px, -8px); } }
+@keyframes agent-shot-pi-block-droop { 0%,100% { transform: none; } 32%,72% { transform: translate(14px, 38px) rotate(5deg); } }
+@keyframes agent-shot-pi-arm-droop { 0%,100% { transform: none; } 32%,72% { transform: translate(-14px, 24px) rotate(-4deg); } }
+@keyframes agent-shot-pi-rest { 0%,100% { transform: none; } 36%,64% { transform: translateY(16px); } }
+@keyframes agent-shot-pi-sleep { 0%,100% { transform: none; } 46%,74% { transform: translateY(34px) scale(1.03, .93); } }
 .pi.is-loop-idle [data-part="mark"] { --part-animation: agent-idle-pi-mark var(--agent-idle-ms) ease-in-out calc(var(--agent-phase) + 0ms) infinite; }
+.pi.is-loop-idle [data-part="arm"] { --part-animation: agent-idle-pi-arm var(--agent-idle-ms) ease-in-out calc(var(--agent-phase) + 0ms) infinite; }
+.pi.is-loop-idle [data-part="stair"] { --part-animation: agent-idle-pi-stair var(--agent-idle-ms) ease-in-out calc(var(--agent-phase) + 0ms) infinite; }
+.pi.is-loop-idle [data-part="block"] { --part-animation: agent-idle-pi-block var(--agent-idle-ms) ease-in-out calc(var(--agent-phase) + 0ms) infinite; }
 .pi.is-loop-working [data-part="mark"] { --part-animation: agent-work-pi-mark var(--agent-work-ms) ease-in-out calc(var(--agent-phase) + 0ms) infinite; }
+.pi.is-loop-working [data-part="arm"] { --part-animation: agent-work-pi-arm var(--agent-work-ms) ease-in-out calc(var(--agent-phase) + 0ms) infinite; }
+.pi.is-loop-working [data-part="stair"] { --part-animation: agent-work-pi-stair var(--agent-work-ms) ease-in-out calc(var(--agent-phase) + 0ms) infinite; }
+.pi.is-loop-working [data-part="block"] { --part-animation: agent-work-pi-block var(--agent-work-ms) ease-in-out calc(var(--agent-phase) + 0ms) infinite; }
+.pi.has-action.is-action-started [data-part="arm"] { --part-animation: agent-work-pi-arm var(--agent-shot-ms) var(--ease-apple-spring) 1 both; }
+.pi.has-action.is-action-started [data-part="stair"] { --part-animation: agent-work-pi-stair var(--agent-shot-ms) var(--ease-apple-spring) 1 both; }
+.pi.has-action.is-action-started [data-part="block"] { --part-animation: agent-work-pi-block var(--agent-shot-ms) var(--ease-apple-spring) 1 both; }
+.pi.has-action.is-action-attention [data-part="arm"] { --part-animation: agent-shot-pi-arm-ask var(--agent-shot-ms) var(--ease-apple-pop) 1 both; }
+.pi.is-loop-attention [data-part="arm"] { --part-animation: agent-remind-pi-arm-ask var(--agent-remind-ms) var(--ease-apple-spring) var(--agent-remind-phase) infinite; }
+.pi.has-action.is-action-approved [data-part="arm"] { --part-animation: agent-shot-pi-arm-bloom var(--agent-shot-ms) var(--ease-apple-pop) 1 both; }
+.pi.has-action.is-action-approved [data-part="stair"] { --part-animation: agent-shot-pi-stair-bloom var(--agent-shot-ms) var(--ease-apple-pop) 1 both; }
+.pi.has-action.is-action-approved [data-part="block"] { --part-animation: agent-shot-pi-block-bloom var(--agent-shot-ms) var(--ease-apple-pop) 1 both; }
+.pi.has-action.is-action-denied [data-part="arm"] { --part-animation: agent-shot-pi-arm-pull var(--agent-shot-ms) var(--ease-apple-spring) 1 both; }
+.pi.has-action.is-action-denied [data-part="stair"] { --part-animation: agent-shot-pi-stair-pull var(--agent-shot-ms) var(--ease-apple-spring) 1 both; }
+.pi.has-action.is-action-denied [data-part="block"] { --part-animation: agent-shot-pi-block-pull var(--agent-shot-ms) var(--ease-apple-spring) 1 both; }
+.pi.has-action.is-action-concerned [data-part="arm"] { --part-animation: agent-shot-pi-arm-check var(--agent-shot-ms) ease-in-out 1 both; }
+.pi.has-action.is-action-downcast [data-part="arm"] { --part-animation: agent-shot-pi-arm-droop var(--agent-shot-ms) ease-in-out 1 both; }
+.pi.has-action.is-action-downcast [data-part="block"] { --part-animation: agent-shot-pi-block-droop var(--agent-shot-ms) ease-in-out 1 both; }
+.pi.has-action.is-action-turnEnded [data-part="arm"] { --part-animation: agent-shot-pi-rest var(--agent-shot-ms) ease-in-out 1 both; }
+.pi.has-action.is-action-turnEnded [data-part="block"] { --part-animation: agent-shot-pi-rest var(--agent-shot-ms) ease-in-out 1 both; }
+.pi.has-action.is-action-join [data-part="arm"] { --part-animation: agent-shot-pi-arm-bloom var(--agent-shot-ms) var(--ease-apple-pop) 1 both; }
+.pi.has-action.is-action-join [data-part="block"] { --part-animation: agent-shot-pi-block-bloom var(--agent-shot-ms) var(--ease-apple-pop) 1 both; }
+.pi.has-action.is-action-leave [data-part="arm"] { --part-animation: agent-shot-pi-arm-pull var(--agent-shot-ms) ease-in-out 1 both; }
+.pi.has-action.is-action-leave [data-part="block"] { --part-animation: agent-shot-pi-block-pull var(--agent-shot-ms) ease-in-out 1 both; }
+.pi.has-action.is-action-sleeping [data-part="arm"] { --part-animation: agent-shot-pi-sleep var(--agent-shot-ms) ease-in-out 1 both; }
+.pi.has-action.is-action-sleeping [data-part="stair"] { --part-animation: agent-shot-pi-sleep var(--agent-shot-ms) ease-in-out 1 both; }
+.pi.has-action.is-action-sleeping [data-part="block"] { --part-animation: agent-shot-pi-sleep var(--agent-shot-ms) ease-in-out 1 both; }
 .zcode.is-loop-idle [data-part="letter"] { --part-animation: agent-idle-zcode-letter var(--agent-idle-ms) ease-in-out calc(var(--agent-phase) + 0ms) infinite; }
 .zcode.is-loop-working [data-part="letter"] { --part-animation: agent-work-zcode-letter var(--agent-work-ms) ease-in-out calc(var(--agent-phase) + 0ms) infinite; }
 .zcode.is-loop-working [data-part="tile"] { --part-animation: agent-work-zcode-tile var(--agent-work-ms) ease-in-out calc(var(--agent-phase) + 0ms) infinite; }
@@ -429,6 +557,7 @@
 @keyframes agent-shot-cursor-downcast-body { 0%,100% { transform: none; } 32%,72% { transform: translateY(6px) rotate(-9deg); } }
 @keyframes agent-shot-gemini-downcast-body { 0%,100% { transform: none; } 31.1%,73.3% { transform: translateY(7px) rotate(-12deg) scale(.94,.97); } }
 @keyframes agent-shot-opencode-downcast-body { 0%,100% { transform: none; } 32%,72% { transform: translateY(6px) rotate(-8deg); } }
+@keyframes agent-shot-pi-downcast-body { 0%,100% { transform: none; } 32%,72% { transform: translateY(6px) rotate(-7deg) scale(1.02,.95); } }
 @keyframes agent-shot-zcode-downcast-body { 0%,100% { transform: none; } 32%,72% { transform: translateY(4px) rotate(-4deg); } }
 @keyframes agent-shot-codex-droop { 0%,100% { transform: none; } 32%,72% { transform: translate(-1px,2px) rotate(-12deg); } }
 @keyframes agent-shot-cursor-droop { 0%,100% { transform: none; } 32%,72% { transform: translate(-10px,18px) rotate(-7deg); } }
@@ -438,6 +567,7 @@
 .cursor-mascot.has-action.is-action-downcast { --body-animation: agent-shot-cursor-downcast-body var(--agent-shot-ms) ease-in-out 1 both; }
 .gemini.has-action.is-action-downcast { --body-animation: agent-shot-gemini-downcast-body var(--agent-shot-ms) ease-in-out 1 both; }
 .opencode.has-action.is-action-downcast { --body-animation: agent-shot-opencode-downcast-body var(--agent-shot-ms) ease-in-out 1 both; }
+.pi.has-action.is-action-downcast { --body-animation: agent-shot-pi-downcast-body var(--agent-shot-ms) ease-in-out 1 both; }
 .zcode.has-action.is-action-downcast { --body-animation: agent-shot-zcode-downcast-body var(--agent-shot-ms) ease-in-out 1 both; }
 .codex.has-action.is-action-downcast [data-part="petal-4"] { --part-animation: agent-shot-codex-droop var(--agent-shot-ms) ease-in-out 1 both; }
 .cursor-mascot.has-action.is-action-downcast [data-part="pointer"] { --part-animation: agent-shot-cursor-droop var(--agent-shot-ms) ease-in-out 1 both; }
@@ -453,7 +583,11 @@
 .agent-mascot.is-motion-disabled .zcode-letter-base, .agent-mascot.is-static .zcode-letter-base { opacity: 1; }
 .agent-mascot.is-motion-disabled .mascot-eye { animation: none !important; }
 @media (prefers-reduced-motion: reduce) {
-  .agent-mascot [data-part] { animation: none !important; transform: none !important; }
+  .agent-mascot [data-part],
+  .agent-mascot .mascot-extras * { animation: none !important; transform: none !important; }
+  .agent-mascot .mascot-extras [class*="-z-"] { opacity: .6; }
+  .agent-mascot .mascot-extras [class*="-z-1"] { opacity: .4; }
+  .agent-mascot .mascot-extras [class*="-z-2"] { opacity: .2; }
   .agent-mascot .mascot-original { display: inline; }
   .agent-mascot .mascot-articulated { display: none; }
   .agent-mascot .zcode-ink { opacity: 0; }
@@ -461,28 +595,166 @@
   .agent-mascot .mascot-eye { animation: none !important; }
 }
 
-/* DSH: the whale drifts and rolls; the whole mark is one body part. */
-@keyframes agent-idle-dsh-body { 0%,72%,100% { transform: none; } 82% { transform: translateY(-2px) rotate(-2deg); } 91% { transform: translateY(1px) rotate(2deg); } }
+/* DSH: the whale drifts, breaches, and rolls around the centered mascot pivot. */
+@keyframes agent-idle-dsh-body { 0%,56%,100% { transform: none; } 28% { transform: translateY(-2.5px) scale(.985,1.02); } 78% { transform: translateY(-3px) rotate(-3deg) scale(1.01,.99); } 90% { transform: translateY(1.5px) rotate(2.5deg); } }
 .dsh.is-loop-idle { --body-animation: agent-idle-dsh-body var(--agent-idle-ms) ease-in-out var(--agent-phase) infinite; }
-@keyframes agent-work-dsh-body { 0%,64%,100% { transform: none; } 12% { transform: translateY(3px) rotate(-3deg); } 30% { transform: translateY(-4px) rotate(2deg); } 46% { transform: translateY(2px) rotate(-2deg); } 58% { transform: translateY(-1px); } }
+@keyframes agent-work-dsh-body { 0%,64%,100% { transform: none; } 12% { transform: translateY(3.5px) rotate(-4deg) scale(1.03,.96); } 30% { transform: translateY(-5px) rotate(3deg) scale(.97,1.04); } 46% { transform: translateY(2.5px) rotate(-2.5deg); } 58% { transform: translateY(-1px); } }
 .dsh.is-loop-working { --body-animation: agent-work-dsh-body var(--agent-work-ms) ease-in-out var(--agent-phase) infinite; }
-@keyframes agent-shot-work-dsh-body { 0%,64%,100% { transform: none; } 12% { transform: translateY(3px) rotate(-3deg); } 30% { transform: translateY(-4px) rotate(2deg); } 46% { transform: translateY(2px) rotate(-2deg); } 58% { transform: translateY(-1px); } }
-.dsh.has-action.is-action-started { --body-animation: agent-shot-work-dsh-body var(--agent-shot-ms) ease-in-out 1 both; }
-@keyframes agent-shot-dsh-attention-body { 0%,100% { transform: none; } 18% { transform: translateY(2px) rotate(-3deg); } 34%,76% { transform: translate(3px,-3px) rotate(5deg); } }
-.dsh.has-action.is-action-attention { --body-animation: agent-shot-dsh-attention-body var(--agent-shot-ms) ease-in-out 1 both; }
-@keyframes agent-remind-dsh-body { 0%,40% { transform: none; } 6.4% { transform: translateY(2px) rotate(-3deg); } 14.4%,30.4% { transform: translate(3px,-3px) rotate(5deg); } 40%,100% { transform: none; } }
-.dsh.is-loop-attention { --body-animation: agent-remind-dsh-body var(--agent-remind-ms) ease-in-out var(--agent-remind-phase) infinite; }
-@keyframes agent-shot-dsh-approved-body { 0%,100% { transform: none; } 22% { transform: translateY(4px) scaleY(.93); } 44%,58% { transform: translateY(-8px) rotate(-3deg); } 76% { transform: translateY(2px) scaleY(.96); } }
-.dsh.has-action.is-action-approved { --body-animation: agent-shot-dsh-approved-body var(--agent-shot-ms) ease-in-out 1 both; }
-@keyframes agent-shot-dsh-denied-body { 0%,100% { transform: none; } 18% { transform: translateY(2px) rotate(-2deg); } 34%,58% { transform: translateX(-4px) rotate(-8deg); } 46%,72% { transform: translateX(4px) rotate(8deg); } 86% { transform: none; } }
-.dsh.has-action.is-action-denied { --body-animation: agent-shot-dsh-denied-body var(--agent-shot-ms) ease-in-out 1 both; }
-@keyframes agent-shot-dsh-concerned-body { 0%,100% { transform: none; } 24% { transform: rotate(-5deg); } 52% { transform: rotate(5deg); } 74% { transform: rotate(-2deg); } }
+@keyframes agent-shot-work-dsh-body { 0%,64%,100% { transform: none; } 12% { transform: translateY(3.5px) rotate(-4deg) scale(1.03,.96); } 30% { transform: translateY(-5px) rotate(3deg) scale(.97,1.04); } 46% { transform: translateY(2.5px) rotate(-2.5deg); } 58% { transform: translateY(-1px); } }
+.dsh.has-action.is-action-started { --body-animation: agent-shot-work-dsh-body var(--agent-shot-ms) var(--ease-apple-spring) 1 both; }
+@keyframes agent-shot-dsh-attention-body { 0%,100% { transform: none; } 16% { transform: translateY(3px) rotate(-4deg) scale(1.04,.95); } 34%,76% { transform: translate(4px,-5px) rotate(9deg) scale(.97,1.04); } }
+.dsh.has-action.is-action-attention { --body-animation: agent-shot-dsh-attention-body var(--agent-shot-ms) var(--ease-apple-pop) 1 both; }
+@keyframes agent-remind-dsh-body { 0%,40% { transform: none; } 6.4% { transform: translateY(3px) rotate(-4deg); } 14.4%,30.4% { transform: translate(4px,-5px) rotate(9deg); } 40%,100% { transform: none; } }
+.dsh.is-loop-attention { --body-animation: agent-remind-dsh-body var(--agent-remind-ms) var(--ease-apple-spring) var(--agent-remind-phase) infinite; }
+@keyframes agent-shot-dsh-approved-body { 0%,100% { transform: none; } 18% { transform: translateY(6px) rotate(-4deg) scale(1.12,.85); } 42% { transform: translate(4px,-15px) rotate(10deg) scale(.94,1.1); } 58% { transform: translate(6px,-12px) rotate(-6deg) scale(.98,1.04); } 78% { transform: translateY(3px) scale(1.07,.92); } }
+.dsh.has-action.is-action-approved { --body-animation: agent-shot-dsh-approved-body var(--agent-shot-ms) var(--ease-apple-pop) 1 both; }
+@keyframes agent-shot-dsh-denied-body { 0%,100% { transform: none; } 18% { transform: translateY(2px) rotate(-2deg); } 34%,58% { transform: translateX(-5px) rotate(-10deg); } 46%,72% { transform: translateX(5px) rotate(10deg); } 86% { transform: none; } }
+.dsh.has-action.is-action-denied { --body-animation: agent-shot-dsh-denied-body var(--agent-shot-ms) var(--ease-apple-spring) 1 both; }
+@keyframes agent-shot-dsh-concerned-body { 0%,100% { transform: none; } 24% { transform: rotate(-6deg); } 52% { transform: rotate(6deg); } 74% { transform: rotate(-2.5deg); } }
 .dsh.has-action.is-action-concerned { --body-animation: agent-shot-dsh-concerned-body var(--agent-shot-ms) ease-in-out 1 both; }
-@keyframes agent-shot-dsh-turnEnded-body { 0%,100% { transform: none; } 38% { transform: translateY(3px) scaleY(.97); } 73% { transform: none; } }
-.dsh.has-action.is-action-turnEnded { --body-animation: agent-shot-dsh-turnEnded-body var(--agent-shot-ms) ease-in-out 1 both; }
-@keyframes agent-shot-dsh-join-body { 0%,100% { transform: none; } 28% { transform: translateY(-5px) rotate(4deg); } 60% { transform: translateY(1px); } }
-.dsh.has-action.is-action-join { --body-animation: agent-shot-dsh-join-body var(--agent-shot-ms) ease-in-out 1 both; }
-@keyframes agent-shot-dsh-leave-body { 0%,100% { transform: none; } 35%,68% { transform: translate(-4px,3px) rotate(-5deg); } }
+@keyframes agent-shot-dsh-downcast-body { 0%,100% { transform: none; } 32%,72% { transform: translateY(7px) rotate(-8deg) scale(1.03,.92); } }
+.dsh.has-action.is-action-downcast { --body-animation: agent-shot-dsh-downcast-body var(--agent-shot-ms) ease-in-out 1 both; }
+@keyframes agent-shot-dsh-turnEnded-body { 0%,100% { transform: none; } 38% { transform: translateY(3px) scale(1.03,.97); } 73% { transform: none; } }
+.dsh.has-action.is-action-turnEnded { --body-animation: agent-shot-dsh-turnEnded-body var(--agent-shot-ms) var(--ease-apple-spring) 1 both; }
+@keyframes agent-shot-dsh-join-body { 0%,100% { transform: none; } 28% { transform: translateY(-7px) rotate(5deg) scale(.96,1.06); } 60% { transform: translateY(1px); } }
+.dsh.has-action.is-action-join { --body-animation: agent-shot-dsh-join-body var(--agent-shot-ms) var(--ease-apple-pop) 1 both; }
+@keyframes agent-shot-dsh-leave-body { 0%,100% { transform: none; } 35%,68% { transform: translate(-5px,3px) rotate(-6deg) scale(.94); } }
 .dsh.has-action.is-action-leave { --body-animation: agent-shot-dsh-leave-body var(--agent-shot-ms) ease-in-out 1 both; }
-@keyframes agent-shot-dsh-sleeping-body { 0%,100% { transform: none; } 48%,74% { transform: translateY(4px) rotate(4deg) scaleY(.94); } }
+@keyframes agent-shot-dsh-sleeping-body { 0%,100% { transform: none; } 48%,74% { transform: translateY(5px) rotate(5deg) scale(1.05,.92); } }
 .dsh.has-action.is-action-sleeping { --body-animation: agent-shot-dsh-sleeping-body var(--agent-shot-ms) ease-in-out 1 both; }
+
+/* Universal ground shadow choreography synced to character height and squash. */
+@keyframes agent-shadow-idle {
+  0%, 56%, 100% { transform: scale(1, 1); opacity: 1; }
+  28% { transform: scale(0.95, 0.94); opacity: 0.85; }
+  80% { transform: scale(0.92, 0.92); opacity: 0.82; }
+}
+@keyframes agent-shadow-work {
+  0%, 64%, 100% { transform: scale(1, 1); opacity: 1; }
+  20% { transform: scale(1.08, 1.06); opacity: 1; }
+  45% { transform: scale(0.88, 0.88); opacity: 0.78; }
+}
+@keyframes agent-shadow-hop {
+  0%, 100% { transform: scale(1, 1); opacity: 1; }
+  16% { transform: scale(1.16, 1.1); opacity: 1; }
+  38%, 52% { transform: scale(0.62, 0.65); opacity: 0.45; }
+  74% { transform: scale(1.1, 1.06); opacity: 0.95; }
+}
+@keyframes agent-shadow-peek {
+  0%, 100% { transform: translateX(0) scale(1, 1); opacity: 1; }
+  26%, 76% { transform: translateX(3px) scale(0.88, 0.88); opacity: 0.76; }
+}
+@keyframes agent-remind-shadow-peek {
+  0%, 40%, 100% { transform: translateX(0) scale(1, 1); opacity: 1; }
+  10.4%, 30.4% { transform: translateX(3px) scale(0.88, 0.88); opacity: 0.76; }
+}
+@keyframes agent-shadow-settle {
+  0%, 100% { transform: scale(1, 1); opacity: 1; }
+  40%, 72% { transform: scale(1.14, 1.08); opacity: 1; }
+}
+.agent-mascot.is-loop-idle { --shadow-animation: agent-shadow-idle var(--agent-idle-ms) ease-in-out var(--agent-phase) infinite; }
+.agent-mascot.is-loop-working { --shadow-animation: agent-shadow-work var(--agent-work-ms) ease-in-out var(--agent-phase) infinite; }
+.agent-mascot.has-action.is-action-started { --shadow-animation: agent-shadow-work var(--agent-shot-ms) var(--ease-apple-spring) 1 both; }
+.agent-mascot.has-action.is-action-approved,
+.agent-mascot.has-action.is-action-join { --shadow-animation: agent-shadow-hop var(--agent-shot-ms) var(--ease-apple-pop) 1 both; }
+.agent-mascot.has-action.is-action-attention { --shadow-animation: agent-shadow-peek var(--agent-shot-ms) var(--ease-apple-spring) 1 both; }
+.agent-mascot.is-loop-attention { --shadow-animation: agent-remind-shadow-peek var(--agent-remind-ms) var(--ease-apple-spring) var(--agent-remind-phase) infinite; }
+.agent-mascot.has-action.is-action-sleeping,
+.agent-mascot.has-action.is-action-downcast { --shadow-animation: agent-shadow-settle var(--agent-shot-ms) ease-in-out 1 both; }
+
+/* Antigravity: weightless arch levitation, zero-G propulsion, and color-aura drift. */
+@keyframes agent-idle-antigravity-body {
+  0%, 100% { transform: translateY(0) rotate(0deg) scale(1, 1); }
+  28% { transform: translateY(-4.5px) rotate(-3deg) scale(.99, 1.02); }
+  56% { transform: translateY(-1px) rotate(1.5deg) scale(1.01, .99); }
+  80% { transform: translateY(-5px) rotate(4deg) scale(.985, 1.025); }
+}
+@keyframes agent-work-antigravity-body {
+  0%, 100% { transform: none; }
+  16%, 56% { transform: translateY(-6px) rotate(6deg) scale(.96, 1.06); }
+  34%, 74% { transform: translateY(3.5px) rotate(-4deg) scale(1.05, .94); }
+  88% { transform: translateY(-2px) rotate(2deg); }
+}
+@keyframes agent-shot-antigravity-attention-body {
+  0%, 100% { transform: none; }
+  14% { transform: translateY(4px) scale(1.08, .92); }
+  30%, 74% { transform: translate(5px, -8px) rotate(12deg) scale(.96, 1.06); }
+  88% { transform: translateY(1px) rotate(-3deg); }
+}
+@keyframes agent-remind-antigravity-body {
+  0%, 40%, 100% { transform: none; }
+  5.6% { transform: translateY(4px) scale(1.08, .92); }
+  12%, 29.6% { transform: translate(5px, -8px) rotate(12deg) scale(.96, 1.06); }
+  35.2% { transform: translateY(1px) rotate(-3deg); }
+}
+@keyframes agent-shot-antigravity-approved-body {
+  0%, 100% { transform: none; }
+  16% { transform: translateY(7px) scale(1.14, .84); }
+  38% { transform: translateY(-22px) rotate(-4deg) scale(.91, 1.13); }
+  54% { transform: translateY(-19px) rotate(4deg) scale(.95, 1.07); }
+  76% { transform: translateY(4px) scale(1.09, .9); }
+  88% { transform: translateY(-2px) scale(.99, 1.02); }
+}
+@keyframes agent-shot-antigravity-denied-body {
+  0%, 100% { transform: none; }
+  14% { transform: translateY(2px) scale(1.06, .93); }
+  28%, 54% { transform: translateX(-7px) rotate(-14deg); }
+  41%, 67% { transform: translateX(7px) rotate(14deg); }
+  82% { transform: translateY(2px) scale(.96, 1.02); }
+}
+@keyframes agent-shot-antigravity-concerned-body {
+  0%, 100% { transform: none; }
+  22% { transform: translateY(-2px) rotate(-9deg); }
+  48% { transform: translateY(1px) rotate(9deg); }
+  74% { transform: rotate(-4deg); }
+}
+@keyframes agent-shot-antigravity-downcast-body {
+  0%, 100% { transform: none; }
+  32%, 72% { transform: translateY(8px) rotate(-7deg) scale(1.04, .92); }
+}
+@keyframes agent-shot-antigravity-turnEnded-body {
+  0%, 100% { transform: none; }
+  34% { transform: translateY(5px) scale(1.04, .94); }
+  70% { transform: translateY(-2.5px) scale(.985, 1.02); }
+}
+@keyframes agent-shot-antigravity-join-body {
+  0%, 100% { transform: none; }
+  24% { transform: translateY(-10px) rotate(7deg) scale(.95, 1.07); }
+  56% { transform: translateY(2px) rotate(-3deg) scale(1.03, .97); }
+}
+@keyframes agent-shot-antigravity-leave-body {
+  0%, 100% { transform: none; }
+  32%, 68% { transform: translate(-9px, -6px) rotate(-10deg) scale(.9); }
+}
+@keyframes agent-shot-antigravity-sleeping-body {
+  0%, 100% { transform: none; }
+  46%, 74% { transform: translateY(9px) rotate(5deg) scale(1.06, .86); }
+}
+@keyframes agent-antigravity-arch-breathe {
+  0%, 100% { transform: scale(1, 1); }
+  50% { transform: scale(.97, 1.04); }
+}
+@keyframes agent-antigravity-aura-drift {
+  0%, 100% { transform: translate(0, 0) rotate(0deg); }
+  33% { transform: translate(10px, -8px) rotate(10deg); }
+  66% { transform: translate(-10px, 8px) rotate(-10deg); }
+}
+.antigravity.is-loop-idle { --body-animation: agent-idle-antigravity-body var(--agent-idle-ms) ease-in-out var(--agent-phase) infinite; }
+.antigravity.is-loop-working { --body-animation: agent-work-antigravity-body var(--agent-work-ms) ease-in-out var(--agent-phase) infinite; }
+.antigravity.has-action.is-action-started { --body-animation: agent-work-antigravity-body var(--agent-shot-ms) var(--ease-apple-spring) 1 both; }
+.antigravity.is-loop-attention { --body-animation: agent-remind-antigravity-body var(--agent-remind-ms) var(--ease-apple-spring) var(--agent-remind-phase) infinite; }
+.antigravity.has-action.is-action-attention { --body-animation: agent-shot-antigravity-attention-body var(--agent-shot-ms) var(--ease-apple-pop) 1 both; }
+.antigravity.has-action.is-action-approved { --body-animation: agent-shot-antigravity-approved-body var(--agent-shot-ms) var(--ease-apple-pop) 1 both; }
+.antigravity.has-action.is-action-denied { --body-animation: agent-shot-antigravity-denied-body var(--agent-shot-ms) var(--ease-apple-spring) 1 both; }
+.antigravity.has-action.is-action-concerned { --body-animation: agent-shot-antigravity-concerned-body var(--agent-shot-ms) ease-in-out 1 both; }
+.antigravity.has-action.is-action-downcast { --body-animation: agent-shot-antigravity-downcast-body var(--agent-shot-ms) ease-in-out 1 both; }
+.antigravity.has-action.is-action-turnEnded { --body-animation: agent-shot-antigravity-turnEnded-body var(--agent-shot-ms) var(--ease-apple-spring) 1 both; }
+.antigravity.has-action.is-action-join { --body-animation: agent-shot-antigravity-join-body var(--agent-shot-ms) var(--ease-apple-pop) 1 both; }
+.antigravity.has-action.is-action-leave { --body-animation: agent-shot-antigravity-leave-body var(--agent-shot-ms) ease-in-out 1 both; }
+.antigravity.has-action.is-action-sleeping { --body-animation: agent-shot-antigravity-sleeping-body var(--agent-shot-ms) ease-in-out 1 both; }
+.antigravity.is-loop-working [data-part="arch"] { --part-animation: agent-antigravity-arch-breathe var(--agent-work-ms) ease-in-out var(--agent-phase) infinite; }
+.antigravity.has-action.is-action-approved [data-part="arch"],
+.antigravity.has-action.is-action-attention [data-part="arch"] { --part-animation: agent-antigravity-arch-breathe var(--agent-shot-ms) var(--ease-apple-pop) 1 both; }
+.antigravity.is-loop-idle [data-part="aura"] { --part-animation: agent-antigravity-aura-drift var(--agent-idle-ms) ease-in-out var(--agent-phase) infinite; }
+.antigravity.is-loop-working [data-part="aura"] { --part-animation: agent-antigravity-aura-drift var(--agent-work-ms) ease-in-out var(--agent-phase) infinite; }
+.antigravity.has-action.is-action-approved [data-part="aura"] { --part-animation: agent-antigravity-aura-drift var(--agent-shot-ms) ease-in-out 1 both; }

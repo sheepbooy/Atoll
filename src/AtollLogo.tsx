@@ -32,12 +32,15 @@ export type AtollReaction =
   | "spit";
 
 /** idle 时随机插入的一次性微动作（叠加在浮空之上）。 */
-export type AtollMicroMotion = "yawn" | "stretch" | "look" | "hop";
+export type AtollMicroMotion = "yawn" | "stretch" | "look" | "hop" | "wiggle" | "peek";
 
-export const ATOLL_MICRO_MOTIONS: AtollMicroMotion[] = ["yawn", "stretch", "look", "hop"];
+export const ATOLL_MICRO_MOTIONS: AtollMicroMotion[] = ["yawn", "stretch", "look", "hop", "wiggle", "peek"];
 
 /** 微动作持续时长（与 CSS is-micro-* 动画长度保持一致）。 */
 export const ATOLL_MICRO_MS = 1800;
+
+/** 点击 poke 互动弹跳持续时长（与 CSS is-poked 动画长度保持一致）。 */
+export const ATOLL_POKE_MS = 520;
 
 const IDLE_PALETTE = { body: "#38BDD8", top: "#5FD8EC" };
 const DEAD_PALETTE = { body: "#6E8A94", top: "#8AA4AE" };
@@ -74,6 +77,8 @@ interface AtollLogoProps {
   stashLevel?: number;
   /** 文件拖拽悬停在岛上时的张嘴待喂状态。 */
   mouthOpen?: boolean;
+  /** 开启轻量点击果冻 poke 互动（不阻止事件冒泡）。 */
+  interactive?: boolean;
 }
 
 type EyeVariant = "normal" | "closed" | "happy" | "wide" | "dead";
@@ -145,44 +150,48 @@ interface MascotBodyProps {
 function MascotBody({ baseVariant, altVariants, blinking, eyeOffsetX }: MascotBodyProps) {
   const blinkable = baseVariant === "normal" || baseVariant === "wide";
   return (
-    <g className="atoll-body-group">
-      <g className="pal-color">
-        <rect x={BX} y={BY} width={BW} height={BH} fill={IDLE_PALETTE.body} />
-        <rect x={BX} y={BY} width={BW} height={BTOP} fill={IDLE_PALETTE.top} />
-        <ellipse className="atoll-belly-bump" cx="32" cy={BY + BH - 1} rx="19" ry="9" fill={IDLE_PALETTE.body} shapeRendering="auto" />
-      </g>
-      <g className="pal-gray">
-        <rect x={BX} y={BY} width={BW} height={BH} fill={DEAD_PALETTE.body} />
-        <rect x={BX} y={BY} width={BW} height={BTOP} fill={DEAD_PALETTE.top} />
-        <ellipse className="atoll-belly-bump" cx="32" cy={BY + BH - 1} rx="19" ry="9" fill={DEAD_PALETTE.body} shapeRendering="auto" />
-      </g>
-      <g className="atoll-blush">
-        <ellipse cx="17" cy="34" rx="4" ry="2" fill="#ffb4b4" shapeRendering="auto" />
-        <ellipse cx="47" cy="34" rx="4" ry="2" fill="#ffb4b4" shapeRendering="auto" />
-      </g>
-      <g className="atoll-eyes atoll-eyes-base">
-        <g className="atoll-eye-scan">
-          <EyeSet variant={baseVariant} blinking={blinking && blinkable} offsetX={eyeOffsetX} />
+    <g className="atoll-feed-pose">
+      <g className="atoll-body-group">
+        <g className="pal-color">
+          <rect x={BX} y={BY} width={BW} height={BH} fill={IDLE_PALETTE.body} />
+          <rect x={BX} y={BY} width={BW} height={BTOP} fill={IDLE_PALETTE.top} />
+          <ellipse className="atoll-belly-bump" cx="32" cy={BY + BH - 1} rx="19" ry="9" fill={IDLE_PALETTE.body} shapeRendering="auto" />
         </g>
-      </g>
-      {altVariants.map((variant) => (
-        <g key={variant} className={`atoll-eyes atoll-eyes-alt atoll-eyes-${variant}`}>
-          <EyeSet variant={variant} blinking={false} offsetX={eyeOffsetX} />
+        <g className="pal-gray">
+          <rect x={BX} y={BY} width={BW} height={BH} fill={DEAD_PALETTE.body} />
+          <rect x={BX} y={BY} width={BW} height={BTOP} fill={DEAD_PALETTE.top} />
+          <ellipse className="atoll-belly-bump" cx="32" cy={BY + BH - 1} rx="19" ry="9" fill={DEAD_PALETTE.body} shapeRendering="auto" />
         </g>
-      ))}
-      <g className="atoll-mouth">
-        <ellipse cx="32" cy="35.5" rx="5" ry="4.5" fill="#15323c" shapeRendering="auto" />
-        <ellipse cx="32" cy="37" rx="3" ry="2" fill="#c46a6a" shapeRendering="auto" />
-      </g>
-      {/* 像素形象的嘴不参与任何表演（情绪由眼睛承担）；
-          待喂兴奋：头侧两粒像素闪块（张嘴待喂时阶跃闪烁） */}
-      <g className="atoll-eager">
-        <rect className="atoll-eager-spark e1" x="11" y="13" width="2.4" height="2.4" fill="#FFD24A" shapeRendering="auto" />
-        <rect className="atoll-eager-spark e2" x="51" y="11" width="2" height="2" fill="#9BF0C0" shapeRendering="auto" />
-      </g>
-      <g className="atoll-cheeks">
-        <ellipse className="atoll-cheek atoll-cheek-l" cx="9" cy="35" rx="4.5" ry="5" fill={IDLE_PALETTE.body} shapeRendering="auto" />
-        <ellipse className="atoll-cheek atoll-cheek-r" cx="55" cy="35" rx="4.5" ry="5" fill={IDLE_PALETTE.body} shapeRendering="auto" />
+        <g className="atoll-blush">
+          <ellipse cx="17" cy="34" rx="4" ry="2" fill="#ffb4b4" shapeRendering="auto" />
+          <ellipse cx="47" cy="34" rx="4" ry="2" fill="#ffb4b4" shapeRendering="auto" />
+        </g>
+        <g className="atoll-eye-track">
+          <g className="atoll-eyes atoll-eyes-base">
+            <g className="atoll-eye-scan">
+              <EyeSet variant={baseVariant} blinking={blinking && blinkable} offsetX={eyeOffsetX} />
+            </g>
+          </g>
+          {altVariants.map((variant) => (
+            <g key={variant} className={`atoll-eyes atoll-eyes-alt atoll-eyes-${variant}`}>
+              <EyeSet variant={variant} blinking={false} offsetX={eyeOffsetX} />
+            </g>
+          ))}
+        </g>
+        <g className="atoll-mouth">
+          <ellipse cx="32" cy="35.5" rx="5" ry="4.5" fill="#15323c" shapeRendering="auto" />
+          <ellipse cx="32" cy="37" rx="3" ry="2" fill="#c46a6a" shapeRendering="auto" />
+        </g>
+        {/* 像素形象的嘴不参与任何表演（情绪由眼睛承担）；
+            待喂兴奋：头侧两粒像素闪块（张嘴待喂时阶跃闪烁） */}
+        <g className="atoll-eager">
+          <rect className="atoll-eager-spark e1" x="11" y="13" width="2.4" height="2.4" fill="#FFD24A" shapeRendering="auto" />
+          <rect className="atoll-eager-spark e2" x="51" y="11" width="2" height="2" fill="#9BF0C0" shapeRendering="auto" />
+        </g>
+        <g className="atoll-cheeks">
+          <ellipse className="atoll-cheek atoll-cheek-l" cx="9" cy="35" rx="4.5" ry="5" fill={IDLE_PALETTE.body} shapeRendering="auto" />
+          <ellipse className="atoll-cheek atoll-cheek-r" cx="55" cy="35" rx="4.5" ry="5" fill={IDLE_PALETTE.body} shapeRendering="auto" />
+        </g>
       </g>
     </g>
   );
@@ -210,9 +219,13 @@ export function AtollLogo({
   microMotion = null,
   stashLevel = 0,
   mouthOpen = false,
+  interactive = false,
 }: AtollLogoProps) {
   const [playAct, setPlayAct] = useState<AtollActivity | null>(null);
   const [blinking, setBlinking] = useState(false);
+  const [poked, setPoked] = useState(false);
+  const [pokeKey, setPokeKey] = useState(0);
+  const pokeTimerRef = useRef<number | null>(null);
   const reducedMotion = useReducedMotion();
   const logoRef = useRef<HTMLSpanElement>(null);
   const restartedReactionRef = useRef<string | null>(null);
@@ -309,7 +322,7 @@ export function AtollLogo({
     };
   }, [renderAct, motionPaused, reducedMotion]);
 
-  // 微动作：idle 循环中每 20–45s 随机插入一个一次性小动作（不连续重复）。
+  // 微动作：idle 循环中每 12–28s 随机插入一个一次性小动作（不连续重复）。
   useEffect(() => {
     if (microMotion !== null) return;
     if (motionPaused || reducedMotion || renderAct !== "idle" || phase !== "loop") {
@@ -331,7 +344,7 @@ export function AtollLogo({
           setMicro(null);
           play(next);
         }, ATOLL_MICRO_MS);
-      }, 20000 + Math.random() * 25000);
+      }, 12000 + Math.random() * 16000);
     };
     play(null);
     return () => {
@@ -380,6 +393,47 @@ export function AtollLogo({
     }
   }, [reactionActive, reaction, reactionKey, motionPaused, reducedMotion]);
 
+  // 点击 poke 互动：状态/降级变更时立即清理，卸载时清理定时器。
+  useEffect(() => {
+    if (!interactive || motionPaused || reducedMotion || renderAct === "dead" || reactionActive !== null) {
+      if (pokeTimerRef.current !== null) {
+        window.clearTimeout(pokeTimerRef.current);
+        pokeTimerRef.current = null;
+      }
+      setPoked(false);
+    }
+  }, [interactive, motionPaused, reducedMotion, renderAct, reactionActive]);
+
+  useEffect(() => {
+    return () => {
+      if (pokeTimerRef.current !== null) {
+        window.clearTimeout(pokeTimerRef.current);
+        pokeTimerRef.current = null;
+      }
+    };
+  }, []);
+
+  useLayoutEffect(() => {
+    if (!poked || pokeKey === 0 || motionPaused || reducedMotion) return;
+    for (const animation of logoRef.current?.getAnimations?.({ subtree: true }) ?? []) {
+      const name = (animation as CSSAnimation).animationName ?? "";
+      if (name.startsWith("atoll-poke-")) animation.currentTime = 0;
+    }
+  }, [poked, pokeKey, motionPaused, reducedMotion]);
+
+  const handlePoke = () => {
+    if (!interactive || motionPaused || reducedMotion || renderAct === "dead" || reactionActive !== null) return;
+    if (pokeTimerRef.current !== null) {
+      window.clearTimeout(pokeTimerRef.current);
+    }
+    setPoked(true);
+    setPokeKey((k) => k + 1);
+    pokeTimerRef.current = window.setTimeout(() => {
+      pokeTimerRef.current = null;
+      setPoked(false);
+    }, ATOLL_POKE_MS);
+  };
+
   const eyes = ACTIVITY_EYES[renderAct];
   const activeMicro = microMotion ?? micro;
   const showBlinking = blinking && renderAct !== "napping";
@@ -402,8 +456,9 @@ export function AtollLogo({
   return (
     <span
       ref={logoRef}
-      className={`atoll-logo${motionPaused ? " is-motion-paused" : ""} is-${renderAct} is-phase-${phase}${blinking ? " is-blinking" : ""}${activeMicro ? ` is-micro-${activeMicro}` : ""}${reactionActive ? ` is-reaction-${reactionActive}` : ""}${stashLevel > 0 ? ` is-stash-${Math.min(Math.round(stashLevel), 3)}` : ""}${mouthOpen ? " is-mouth-open" : ""}${className ? ` ${className}` : ""}`}
+      className={`atoll-logo${interactive ? " is-interactive" : ""}${poked ? " is-poked" : ""}${motionPaused ? " is-motion-paused" : ""} is-${renderAct} is-phase-${phase}${blinking ? " is-blinking" : ""}${activeMicro ? ` is-micro-${activeMicro}` : ""}${reactionActive ? ` is-reaction-${reactionActive}` : ""}${stashLevel > 0 ? ` is-stash-${Math.min(Math.round(stashLevel), 3)}` : ""}${mouthOpen ? " is-mouth-open" : ""}${className ? ` ${className}` : ""}`}
       style={wrapperStyle}
+      onClick={interactive ? handlePoke : undefined}
       aria-hidden="true"
     >
       <svg
@@ -421,6 +476,7 @@ export function AtollLogo({
             <stop offset="1" stopColor="#FFF7D6" stopOpacity="0.9" />
           </linearGradient>
         </defs>
+        <g className="atoll-interact-layer">
         <g className="atoll-stage">
           {/* ── props behind body ── */}
           {renderAct === "idea" && (
@@ -731,6 +787,7 @@ export function AtollLogo({
               <path className="atoll-eat-smile-spark p2" d={SPARK_D} fill="#9BF0C0" />
             </g>
           )}
+        </g>
         </g>
       </svg>
     </span>

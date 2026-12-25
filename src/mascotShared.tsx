@@ -15,7 +15,7 @@ export const MASCOT_ASPECT = MASCOT_VIEWBOX.w / MASCOT_VIEWBOX.h;
 export const MASCOT_VIEWBOX_ATTR = `${MASCOT_VIEWBOX.x} ${MASCOT_VIEWBOX.y} ${MASCOT_VIEWBOX.w} ${MASCOT_VIEWBOX.h}`;
 
 /** Small brand marks use the slot for their silhouette, without decorative padding. */
-export function brandMascotViewBox(size: number | undefined, character: "codex" | "cursor" | "gemini" | "opencode" | "zcode" | "dsh" | "pi") {
+export function brandMascotViewBox(size: number | undefined, character: "codex" | "cursor" | "gemini" | "antigravity" | "opencode" | "zcode" | "dsh" | "pi") {
   if (size === undefined || size >= 40) return MASCOT_VIEWBOX_ATTR;
   const compact = character === "codex" ? [13,-2,86,86] : character === "cursor" ? [14,-5,84,84] : [18,1,76,76];
   // Restore decorative room progressively so a 21–36px avatar never shrinks below its 20px version.
@@ -103,7 +103,8 @@ export function useMascotBlink(animated: boolean, mood: ClawdMood): boolean {
 export function MascotShadow({ className }: { className: string }) {
   return (
     <ellipse
-      className={className}
+      data-part="shadow"
+      className={`mascot-shadow ${className}`}
       cx={MASCOT_SHADOW.cx}
       cy={MASCOT_SHADOW.cy}
       rx={MASCOT_SHADOW.rx}

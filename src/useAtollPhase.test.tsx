@@ -4,8 +4,8 @@ import type { AtollActivity } from "./AtollLogo";
 import { ATOLL_ENTER_MS, ATOLL_EXIT_MS } from "./atollTransitions";
 import { useAtollPhase } from "./useAtollPhase";
 
-function PhaseProbe({ targetAct }: { targetAct: AtollActivity }) {
-  const { renderAct, phase } = useAtollPhase(targetAct);
+function PhaseProbe({ targetAct, motionPaused }: { targetAct: AtollActivity; motionPaused?: boolean }) {
+  const { renderAct, phase } = useAtollPhase(targetAct, motionPaused);
   return (
     <div
       data-testid="phase"
@@ -59,5 +59,11 @@ describe("useAtollPhase", () => {
       vi.advanceTimersByTime(ATOLL_ENTER_MS);
     });
     expect(currentPhase()).toEqual({ renderAct: "idea", phase: "loop" });
+  });
+
+  it("starts directly in loop phase when mounted with motionPaused", () => {
+    render(<PhaseProbe targetAct="coffee" motionPaused />);
+
+    expect(currentPhase()).toEqual({ renderAct: "coffee", phase: "loop" });
   });
 });

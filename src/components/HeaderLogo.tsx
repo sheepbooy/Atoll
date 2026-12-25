@@ -26,6 +26,8 @@ export interface HeaderLogoProps {
   stashLevel?: number;
   /** 文件拖拽悬停时的张嘴待喂状态（仅 atoll 形象使用）。 */
   mouthOpen?: boolean;
+  /** 开启轻量点击果冻 poke 互动（仅 atoll 形象使用）。 */
+  interactive?: boolean;
 }
 
 export function HeaderLogo({
@@ -38,6 +40,7 @@ export function HeaderLogo({
   reactionKey = 0,
   stashLevel = 0,
   mouthOpen = false,
+  interactive = false,
 }: HeaderLogoProps) {
   if (display.kind === "agent") {
     return (
@@ -64,6 +67,7 @@ export function HeaderLogo({
       reactionKey={reactionKey}
       stashLevel={stashLevel}
       mouthOpen={mouthOpen}
+      interactive={interactive}
     />
   );
 }

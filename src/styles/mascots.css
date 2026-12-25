@@ -17,19 +17,119 @@
   transform-box: view-box;
   transform-origin: 50% 53.676%;
 }
+.agent-mascot [data-part="shadow"] {
+  --part-animation: var(--shadow-animation, none);
+  transform-box: fill-box;
+  transform-origin: center;
+}
 .agent-mascot.is-small [data-part="body"] { transform-origin: 50% 50%; }
 .agent-mascot .mascot-original { display: none; }
 .agent-mascot .mascot-articulated { display: inline; }
 .agent-mascot.has-action [data-part] { --part-animation: none; }
 .agent-mascot.has-action [data-part="body"] { --part-animation: var(--body-animation, none); }
+.agent-mascot.has-action [data-part="shadow"] { --part-animation: var(--shadow-animation, none); }
 .agent-mascot.is-small > svg > ellipse { display: none; }
 .agent-mascot .mascot-extras { pointer-events: none; }
 .agent-mascot.is-small .mascot-extras { display: none; }
-.agent-mascot .mascot-extras [class*="star"] { opacity: .7; }
-.agent-mascot .mascot-extras [class*="heart"] { opacity: .75; }
-.agent-mascot .mascot-extras [class*="z-"] { opacity: .6; }
-.agent-mascot .mascot-extras [class*="z-1"] { opacity: .4; }
-.agent-mascot .mascot-extras [class*="z-2"] { opacity: .2; }
+.agent-mascot .mascot-extras [class*="-bang"],
+.agent-mascot .mascot-extras [class*="-heart"],
+.agent-mascot .mascot-extras [class*="-star"],
+.agent-mascot .mascot-extras [class*="-z-"],
+.agent-mascot .mascot-extras [class*="-sweat"] {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+.agent-mascot .mascot-extras [class*="star"] {
+  opacity: .75;
+  animation: mascot-extra-star 2.2s ease-in-out infinite;
+}
+.agent-mascot .mascot-extras [class*="-star-1"] { animation-delay: 0.55s; }
+.agent-mascot .mascot-extras [class*="-star-2"] { animation-delay: 1.1s; }
+.agent-mascot .mascot-extras [class*="heart"] {
+  opacity: .85;
+  animation: mascot-extra-heart 2s ease-in-out infinite;
+}
+.agent-mascot .mascot-extras [class*="-bang"] {
+  animation: mascot-extra-bang 1.8s var(--ease-apple-pop) infinite;
+}
+.agent-mascot .mascot-extras [class*="-z-"] {
+  opacity: 0;
+  animation: mascot-extra-zzz 2.8s ease-in-out infinite;
+}
+.agent-mascot .mascot-extras [class*="-z-1"] { animation-delay: 0.6s; }
+.agent-mascot .mascot-extras [class*="-z-2"] { animation-delay: 1.2s; }
+.agent-mascot .mascot-extras [class*="-sweat"] {
+  animation: mascot-extra-sweat 2.1s ease-in infinite;
+}
+.agent-mascot.is-motion-disabled .mascot-extras *,
+.agent-mascot.is-static .mascot-extras * {
+  animation: none !important;
+  transform: none !important;
+}
+.agent-mascot.is-motion-disabled .mascot-extras [class*="-z-"],
+.agent-mascot.is-static .mascot-extras [class*="-z-"] { opacity: .6; }
+.agent-mascot.is-motion-disabled .mascot-extras [class*="-z-1"],
+.agent-mascot.is-static .mascot-extras [class*="-z-1"] { opacity: .4; }
+.agent-mascot.is-motion-disabled .mascot-extras [class*="-z-2"],
+.agent-mascot.is-static .mascot-extras [class*="-z-2"] { opacity: .2; }
+
+@keyframes mascot-extra-bang {
+  0%, 55%, 100% { transform: translateY(0) scale(1); }
+  12% { transform: translateY(-4px) scale(1.16); }
+  26% { transform: translateY(0) scale(0.96); }
+  38% { transform: translateY(-2px) scale(1.06); }
+}
+
+@keyframes mascot-extra-heart {
+  0%, 100% { transform: translateY(0) scale(0.95); opacity: 0.78; }
+  35% { transform: translateY(-4px) scale(1.14); opacity: 1; }
+  65% { transform: translateY(-2px) scale(1.02); opacity: 0.9; }
+}
+
+@keyframes mascot-extra-star {
+  0%, 100% { opacity: 0.4; transform: scale(0.75) rotate(0deg); }
+  50% { opacity: 1; transform: scale(1.18) rotate(35deg); }
+}
+
+@keyframes mascot-extra-zzz {
+  0% { opacity: 0; transform: translate(0, 4px) scale(0.8); }
+  22% { opacity: 0.9; }
+  75% { opacity: 0.55; }
+  100% { opacity: 0; transform: translate(10px, -14px) scale(1.15); }
+}
+
+@keyframes mascot-extra-sweat {
+  0%, 18% { opacity: 0.5; transform: translateY(-2px) scale(0.75); }
+  52% { opacity: 1; transform: translateY(2px) scale(1.08); }
+  88% { opacity: 0.85; transform: translateY(10px) scale(0.95); }
+  100% { opacity: 0; transform: translateY(13px) scale(0.7); }
+}
+
+/* Tactile hover & press micro-interactions (zero idle cost). */
+.session-item .session-clawd .agent-mascot,
+.agent-tab .agent-mascot,
+.subagent-chip .agent-mascot,
+.subagent-list-item .agent-mascot,
+.compact-session-dot .agent-mascot {
+  transition: transform 260ms var(--ease-apple-pop);
+}
+
+.session-item:hover .session-clawd .agent-mascot:not(.is-dead):not(.is-motion-disabled),
+.session-item.is-hovered .session-clawd .agent-mascot:not(.is-dead):not(.is-motion-disabled),
+.agent-tab:hover .agent-mascot:not(.is-dead):not(.is-motion-disabled),
+.subagent-chip:hover .agent-mascot:not(.is-dead):not(.is-motion-disabled),
+.subagent-list-item:hover .agent-mascot:not(.is-dead):not(.is-motion-disabled),
+.compact-session-dot:hover .agent-mascot:not(.is-dead):not(.is-motion-disabled) {
+  transform: translateY(-2px) scale(1.08) rotate(-3deg);
+}
+
+.session-item:active .session-clawd .agent-mascot:not(.is-dead):not(.is-motion-disabled),
+.agent-tab:not(.is-static):active .agent-mascot:not(.is-dead):not(.is-motion-disabled),
+.subagent-chip:active .agent-mascot:not(.is-dead):not(.is-motion-disabled),
+.subagent-list-item:active .agent-mascot:not(.is-dead):not(.is-motion-disabled),
+.compact-session-dot:active .agent-mascot:not(.is-dead):not(.is-motion-disabled) {
+  transform: translateY(0.5px) scale(0.93);
+}
 .clawd-claw-left { transform-origin: right center !important; }
 .clawd-claw-right { transform-origin: left center !important; }
 .clawd-leg { transform-origin: center top !important; }
@@ -38,11 +138,7 @@
 .cursor-mascot-outline path { fill: none; stroke: var(--cursor-outline, #f4f0e8); }
 .zcode-ink { opacity: 0; }
 
-.agent-slot .clawd,
-.agent-slot .codex,
-.agent-slot .cursor-mascot,
-.agent-slot .zcode,
-.agent-slot .dsh {
+.agent-slot .agent-mascot {
   width: 21px;
   height: 18px;
   transition:
@@ -50,11 +146,7 @@
     height var(--duration-expand) var(--ease-window);
 }
 
-.is-expanded .agent-slot .clawd,
-.is-expanded .agent-slot .codex,
-.is-expanded .agent-slot .cursor-mascot,
-.is-expanded .agent-slot .zcode,
-.is-expanded .agent-slot .dsh {
+.is-expanded .agent-slot .agent-mascot {
   width: 40px;
   height: 35px;
 }
@@ -84,10 +176,7 @@
   margin-left: 0;
 }
 
-.clawd-stack-item .clawd,
-.clawd-stack-item .codex,
-.clawd-stack-item .cursor-mascot,
-.clawd-stack-item .dsh {
+.clawd-stack-item .agent-mascot {
   width: 20px;
   height: 18px;
 }
@@ -117,10 +206,7 @@
   overflow: visible;
 }
 
-.session-clawd .clawd,
-.session-clawd .codex,
-.session-clawd .cursor-mascot,
-.session-clawd .dsh {
+.session-clawd .agent-mascot {
   width: 34px;
   height: 30px;
 }

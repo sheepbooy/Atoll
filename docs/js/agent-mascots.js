@@ -15,6 +15,10 @@
       type: "gemini",
       mood: "calm",
     },
+    antigravity: {
+      type: "antigravity",
+      mood: "calm",
+    },
     cursor: {
       type: "cursor",
       mood: "calm",
@@ -127,12 +131,24 @@
   const ZCODE_Z_PATH = "M5.2 5.8H18.8V8L9.2 16H18.8V18.2H5.2V16L14.8 8H5.2Z";
   const GEMINI_SPARK_PATH =
     "M11.04 19.32Q12 21.51 12 24q0-2.49.93-4.68.96-2.19 2.58-3.81t3.81-2.55Q21.51 12 24 12q-2.49 0-4.68-.93a12.3 12.3 0 0 1-3.81-2.58 12.3 12.3 0 0 1-2.58-3.81Q12 2.49 12 0q0 2.49-.96 4.68-.93 2.19-2.55 3.81a12.3 12.3 0 0 1-3.81 2.58Q2.49 12 0 12q2.49 0 4.68.96 2.19.93 3.81 2.55t2.55 3.81";
+  const ANTIGRAVITY_ARCH_PATH =
+    "M144.248 149.062C151.748 154.688 162.998 150.938 152.685 140.625C121.748 110.625 128.31 28.125 89.8727 28.125C51.4352 28.125 57.9977 110.625 27.0602 140.625C15.8102 151.875 27.9977 154.688 35.4977 149.062C64.5602 129.375 62.6852 94.6875 89.8727 94.6875C117.06 94.6875 115.185 129.375 144.248 149.062Z";
+  const ANTIGRAVITY_BRAND_COLORS = {
+    blue: "#3186FF",
+    green: "#00B95C",
+    yellow: "#FFE432",
+    red: "#FC413D",
+  };
+  let geminiGradientSeq = 0;
+  let zcodeGradientSeq = 0;
+  let antigravityGradientSeq = 0;
 
   function renderGemini(mood) {
+    const gradientId = `gemini-spark-gradient-${++geminiGradientSeq}`;
     return `<span class="gemini is-${mood}" aria-hidden="true">
       <svg class="gemini-svg" viewBox="${VIEWBOX}" preserveAspectRatio="xMidYMid meet">
         <defs>
-          <linearGradient id="gemini-spark-gradient" x1="0" y1="0" x2="0.9" y2="1">
+          <linearGradient id="${gradientId}" x1="0" y1="0" x2="0.9" y2="1">
             <stop offset="0" stop-color="#4796E3"/>
             <stop offset="0.5" stop-color="#9177C7"/>
             <stop offset="1" stop-color="#CA6673"/>
@@ -140,8 +156,70 @@
         </defs>
         <ellipse class="gemini-shadow" cx="68" cy="92" rx="32" ry="4" fill="rgba(0,0,0,0.18)"/>
         <g class="gemini-body">
-          <g transform="translate(56 39) scale(3.15) translate(-12 -12)">
-            <path fill="url(#gemini-spark-gradient)" d="${GEMINI_SPARK_PATH}"/>
+          <g class="gemini-mark" transform="translate(56 39) scale(3.15) translate(-12 -12)">
+            <path fill="url(#${gradientId})" d="${GEMINI_SPARK_PATH}"/>
+          </g>
+        </g>
+      </svg>
+    </span>`;
+  }
+
+  function renderAntigravity(mood) {
+    const id = `antigravity-mark-${++antigravityGradientSeq}`;
+    const solidStops =
+      mood === "dead"
+        ? ["#8a8a8a", "#666666"]
+        : mood === "worried"
+          ? ["#7cb97c", "#5a8b5a"]
+          : mood === "sleeping"
+            ? ["#6f7f95", "#495a72"]
+            : null;
+    const defs = solidStops
+      ? `<linearGradient id="${id}-solid" gradientUnits="userSpaceOnUse" x1="24" y1="28" x2="156" y2="152">
+          <stop offset="0" stop-color="${solidStops[0]}"/>
+          <stop offset="1" stop-color="${solidStops[1]}"/>
+        </linearGradient>`
+      : `<clipPath id="${id}-clip">
+          <path d="${ANTIGRAVITY_ARCH_PATH}"/>
+        </clipPath>
+        <radialGradient id="${id}-green" gradientUnits="userSpaceOnUse" cx="42" cy="140" r="82">
+          <stop offset="0" stop-color="${ANTIGRAVITY_BRAND_COLORS.green}" stop-opacity="0.95"/>
+          <stop offset="0.6" stop-color="${ANTIGRAVITY_BRAND_COLORS.green}" stop-opacity="0.45"/>
+          <stop offset="1" stop-color="${ANTIGRAVITY_BRAND_COLORS.green}" stop-opacity="0"/>
+        </radialGradient>
+        <radialGradient id="${id}-yellow" gradientUnits="userSpaceOnUse" cx="124" cy="144" r="82">
+          <stop offset="0" stop-color="${ANTIGRAVITY_BRAND_COLORS.yellow}" stop-opacity="0.95"/>
+          <stop offset="0.6" stop-color="${ANTIGRAVITY_BRAND_COLORS.yellow}" stop-opacity="0.42"/>
+          <stop offset="1" stop-color="${ANTIGRAVITY_BRAND_COLORS.yellow}" stop-opacity="0"/>
+        </radialGradient>
+        <radialGradient id="${id}-red" gradientUnits="userSpaceOnUse" cx="132" cy="54" r="86">
+          <stop offset="0" stop-color="${ANTIGRAVITY_BRAND_COLORS.red}" stop-opacity="0.96"/>
+          <stop offset="0.58" stop-color="${ANTIGRAVITY_BRAND_COLORS.red}" stop-opacity="0.45"/>
+          <stop offset="1" stop-color="${ANTIGRAVITY_BRAND_COLORS.red}" stop-opacity="0"/>
+        </radialGradient>
+        <radialGradient id="${id}-blue" gradientUnits="userSpaceOnUse" cx="54" cy="52" r="76">
+          <stop offset="0" stop-color="${ANTIGRAVITY_BRAND_COLORS.blue}" stop-opacity="0.9"/>
+          <stop offset="0.65" stop-color="${ANTIGRAVITY_BRAND_COLORS.blue}" stop-opacity="0.35"/>
+          <stop offset="1" stop-color="${ANTIGRAVITY_BRAND_COLORS.blue}" stop-opacity="0"/>
+        </radialGradient>`;
+    const shape = solidStops
+      ? `<path fill="url(#${id}-solid)" d="${ANTIGRAVITY_ARCH_PATH}"/>`
+      : `<g clip-path="url(#${id}-clip)">
+          <path fill="${ANTIGRAVITY_BRAND_COLORS.blue}" d="${ANTIGRAVITY_ARCH_PATH}"/>
+          <g class="antigravity-aura">
+            <circle cx="42" cy="140" r="82" fill="url(#${id}-green)"/>
+            <circle cx="124" cy="144" r="82" fill="url(#${id}-yellow)"/>
+            <circle cx="132" cy="54" r="86" fill="url(#${id}-red)"/>
+            <circle cx="54" cy="52" r="76" fill="url(#${id}-blue)"/>
+          </g>
+        </g>`;
+    return `<span class="antigravity is-${mood}" aria-hidden="true">
+      <svg class="antigravity-svg" viewBox="${VIEWBOX}" preserveAspectRatio="xMidYMid meet">
+        <defs>${defs}</defs>
+        <ellipse class="antigravity-shadow" cx="68" cy="92" rx="32" ry="4" fill="rgba(0,0,0,0.18)"/>
+        <g class="antigravity-body">
+          <g class="antigravity-mark" transform="translate(56 39) scale(0.55) translate(-89.873 -90)">
+            ${shape}
           </g>
         </g>
       </svg>
@@ -149,18 +227,19 @@
   }
 
   function renderZcode(mood) {
+    const gradientId = `zcode-tile-gradient-${++zcodeGradientSeq}`;
     return `<span class="zcode is-${mood}" aria-hidden="true">
       <svg class="zcode-svg" viewBox="${VIEWBOX}" preserveAspectRatio="xMidYMid meet">
         <defs>
-          <linearGradient id="zcode-tile-gradient" x1="0" y1="0" x2="0.35" y2="1">
+          <linearGradient id="${gradientId}" x1="0" y1="0" x2="0.35" y2="1">
             <stop offset="0" stop-color="#58c7f5"/>
             <stop offset="1" stop-color="#1f8fd0"/>
           </linearGradient>
         </defs>
         <ellipse class="zcode-shadow" cx="68" cy="92" rx="32" ry="4" fill="rgba(0,0,0,0.18)"/>
         <g class="zcode-body">
-          <g transform="translate(56 39) scale(3.15) translate(-12 -12)">
-            <path fill="url(#zcode-tile-gradient)" d="${ZCODE_TILE_PATH}"/>
+          <g class="zcode-mark" transform="translate(56 39) scale(3.15) translate(-12 -12)">
+            <path fill="url(#${gradientId})" d="${ZCODE_TILE_PATH}"/>
             <path fill="#ffffff" transform="translate(2 0) skewX(-9.5)" d="${ZCODE_Z_PATH}"/>
           </g>
         </g>
@@ -233,6 +312,10 @@
 
     if (config.type === "gemini") {
       return renderGemini(mood);
+    }
+
+    if (config.type === "antigravity") {
+      return renderAntigravity(mood);
     }
 
     if (config.type === "opencode") {
