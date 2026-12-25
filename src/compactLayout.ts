@@ -1,4 +1,4 @@
-import type { NotchMetrics } from "./tauri";
+import type { NotchMetrics, WindowsPetSize } from "./tauri";
 import type { UsageDisplayMode } from "./displayPrefs";
 import type { SalaryCurrency } from "./salarySettings";
 import { formatCompactCost } from "./costFormat";
@@ -456,10 +456,24 @@ export function computeCollapsedWindowWidth(
   ).windowWidth;
 }
 
-/** Keep in sync with MICRO_WINDOW_WIDTH in src-tauri/src/state.rs. */
-export const MICRO_WINDOW_MIN_WIDTH = 72;
+/** Keep in sync with src-tauri/src/windows_pet.rs and src/tauri/island.ts. */
+const PET_CANVAS_SIZES: Record<WindowsPetSize, number> = {
+  small: 76,
+  medium: 96,
+  large: 120,
+};
 
-/** The Windows edge entry contains only the logo, status and action badges. */
-export function computeMicroWindowWidth(pendingCount: number, hasReminders = false): number {
-  return MICRO_WINDOW_MIN_WIDTH + (hasReminders ? 32 : 0) + (pendingCount > 99 ? 8 : 0);
+/** Keep in sync with MICRO_WINDOW_WIDTH / PET_SIZE_MEDIUM in src-tauri. */
+export const MICRO_WINDOW_MIN_WIDTH = PET_CANVAS_SIZES.medium;
+
+/** The Windows desktop pet uses a fixed square canvas so corner badges never
+ *  resize or jitter the mascot. */
+export function computeMicroWindowWidth(
+  petSize: WindowsPetSize | number = "medium",
+): number {
+  if (typeof petSize === "number") {
+    if (!Number.isFinite(petSize)) return PET_CANVAS_SIZES.medium;
+    return Math.min(PET_CANVAS_SIZES.large, Math.max(PET_CANVAS_SIZES.small, petSize));
+  }
+  return PET_CANVAS_SIZES[petSize] ?? PET_CANVAS_SIZES.medium;
 }

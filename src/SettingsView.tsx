@@ -171,7 +171,7 @@ export function SettingsView({
         <div className="settings-section">
           <span className="settings-section-label">{t("section.appearance")}</span>
           <SettingsNavCard
-            keywords="屏幕 显示器 高度 大小 尺寸 动效 省电 monitor display height size energy"
+            keywords="屏幕 显示器 高度 大小 尺寸 动效 省电 宠物 桌宠 吸附 重置 monitor display height size energy pet snap reset"
             title={t("pages.islandTitle")}
             desc={t("pages.islandDesc")}
             onClick={onOpenIsland}

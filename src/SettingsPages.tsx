@@ -12,6 +12,7 @@ import type {
   GlobalShortcutErrors,
   ShortcutAction,
   MonitorInfo,
+  WindowsPetSize,
 } from "./tauri";
 import { listMonitors } from "./tauri";
 import {
@@ -44,6 +45,13 @@ export function IslandSettingsView({
   showFoldedIslandSizeSetting,
   foldedIslandSize,
   onChangeFoldedIslandSize,
+  showFoldedIconLimit = true,
+  isWindowsPet = false,
+  windowsPetSize = "medium",
+  windowsPetSnapToEdge = true,
+  onChangePetSize,
+  onChangePetSnapToEdge,
+  onResetPetPosition,
   maxSubagentDisplay,
   onChangeMaxSubagentDisplay,
   showCompactIndicator,
@@ -60,6 +68,13 @@ export function IslandSettingsView({
   showFoldedIslandSizeSetting: boolean;
   foldedIslandSize: FoldedIslandSize;
   onChangeFoldedIslandSize: (small: boolean) => void;
+  showFoldedIconLimit?: boolean;
+  isWindowsPet?: boolean;
+  windowsPetSize?: WindowsPetSize;
+  windowsPetSnapToEdge?: boolean;
+  onChangePetSize?: (size: WindowsPetSize) => void;
+  onChangePetSnapToEdge?: (enabled: boolean) => void;
+  onResetPetPosition?: () => void;
   maxSubagentDisplay: number;
   onChangeMaxSubagentDisplay: (value: number) => void;
   showCompactIndicator: boolean;
@@ -70,6 +85,7 @@ export function IslandSettingsView({
 }) {
   const { t } = useTranslation("settings");
   const [monitors, setMonitors] = useState<MonitorInfo[]>([]);
+  const [petResetDone, setPetResetDone] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -169,6 +185,55 @@ export function IslandSettingsView({
               <span className="settings-card-desc">{t("display.monitorDesc")}</span>
             </div>
           ) : null}
+          {isWindowsPet ? (
+            <>
+              <div className="settings-card">
+                <div className="settings-card-head">
+                  <span className="settings-card-title">{t("display.petSizeLabel")}</span>
+                  <div className="settings-segmented" role="group" aria-label={t("display.petSizeLabel")}>
+                    {(["small", "medium", "large"] as WindowsPetSize[]).map((size) => (
+                      <button
+                        key={size}
+                        type="button"
+                        className={`settings-segment${windowsPetSize === size ? " is-active" : ""}`}
+                        onClick={() => onChangePetSize?.(size)}
+                        data-no-drag
+                      >
+                        {t(`display.petSize_${size}`)}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <span className="settings-card-desc">{t("display.petSizeDesc")}</span>
+              </div>
+              <SettingsToggle
+                label={t("display.petSnapToEdgeLabel")}
+                desc={t("display.petSnapToEdgeDesc")}
+                checked={windowsPetSnapToEdge}
+                onChange={(checked) => onChangePetSnapToEdge?.(checked)}
+              />
+              <div className="settings-card">
+                <div className="settings-card-head">
+                  <span className="settings-card-title">{t("display.petResetPositionLabel")}</span>
+                  <button
+                    type="button"
+                    className="settings-button"
+                    onClick={() => {
+                      onResetPetPosition?.();
+                      setPetResetDone(true);
+                      window.setTimeout(() => setPetResetDone(false), 1800);
+                    }}
+                    data-no-drag
+                  >
+                    {petResetDone
+                      ? t("display.petResetPositionDone")
+                      : t("display.petResetPositionAction")}
+                  </button>
+                </div>
+                <span className="settings-card-desc">{t("display.petResetPositionDesc")}</span>
+              </div>
+            </>
+          ) : null}
           {showFoldedIslandSizeSetting ? (
             <SettingsToggle
               label={t("display.smallFoldedIslandLabel")}
@@ -177,18 +242,20 @@ export function IslandSettingsView({
               onChange={onChangeFoldedIslandSize}
             />
           ) : null}
-          <SettingsSlider
-            label={t("display.foldedIconLimitLabel")}
-            value={maxCompactIcons}
-            min={MIN_MAX_COMPACT_ICONS}
-            max={maxCompactIconLimit}
-            desc={
-              maxCompactIconLimit < ABSOLUTE_MAX_COMPACT_ICONS
-                ? t("display.foldedIconLimitDescLimited", { limit: maxCompactIconLimit })
-                : t("display.foldedIconLimitDescDefault")
-            }
-            onChange={onChangeMaxCompactIcons}
-          />
+          {showFoldedIconLimit ? (
+            <SettingsSlider
+              label={t("display.foldedIconLimitLabel")}
+              value={maxCompactIcons}
+              min={MIN_MAX_COMPACT_ICONS}
+              max={maxCompactIconLimit}
+              desc={
+                maxCompactIconLimit < ABSOLUTE_MAX_COMPACT_ICONS
+                  ? t("display.foldedIconLimitDescLimited", { limit: maxCompactIconLimit })
+                  : t("display.foldedIconLimitDescDefault")
+              }
+              onChange={onChangeMaxCompactIcons}
+            />
+          ) : null}
           <SettingsSlider
             label={t("display.subagentDisplayLimitLabel")}
             value={maxSubagentDisplay}

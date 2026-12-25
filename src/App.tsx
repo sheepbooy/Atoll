@@ -23,6 +23,13 @@ import {
 } from "react-i18next";
 import {
   getSnapshot,
+  getWindowsPetSettings,
+  setWindowsPetSize,
+  setWindowsPetSnapToEdge,
+  resetWindowsPetPosition,
+  setWindowsPetBadgeState,
+  onWindowsPetSettingsChanged,
+  WINDOWS_PET_SIZES,
   sendMediaCommand,
   getClipboardHistory,
   copyStagedPathsToClipboard,
@@ -39,6 +46,7 @@ import {
   type IslandSnapshot,
   type PermissionRequest,
   type TurnSummaryEvent,
+  type WindowsPetSize,
 } from "./tauri";
 import { manageAsyncUnlisten } from "./asyncUnlisten";
 import {
@@ -127,6 +135,7 @@ import { useNativePresentationSync } from "./hooks/useNativePresentationSync";
 import { deriveIslandChromeFlags } from "./islandChromeFlags";
 import { useAgentTheater } from "./hooks/useAgentTheater";
 import { IslandHeader } from "./components/IslandHeader";
+import { WindowsPetStage } from "./components/WindowsPetStage";
 import { ArtworkBackdrop } from "./components/ArtworkBackdrop";
 import { IslandPanelRouter } from "./components/IslandPanelRouter";
 
@@ -344,7 +353,9 @@ export function App() {
   const collapsedModeRef = useRef<"micro" | "compact" | "dormant">("compact");
   const collapsedWindowWidthRef = useRef(0);
   const compactLeftPaneWidthRef = useRef(0);
-  const microPresentationWidthRef = useRef(computeMicroWindowWidth(0));
+  const microPresentationWidthRef = useRef(computeMicroWindowWidth("medium"));
+  const [windowsPetSize, setWindowsPetSizeState] = useState<WindowsPetSize>("medium");
+  const [windowsPetSnapToEdge, setWindowsPetSnapToEdgeState] = useState(true);
 
   const {
     panelView,
@@ -448,6 +459,52 @@ export function App() {
   const { lyricsData, playbackPosition, lyricsEnabled, handleChangeLyricsEnabled } = useLyrics({
     positionEnabled: (phase === "expanded" && (mediaCardEnabled || supportsMicroIsland)) || (!notchMetrics.hasNotch && phase !== "expanded" && phase !== "opening" && phase !== "closing" && phase !== "micro"),
   });
+  useEffect(() => {
+    if (!supportsMicroIsland) return;
+    let cancelled = false;
+    getWindowsPetSettings()
+      .then((settings) => {
+        if (cancelled) return;
+        setWindowsPetSizeState(settings.size);
+        setWindowsPetSnapToEdgeState(settings.snapToEdge);
+      })
+      .catch(() => undefined);
+    const dispose = manageAsyncUnlisten(
+      onWindowsPetSettingsChanged((settings) => {
+        setWindowsPetSizeState(settings.size);
+        setWindowsPetSnapToEdgeState(settings.snapToEdge);
+      }),
+    );
+    return () => {
+      cancelled = true;
+      dispose();
+    };
+  }, [supportsMicroIsland]);
+  useEffect(() => {
+    if (!supportsMicroIsland) return;
+    void setWindowsPetBadgeState(hasReminders).catch(() => undefined);
+  }, [supportsMicroIsland, hasReminders]);
+  const handleChangePetSize = useCallback((size: WindowsPetSize) => {
+    setWindowsPetSizeState(size);
+    void setWindowsPetSize(size)
+      .then((settings) => {
+        setWindowsPetSizeState(settings.size);
+        setWindowsPetSnapToEdgeState(settings.snapToEdge);
+      })
+      .catch(() => undefined);
+  }, []);
+  const handleChangePetSnapToEdge = useCallback((enabled: boolean) => {
+    setWindowsPetSnapToEdgeState(enabled);
+    void setWindowsPetSnapToEdge(enabled)
+      .then((settings) => {
+        setWindowsPetSizeState(settings.size);
+        setWindowsPetSnapToEdgeState(settings.snapToEdge);
+      })
+      .catch(() => undefined);
+  }, []);
+  const handleResetPetPosition = useCallback(() => {
+    void resetWindowsPetPosition().catch(() => undefined);
+  }, []);
   fsmRef.current = {
     expandIsland,
     ensureExpandedSettingsPresentation,
@@ -696,7 +753,7 @@ export function App() {
   const logoStashLevel = stashBellyLevel(stagedCount);
   const { energyMode, energySaving, changeEnergyMode } = useEnergyMode({
     phase, requestId: snapshot.activeRequest?.id, pendingCount: snapshot.pendingCount,
-    busy: reminderAlertOpen || dragOverIsland || phase === "opening" || phase === "closing" || panelExiting || Boolean(stashReaction),
+    busy: reminderAlertOpen || dragOverIsland || phase === "opening" || phase === "closing" || panelExiting || Boolean(stashReaction) || (supportsMicroIsland && phase === "micro" && (sessions.length > 0 || snapshot.pendingCount > 0)),
   });
 
   const theater = useAgentTheater(snapshot.pendingCount > 0 || dragOverIsland || panelExiting || Boolean(stashReaction) || phase === "opening" || phase === "closing");
@@ -879,6 +936,7 @@ export function App() {
     onCompactCounterWidthChange,
   } = useCompactLayout({
     hasReminders,
+    windowsPetSize,
     notchMetrics,
     sessions,
     maxCompactIcons,
@@ -1363,12 +1421,13 @@ export function App() {
         data-contrast={reading.contrast || undefined}
         data-panel={panelView.kind}
         data-artwork={showArtworkBackdrop || undefined}
-        className={`island${supportsMicroIsland ? " is-windows-edge" : ""}${energySaving ? " is-energy-saving" : ""} is-${phase}${openingRevealReady ? " is-reveal-ready" : ""} ${isExpanded ? "is-expanded" : ""} ${isIdleExpanded ? "is-idle" : ""} ${isPlanExpanded ? "is-plan" : ""} ${isSettingsExpanded ? "is-settings" : ""} ${isMicro ? "is-micro" : ""} ${isDormant ? "is-dormant" : ""} ${snapshot.pendingCount > 0 ? "has-pending" : ""} ${logoStashLevel > 0 ? `is-stash-${Math.min(Math.round(logoStashLevel), 3)}` : ""} ${isExpandedChrome && panelView.kind !== "home" ? "is-subview" : ""} ${panelView.kind === "session" || panelView.kind === "subagent" || panelView.kind === "subagentList" ? "is-session-subview" : ""}${panelExiting ? " is-panel-exiting" : ""}`}
+        className={`island${supportsMicroIsland ? " is-windows-pet" : ""}${energySaving ? " is-energy-saving" : ""} is-${phase}${openingRevealReady ? " is-reveal-ready" : ""} ${isExpanded ? "is-expanded" : ""} ${isIdleExpanded ? "is-idle" : ""} ${isPlanExpanded ? "is-plan" : ""} ${isSettingsExpanded ? "is-settings" : ""} ${isMicro ? "is-micro" : ""} ${isDormant ? "is-dormant" : ""} ${snapshot.pendingCount > 0 ? "has-pending" : ""} ${logoStashLevel > 0 ? `is-stash-${Math.min(Math.round(logoStashLevel), 3)}` : ""} ${isExpandedChrome && panelView.kind !== "home" ? "is-subview" : ""} ${panelView.kind === "session" || panelView.kind === "subagent" || panelView.kind === "subagentList" ? "is-session-subview" : ""}${panelExiting ? " is-panel-exiting" : ""}`}
         style={{
           "--panel-glow": panelGlow,
           "--expanded-settings-height": `${fitPanelHeight(reading.height)}px`,
           "--art-opacity": reading.opacity / 100,
           "--art-blur": `${reading.blur * 3.7}px`,
+          ...(supportsMicroIsland ? { "--pet-size": `${WINDOWS_PET_SIZES[windowsPetSize]}px` } : {}),
         } as CSSProperties}
         aria-label={t("app.name")}
         tabIndex={0}
@@ -1388,6 +1447,34 @@ export function App() {
             artworkWashUrl={artworkWashUrl}
           />
         ) : null}
+        {supportsMicroIsland && isMicro ? (
+          <WindowsPetStage
+            t={t}
+            petSize={windowsPetSize}
+            atollActivity={atollActivity}
+            appLogoState={appLogoState}
+            online={snapshot.online}
+            pendingCount={snapshot.pendingCount}
+            sessionsCount={sessions.length}
+            hooksNeedAttention={hooksNeedAttention}
+            hookAttention={hookAttention}
+            updateAvailable={updateAvailable}
+            updateVersion={updateVersion}
+            idleIntervalMin={idleIntervalMin}
+            idleDurationMin={idleDurationMin}
+            logoReaction={logoReaction}
+            logoReactionKey={logoReactionKey}
+            logoStashLevel={logoStashLevel}
+            dragOverIsland={dragOverIsland}
+            motionPaused={isPresentationTransition}
+            reminders={reminders}
+            onOpenReminders={openReminders}
+            onOpenHooks={handleOpenHooks}
+            dragEnabled={!isPresentationTransition}
+            onDragActiveChange={setWindowDragActive}
+            atollIndicatorRef={atollIndicatorRef}
+          />
+        ) : (
         <IslandHeader
     openBoard={openBoard}
     reminders={reminders}
@@ -1402,9 +1489,9 @@ export function App() {
     theater={theater}
     isPresentationTransition={isPresentationTransition}
     isMicro={isMicro}
-    isWindowsEdge={supportsMicroIsland}
-    edgeDragEnabled={presentationReady}
-    onEdgeDragActiveChange={setWindowDragActive}
+    isWindowsPet={supportsMicroIsland}
+    petDragEnabled={presentationReady}
+    onPetDragActiveChange={setWindowDragActive}
     isDormant={isDormant}
     isSubview={isSubview}
     showPanelAgentTabs={showPanelAgentTabs}
@@ -1495,6 +1582,7 @@ export function App() {
     pendingCount={snapshot.pendingCount}
     sessionsCount={sessions.length}
         />
+        )}
 
         {(!isPresentationTransition || (phase === "opening" && openingRevealReady)) && panelView.kind !== "reminders" ? (
           <div
@@ -1605,6 +1693,11 @@ export function App() {
               maxCompactIconLimit={maxCompactIconLimit}
               setMaxCompactIcons={setMaxCompactIcons}
               supportsMicroIsland={supportsMicroIsland}
+              windowsPetSize={windowsPetSize}
+              windowsPetSnapToEdge={windowsPetSnapToEdge}
+              onChangePetSize={handleChangePetSize}
+              onChangePetSnapToEdge={handleChangePetSnapToEdge}
+              onResetPetPosition={handleResetPetPosition}
               foldedIslandSize={foldedIslandSize}
               handleChangeFoldedIslandSize={handleChangeFoldedIslandSize}
               compactIndicator={compactIndicator}
@@ -1672,7 +1765,7 @@ export function App() {
                   }}
                 />}
                 {supportsMicroIsland && lyricsEnabled && lyricsMatchTrack(lyricsData, nowPlayingTrack) && lyricsData!.lines.length > 0 && (
-                  <div className="windows-edge-lyrics">
+                  <div className="windows-pet-lyrics">
                     <LyricsMarquee lines={lyricsData!.lines} sample={playbackPosition} />
                   </div>
                 )}

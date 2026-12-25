@@ -15,24 +15,111 @@ export function usesMicroIslandSync(): boolean {
   return isWindowsTauriRuntime();
 }
 
-export interface WindowsEdgePosition {
-  ratio: number;
-  dragRatio: number;
+export type WindowsPetSize = "small" | "medium" | "large";
+
+export const WINDOWS_PET_SIZES: Record<WindowsPetSize, number> = {
+  small: 76,
+  medium: 96,
+  large: 120,
+};
+
+export interface WindowsPetPosition {
+  x: number;
+  y: number;
+}
+
+export interface WindowsPetSettings {
+  size: WindowsPetSize;
+  snapToEdge: boolean;
+  position: WindowsPetPosition | null;
+}
+
+export interface WindowsPetDragOrigin {
+  windowX: number;
+  windowY: number;
+  cursorX: number;
   cursorY: number;
+  expanded: boolean;
 }
 
-export function getWindowsEdgePosition(): Promise<WindowsEdgePosition> {
-  return invoke("get_windows_edge_position");
+const DEFAULT_WINDOWS_PET_SETTINGS: WindowsPetSettings = {
+  size: "medium",
+  snapToEdge: true,
+  position: null,
+};
+
+export async function getWindowsPetSettings(): Promise<WindowsPetSettings> {
+  if (!isTauriRuntime()) {
+    return DEFAULT_WINDOWS_PET_SETTINGS;
+  }
+  return invoke<WindowsPetSettings>("get_windows_pet_settings");
 }
 
-export function setWindowsEdgePosition(ratio: number, persist = true): Promise<number> {
-  return invoke("set_windows_edge_position", { ratio, persist });
+export async function setWindowsPetSize(size: WindowsPetSize): Promise<WindowsPetSettings> {
+  if (!isTauriRuntime()) {
+    return { ...DEFAULT_WINDOWS_PET_SETTINGS, size };
+  }
+  return invoke<WindowsPetSettings>("set_windows_pet_size", { size });
 }
 
-export function moveWindowsEdgeIsland(origin: WindowsEdgePosition, persist = false): Promise<number> {
-  return invoke("move_windows_edge_island", {
-    startRatio: origin.dragRatio, startCursorY: origin.cursorY, persist,
+export async function setWindowsPetSnapToEdge(enabled: boolean): Promise<WindowsPetSettings> {
+  if (!isTauriRuntime()) {
+    return { ...DEFAULT_WINDOWS_PET_SETTINGS, snapToEdge: enabled };
+  }
+  return invoke<WindowsPetSettings>("set_windows_pet_snap_to_edge", { enabled });
+}
+
+export async function resetWindowsPetPosition(): Promise<WindowsPetSettings> {
+  if (!isTauriRuntime()) {
+    return DEFAULT_WINDOWS_PET_SETTINGS;
+  }
+  return invoke<WindowsPetSettings>("reset_windows_pet_position");
+}
+
+export function getWindowsPetDragOrigin(): Promise<WindowsPetDragOrigin> {
+  return invoke<WindowsPetDragOrigin>("get_windows_pet_drag_origin");
+}
+
+export function moveWindowsPetWindow(
+  origin: WindowsPetDragOrigin,
+  persist = false,
+): Promise<WindowsPetPosition> {
+  return invoke<WindowsPetPosition>("move_windows_pet_window", {
+    origin,
+    persist,
   });
+}
+
+export async function setWindowsPetDragging(dragging: boolean): Promise<void> {
+  if (!isTauriRuntime()) {
+    return;
+  }
+  return invoke<void>("set_windows_pet_dragging", { dragging });
+}
+
+export async function setWindowsPetBadgeState(hasReminders: boolean): Promise<void> {
+  if (!isTauriRuntime()) {
+    return;
+  }
+  return invoke<void>("set_windows_pet_badge_state", { hasReminders });
+}
+
+export async function showWindowsPetContextMenu(): Promise<void> {
+  if (!isTauriRuntime()) {
+    return;
+  }
+  return invoke<void>("show_windows_pet_context_menu");
+}
+
+export async function onWindowsPetSettingsChanged(
+  callback: (settings: WindowsPetSettings) => void,
+) {
+  if (!isTauriRuntime()) {
+    return () => undefined;
+  }
+  return listen<WindowsPetSettings>("windows-pet-settings-changed", (event) =>
+    callback(event.payload),
+  );
 }
 
 export async function setImeActive(active: boolean) {

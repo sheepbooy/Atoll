@@ -230,6 +230,11 @@ interface IslandPanelRouterProps {
   maxCompactIconLimit: number;
   setMaxCompactIcons: (value: number) => void;
   supportsMicroIsland: boolean;
+  windowsPetSize?: import("../tauri").WindowsPetSize;
+  windowsPetSnapToEdge?: boolean;
+  onChangePetSize?: (size: import("../tauri").WindowsPetSize) => void;
+  onChangePetSnapToEdge?: (enabled: boolean) => void;
+  onResetPetPosition?: () => void;
   foldedIslandSize: FoldedIslandSize;
   handleChangeFoldedIslandSize: (small: boolean) => void;
   compactIndicator: CompactIndicatorMode;
@@ -372,6 +377,11 @@ export function IslandPanelRouter(props: IslandPanelRouterProps) {
     maxCompactIconLimit,
     setMaxCompactIcons,
     supportsMicroIsland,
+    windowsPetSize,
+    windowsPetSnapToEdge,
+    onChangePetSize,
+    onChangePetSnapToEdge,
+    onResetPetPosition,
     foldedIslandSize,
     handleChangeFoldedIslandSize,
     compactIndicator,
@@ -797,6 +807,13 @@ export function IslandPanelRouter(props: IslandPanelRouterProps) {
             setMaxCompactIcons(clampCompactIconLimit(nextValue, maxCompactIconLimit))
           }
           showFoldedIslandSizeSetting={false}
+          showFoldedIconLimit={!supportsMicroIsland}
+          isWindowsPet={supportsMicroIsland}
+          windowsPetSize={windowsPetSize}
+          windowsPetSnapToEdge={windowsPetSnapToEdge}
+          onChangePetSize={onChangePetSize}
+          onChangePetSnapToEdge={onChangePetSnapToEdge}
+          onResetPetPosition={onResetPetPosition}
           foldedIslandSize={foldedIslandSize}
           onChangeFoldedIslandSize={handleChangeFoldedIslandSize}
           maxSubagentDisplay={maxSubagentDisplay}

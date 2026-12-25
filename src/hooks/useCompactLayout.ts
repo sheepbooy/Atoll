@@ -2,7 +2,7 @@
 // the compact header layout, collapsed mode, and refs the presentation FSM reads.
 // Freeze the rendered header during a resize while keeping native targets live.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { NowPlayingTrack, NotchMetrics } from "../tauri";
+import type { NowPlayingTrack, NotchMetrics, WindowsPetSize } from "../tauri";
 import type { LyricPayload } from "../tauri";
 import {
   computeMicroWindowWidth,
@@ -38,6 +38,7 @@ interface UseCompactLayoutOptions {
   /** Devices reporting a battery level (drives ring width + compact mode). */
   bluetoothRingCount: number;
   hasReminders?: boolean;
+  windowsPetSize?: WindowsPetSize;
   phase: PresentationPhase;
   phaseRef: { current: PresentationPhase };
   usesMicroIslandRef: { current: boolean };
@@ -63,6 +64,7 @@ export function useCompactLayout({
   lyricsData,
   bluetoothRingCount,
   hasReminders = false,
+  windowsPetSize = "medium",
   phase,
   phaseRef,
   usesMicroIslandRef,
@@ -152,8 +154,8 @@ export function useCompactLayout({
   collapsedModeRef.current = collapsedMode;
   collapsedWindowWidthRef.current = collapsedWindowWidth;
   compactLeftPaneWidthRef.current = compactLeftPaneWidth;
-  // Two compact badges (approval and reminders) fit without counters/media.
-  microPresentationWidthRef.current = computeMicroWindowWidth(pendingCount, hasReminders);
+  // Fixed square pet canvas size prevents badges from jittering the mascot.
+  microPresentationWidthRef.current = computeMicroWindowWidth(windowsPetSize);
 
   useEffect(() => {
     if (typeof document === "undefined") return;

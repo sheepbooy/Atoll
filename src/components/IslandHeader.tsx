@@ -1,5 +1,5 @@
 import { sessionTitle } from "../sessionWorkspace";
-import { useWindowsEdgeDrag } from "../hooks/useWindowsEdgeDrag";
+import { useWindowsPetDrag } from "../hooks/useWindowsPetDrag";
 import { CompactReminder } from "./CompactReminder";
 import type { ReminderSnapshot } from "../tauri/reminders";
 // The island header: app logo, collapsed activity strip / subview navs /
@@ -70,9 +70,9 @@ interface IslandHeaderProps {
   isExpandedChrome: boolean;
   isPresentationTransition: boolean;
   isMicro: boolean;
-  isWindowsEdge?: boolean;
-  edgeDragEnabled?: boolean;
-  onEdgeDragActiveChange?: (active: boolean) => void;
+  isWindowsPet?: boolean;
+  petDragEnabled?: boolean;
+  onPetDragActiveChange?: (active: boolean) => void;
   isDormant: boolean;
   isSubview: boolean;
   showPanelAgentTabs: boolean;
@@ -282,14 +282,20 @@ export function IslandHeader(props: IslandHeaderProps) {
     || panelView.kind === "subagent" || panelView.kind === "subagentList";
   const showSessionNav = isSessionSubview && !showCollapsedActivityStrip && !isMicro;
 
-  const edgeDrag = useWindowsEdgeDrag(props.isWindowsEdge === true && props.edgeDragEnabled !== false && !isPresentationTransition, props.onEdgeDragActiveChange);
+  const petDrag = useWindowsPetDrag(
+    props.isWindowsPet === true &&
+      isExpanded &&
+      props.petDragEnabled !== false &&
+      !isPresentationTransition,
+    props.onPetDragActiveChange,
+  );
 
   return (
     <header
       className={`island-header${showLyricsMarquee ? " has-lyrics" : ""}`}
-      {...edgeDrag}
+      {...petDrag.handlers}
       onMouseDown={startWindowDrag}
-      title={isExpanded ? t("header.dragWindow") : t(props.isWindowsEdge ? "header.clickToOpen" : "header.hoverToOpen")}
+      title={isExpanded ? t("header.dragWindow") : t(props.isWindowsPet ? "header.clickToOpen" : "header.hoverToOpen")}
     >
       <div
         className={`header-main ${showPanelAgentTabs ? "has-agent-tabs" : ""}${isSubview ? " has-subview-nav" : ""}`}
@@ -323,11 +329,11 @@ export function IslandHeader(props: IslandHeaderProps) {
                   }
                 : undefined
             }
-            data-no-drag={props.isWindowsEdge && isMicro && !hooksNeedAttention ? undefined : true}
+            data-no-drag={props.isWindowsPet && isMicro && !hooksNeedAttention ? undefined : true}
           >
             <span className="atoll-indicator-inner">
-              {(!props.isWindowsEdge || !isMicro) && props.theater && (isMicro || !showCollapsedActivityStrip) && panelView.kind === "home" ? <AgentTheater scene={props.theater} capacity={1} /> : <HeaderLogo
-                display={props.isWindowsEdge && isMicro ? { kind: "atoll", activity: collapsedHeaderLogo.kind === "atoll" ? collapsedHeaderLogo.activity : "idle" } : collapsedHeaderLogo}
+              {(!props.isWindowsPet || !isMicro) && props.theater && (isMicro || !showCollapsedActivityStrip) && panelView.kind === "home" ? <AgentTheater scene={props.theater} capacity={1} /> : <HeaderLogo
+                display={props.isWindowsPet && isMicro ? { kind: "atoll", activity: collapsedHeaderLogo.kind === "atoll" ? collapsedHeaderLogo.activity : "idle" } : collapsedHeaderLogo}
                 size={menuBarLogoSize}
                 idleIntervalSec={idleIntervalMin * 60}
                 idleDurationSec={idleDurationMin * 60}

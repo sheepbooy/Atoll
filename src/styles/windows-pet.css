@@ -1,0 +1,207 @@
+/* Windows transparent desktop pet stage + expanded panel framing. */
+.island.is-windows-pet.is-micro,
+.tauri-runtime .island.is-windows-pet.is-micro {
+  width: var(--pet-size, 96px);
+  height: var(--pet-size, 96px);
+  background: transparent;
+  box-shadow: none;
+  border-radius: 0;
+  overflow: visible;
+}
+
+.tauri-runtime .island.is-windows-pet.is-micro {
+  width: 100%;
+  height: 100%;
+}
+
+.island.is-windows-pet.is-micro::before,
+.island.is-windows-pet.is-micro::after {
+  display: none;
+  opacity: 0;
+}
+
+.island.is-windows-pet.is-expanded,
+.island.is-windows-pet.is-opening,
+.island.is-windows-pet.is-closing {
+  border-radius: 22px;
+}
+
+.tauri-runtime .island.is-windows-pet.is-closing {
+  border-radius: 22px;
+}
+
+.is-windows-pet.is-expanded .island-header {
+  touch-action: none;
+  user-select: none;
+  cursor: grab;
+}
+
+.is-windows-pet.is-expanded .island-header:active {
+  cursor: grabbing;
+}
+
+.windows-pet-stage {
+  position: relative;
+  display: flex;
+  width: 100%;
+  height: 100%;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+  touch-action: none;
+  user-select: none;
+  cursor: pointer;
+}
+
+.windows-pet-stage.is-dragging {
+  cursor: grabbing;
+}
+
+.windows-pet-shadow {
+  position: absolute;
+  left: 50%;
+  bottom: 9px;
+  width: 52%;
+  height: 10px;
+  border-radius: 50%;
+  background: radial-gradient(ellipse at center, rgba(0, 0, 0, 0.36), transparent 72%);
+  transform: translateX(-50%) scale(1);
+  transition: transform 180ms var(--ease-apple-spring, ease-out), opacity 180ms ease;
+  pointer-events: none;
+}
+
+.windows-pet-stage.is-dragging .windows-pet-shadow {
+  transform: translateX(-50%) scale(0.75);
+  opacity: 0.22;
+}
+
+.windows-pet-body {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transform: translate3d(0, 2px, 0);
+  transition: transform 180ms var(--ease-apple-spring, ease-out);
+  filter:
+    drop-shadow(0 2px 6px rgba(0, 0, 0, 0.48))
+    drop-shadow(0 0 1px rgba(0, 0, 0, 0.7));
+  pointer-events: none;
+}
+
+.windows-pet-stage.is-dragging .windows-pet-body {
+  transform: translate3d(0, -4px, 0) scale(1.04) rotate(-3deg);
+}
+
+.windows-pet-stage.is-feeding .windows-pet-body {
+  transform: translate3d(0, 0, 0) scale(1.06);
+}
+
+/* Energy saving pauses only the continuous idle float bob so blinks, micro
+   motions, easter eggs, working and pending poses stay alive. */
+.island.is-windows-pet.is-micro.is-energy-saving .atoll-logo.is-idle.is-phase-loop {
+  animation-play-state: paused;
+}
+
+.windows-pet-reminder-slot {
+  position: absolute;
+  top: 4px;
+  left: 4px;
+  z-index: 4;
+  display: inline-flex;
+  align-items: center;
+}
+
+.windows-pet-reminder-slot .compact-reminder {
+  padding: 2px 5px;
+  border-radius: 999px;
+  background: rgba(14, 16, 22, 0.88);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45);
+  cursor: pointer;
+}
+
+.windows-pet-reminder-slot .compact-reminder b {
+  max-width: 18px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.windows-pet-pending-badge {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  z-index: 4;
+  display: inline-flex;
+  width: auto;
+  min-width: 20px;
+  height: 20px;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.windows-pet-pending-badge .pending-badge {
+  min-width: 20px;
+  height: 20px;
+  padding: 0 5px;
+  font-size: 10px;
+  font-weight: 700;
+  transform: none;
+  box-shadow:
+    0 2px 8px rgba(0, 0, 0, 0.52),
+    0 0 0 1.5px rgba(10, 12, 16, 0.9);
+}
+
+.windows-pet-status-dot {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  z-index: 3;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  box-shadow:
+    0 0 0 1.5px rgba(10, 12, 16, 0.9),
+    0 1px 4px rgba(0, 0, 0, 0.5);
+  pointer-events: none;
+}
+
+.windows-pet-status-dot.is-working {
+  background: var(--accent-cyan, #38bdd8);
+  box-shadow:
+    0 0 0 1.5px rgba(10, 12, 16, 0.9),
+    0 0 8px rgba(56, 189, 216, 0.65);
+}
+
+.windows-pet-hook-alert {
+  position: absolute;
+  right: 6px;
+  bottom: 6px;
+  z-index: 4;
+  width: 11px;
+  height: 11px;
+  padding: 0;
+  border: 1.5px solid rgba(10, 12, 16, 0.92);
+  border-radius: 50%;
+  background: var(--color-warning, #f5a623);
+  box-shadow: 0 0 8px rgba(245, 166, 35, 0.6);
+  cursor: pointer;
+}
+
+.is-windows-pet .compact-reminder {
+  cursor: pointer;
+}
+
+.is-windows-pet .windows-pet-lyrics {
+  display: flex;
+  justify-content: center;
+  padding: 6px 12px;
+  overflow: hidden;
+}
+
+.is-windows-pet .windows-pet-lyrics .lyrics-marquee {
+  width: 100%;
+  max-width: 100%;
+  text-align: center;
+}

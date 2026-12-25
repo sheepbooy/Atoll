@@ -1,5 +1,6 @@
 import {
   type NotchMetrics,
+  type WindowsPetSize,
 } from "./tauri";
 import {
   type PresentationPhase,
@@ -19,7 +20,7 @@ import {
 // Keep in sync with NOTCH_BAND_HEIGHT in src-tauri/src/state.rs.
 export const NOTCH_BAND_HEIGHT = 32;
 // Keep in sync with MICRO_WINDOW_HEIGHT in src-tauri/src/state.rs.
-export const MICRO_WINDOW_HEIGHT = 32;
+export const MICRO_WINDOW_HEIGHT = 96;
 // Keep in sync with NOTCH_COVER_PADDING in src-tauri/src/lib.rs.
 export const NOTCH_COVER_PADDING = 16;
 // Notch-matched corner radius (community-measured; refine via
@@ -123,10 +124,9 @@ export function compactPresentationKey(
 }
 
 export function microPresentationWidth(
-  pendingCount: number,
-  hasReminders = false,
+  petSize: WindowsPetSize | number = "medium",
 ): number {
-  return computeMicroWindowWidth(pendingCount, hasReminders);
+  return computeMicroWindowWidth(petSize);
 }
 
 export function shouldRestInMicro(usesMicro: boolean): boolean {
