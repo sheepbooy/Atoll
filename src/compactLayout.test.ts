@@ -207,18 +207,17 @@ describe("compactLayout", () => {
     expect(width).toBeLessThanOrEqual(COMPACT_MAX_WINDOW_WIDTH);
   });
 
-  it("keeps ordinary approval counts within the minimum edge width", () => {
-    expect(computeMicroWindowWidth(0)).toBe(MICRO_WINDOW_MIN_WIDTH);
+  it("uses fixed square canvas sizes for the Windows desktop pet", () => {
+    expect(computeMicroWindowWidth()).toBe(MICRO_WINDOW_MIN_WIDTH);
+    expect(computeMicroWindowWidth("small")).toBe(76);
+    expect(computeMicroWindowWidth("medium")).toBe(96);
+    expect(computeMicroWindowWidth("large")).toBe(120);
   });
 
-  it("reserves independent space for reminder and approval badges", () => {
-    expect(computeMicroWindowWidth(1, true)).toBeGreaterThan(computeMicroWindowWidth(1));
-    expect(computeMicroWindowWidth(99)).toBe(MICRO_WINDOW_MIN_WIDTH);
-  });
-
-  it("bounds the entry width even when the approval badge reads 99+", () => {
-    expect(computeMicroWindowWidth(100)).toBeGreaterThan(computeMicroWindowWidth(99));
-    expect(computeMicroWindowWidth(100_000, true)).toBeLessThanOrEqual(112);
+  it("clamps numeric pet canvas sizes within small..large bounds", () => {
+    expect(computeMicroWindowWidth(10)).toBe(76);
+    expect(computeMicroWindowWidth(300)).toBe(120);
+    expect(computeMicroWindowWidth(Number.NaN)).toBe(96);
   });
 });
 

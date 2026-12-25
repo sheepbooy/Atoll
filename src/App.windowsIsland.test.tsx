@@ -176,9 +176,10 @@ describe("App", () => {
     const { container } = render(<App />);
 
     expect(container.querySelector(".is-micro")).not.toBeNull();
+    expect(container.querySelector(".windows-pet-stage")).not.toBeNull();
     expect(bridge.setIslandPresentation.mock.calls[0]?.[0].mode).not.toBe("dormant");
     await waitFor(() =>
-      expect(bridge.setIslandPresentation).toHaveBeenCalledWith(expect.objectContaining({ mode: "micro", compactWidth: 72, animate: expect.any(Boolean), snap: expect.any(Boolean) })
+      expect(bridge.setIslandPresentation).toHaveBeenCalledWith(expect.objectContaining({ mode: "micro", compactWidth: 96, animate: expect.any(Boolean), snap: expect.any(Boolean) })
       ),
     );
 
@@ -253,11 +254,15 @@ describe("App", () => {
     );
 
     expect(screen.queryByRole("switch", { name: /Small folded island/i })).not.toBeInTheDocument();
+    expect(screen.queryByText(/Folded icon limit/i)).not.toBeInTheDocument();
+    expect(screen.getByText(/Pet size/i)).toBeInTheDocument();
+    expect(screen.getByRole("switch", { name: /Snap to screen edges/i })).toBeInTheDocument();
+    expect(screen.getByText(/Reset pet position/i)).toBeInTheDocument();
 
     bridge.setIslandPresentation.mockClear();
     fireEvent.click(screen.getByRole("button", { name: "Collapse Atoll" }));
     await waitFor(() =>
-      expect(bridge.setIslandPresentation).toHaveBeenCalledWith(expect.objectContaining({ mode: "micro", compactWidth: 72 })),
+      expect(bridge.setIslandPresentation).toHaveBeenCalledWith(expect.objectContaining({ mode: "micro", compactWidth: 96 })),
     );
 
     Object.defineProperty(navigator, "userAgent", {
@@ -457,7 +462,7 @@ describe("App", () => {
       );
       expect(
         microCalls.some(
-          (call) => typeof call[0].compactWidth === "number" && call[0].compactWidth === 72,
+          (call) => typeof call[0].compactWidth === "number" && call[0].compactWidth === 96,
         ),
       ).toBe(true);
     });
@@ -476,12 +481,14 @@ describe("App", () => {
     bridge.getSnapshot.mockResolvedValue({ ...emptySnapshot, hookHealth: connectedHookHealth });
     const { container } = render(<App />);
     await waitFor(() => expect(emitIslandHover).not.toBeNull());
-    await waitFor(() => expect(container.querySelector(".is-windows-edge.is-micro")).not.toBeNull());
+    await waitFor(() => expect(container.querySelector(".is-windows-pet.is-micro")).not.toBeNull());
     bridge.setIslandPresentation.mockClear();
     fireEvent.pointerEnter(screen.getByLabelText("Atoll"));
     await act(async () => { emitIslandHover?.({ hovering: true, cursorOverWindow: true }); });
     expect(container.querySelector(".is-micro")).not.toBeNull();
     expect(bridge.setIslandPresentation.mock.calls.some(call => call[0].mode === "expanded")).toBe(false);
+    fireEvent.contextMenu(container.querySelector(".windows-pet-stage")!);
+    expect(bridge.showWindowsPetContextMenu).toHaveBeenCalledOnce();
     fireEvent.click(screen.getByLabelText("Atoll"));
     await waitFor(() => expect(container.querySelector(".is-expanded")).not.toBeNull());
     expect(bridge.setIslandPresentation).toHaveBeenCalledWith(expect.objectContaining({ mode: "expanded" }));
@@ -532,7 +539,7 @@ describe("App", () => {
     expect(container.querySelector(".pending-badge")).toHaveTextContent("1");
     expect(container.querySelector(".is-micro")).not.toBeNull();
     expect(container.querySelector(".token-counter")).toBeNull();
-    await waitFor(() => expect(bridge.setIslandPresentation).toHaveBeenCalledWith(expect.objectContaining({ mode: "micro", compactWidth: 104 })));
+    await waitFor(() => expect(bridge.setIslandPresentation).toHaveBeenCalledWith(expect.objectContaining({ mode: "micro", compactWidth: 96 })));
   });
 
   it("expands quickly for a native file drag despite disabling hover opening", async () => {
@@ -563,6 +570,6 @@ describe("App", () => {
     expect(container.querySelector(".is-expanded")).not.toBeNull();
     await act(async () => { emitIslandOpen?.("summon"); });
     await flushCollapseAnimation("micro");
-    expect(container.querySelector(".is-windows-edge.is-micro")).not.toBeNull();
+    expect(container.querySelector(".is-windows-pet.is-micro")).not.toBeNull();
   });
 });

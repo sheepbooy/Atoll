@@ -83,15 +83,16 @@ describe("compact counter geometry", () => {
     expect(setCompactLayout).toHaveBeenCalled();
   });
 
-  it("keeps the Windows micro width unchanged", () => {
+  it("keeps the Windows pet canvas size fixed regardless of counter mode", () => {
     const input = options();
     input.phase = "micro";
     input.phaseRef.current = "micro";
     input.usesMicroIslandRef.current = true;
     input.supportsMicroIsland = true;
+    input.windowsPetSize = "medium";
     const { rerender } = renderHook(useCompactLayout, { initialProps: input });
     const width = input.microPresentationWidthRef.current;
-    expect(width).toBe(computeMicroWindowWidth(0));
+    expect(width).toBe(computeMicroWindowWidth("medium"));
     rerender({ ...input, foldedCounterDisplay: "salary" });
     expect(input.microPresentationWidthRef.current).toBe(width);
     expect(setCompactLayout).not.toHaveBeenCalled();

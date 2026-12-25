@@ -282,8 +282,16 @@ export const bridge = {
   resolvePermissionRequest: vi.fn(),
   resolvePermissionWithInput: vi.fn(),
   setIslandPresentation: vi.fn(),
-  getWindowsEdgePosition: vi.fn(),
-  moveWindowsEdgeIsland: vi.fn(),
+  getWindowsPetSettings: vi.fn(),
+  setWindowsPetSize: vi.fn(),
+  setWindowsPetSnapToEdge: vi.fn(),
+  resetWindowsPetPosition: vi.fn(),
+  getWindowsPetDragOrigin: vi.fn(),
+  moveWindowsPetWindow: vi.fn(),
+  setWindowsPetDragging: vi.fn(),
+  setWindowsPetBadgeState: vi.fn(),
+  showWindowsPetContextMenu: vi.fn(),
+  onWindowsPetSettingsChanged: vi.fn(),
   updateIslandLayoutMetrics: vi.fn(),
   setImeActive: vi.fn(),
   setCompactLayout: vi.fn(),
@@ -413,8 +421,16 @@ export function resetAppTestBridge() {
   bridge.onCaptureScreenshotRequested.mockResolvedValue(() => undefined);
   bridge.setIslandPresentation.mockResolvedValue(undefined);
   bridge.pulseIslandShape.mockResolvedValue(undefined);
-  bridge.getWindowsEdgePosition.mockResolvedValue({ ratio: 1 / 3, dragRatio: 1 / 3, cursorY: 300 });
-  bridge.moveWindowsEdgeIsland.mockResolvedValue(1 / 3);
+  bridge.getWindowsPetSettings.mockResolvedValue({ size: "medium", snapToEdge: true, position: null });
+  bridge.setWindowsPetSize.mockImplementation(async (size: string) => ({ size, snapToEdge: true, position: null }));
+  bridge.setWindowsPetSnapToEdge.mockImplementation(async (snapToEdge: boolean) => ({ size: "medium", snapToEdge, position: null }));
+  bridge.resetWindowsPetPosition.mockResolvedValue({ size: "medium", snapToEdge: true, position: null });
+  bridge.getWindowsPetDragOrigin.mockResolvedValue({ windowX: 1000, windowY: 800, cursorX: 1048, cursorY: 848, expanded: false });
+  bridge.moveWindowsPetWindow.mockResolvedValue({ x: 0.8, y: 0.8 });
+  bridge.setWindowsPetDragging.mockResolvedValue(undefined);
+  bridge.setWindowsPetBadgeState.mockResolvedValue(undefined);
+  bridge.showWindowsPetContextMenu.mockResolvedValue(undefined);
+  bridge.onWindowsPetSettingsChanged.mockResolvedValue(() => undefined);
   bridge.updateIslandLayoutMetrics.mockResolvedValue(undefined);
   bridge.setImeActive.mockResolvedValue(undefined);
   bridge.setCompactLayout.mockResolvedValue(undefined);
