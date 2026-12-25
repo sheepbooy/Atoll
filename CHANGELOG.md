@@ -2,6 +2,20 @@
 
 本项目的所有重要变更均记录于此。格式基于 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.0.0/)，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [0.1.84] - 2026-12-25
+
+### 新增
+- **Antigravity 官方独立形象**：将原本复用 Gemini 四角星的 Antigravity 替换为官方 Google 拱形四色光晕标（`#3186FF` / `#00B95C` / `#FFE432` / `#FC413D`），使用纯径向渐变裁切实现（无模糊滤镜），并配备零重力悬浮编排；品牌视图保留四色光晕，会话行按会话色着染。
+- **Atoll 空闲微动作与 Poke 互动**：空闲态新增 `wiggle`（果冻摇摆）与 `peek`（好奇探头）两种微动作（共 6 种：`yawn` / `stretch` / `look` / `hop` / `wiggle` / `peek`），并新增悬停微抬头与点击果冻弹跳 `poke` 互动（520ms，不阻止事件冒泡）。
+
+### 改进
+- **Atoll 形象与弹簧物理编排**：引入 `.atoll-interact-layer`、`.atoll-feed-pose` 与 `.atoll-eye-track` 三层变换隔离，统一使用 `--ease-apple-pop` / `--ease-apple-spring` 弹簧曲线，新增空闲呼吸感并优化待喂与互动时的叠加稳定性。
+- **全套 9 大 Agent 角色动效升级**：为 Clawd 补齐主体 `body` 编排并解锁 Claude `downcast` 表情；Pi 拆分为三部件独立联动；DSH 补齐 `downcast` 表情并将主体移出缩放层；Gemini 多重 SMIL 动画收敛为单一连续轮廓；为全部角色补齐外围情绪装饰动画、地面阴影同步、悬停/按压弹簧回弹与紧凑态顶部留白，并统一 `.agent-mascot` 尺寸。
+- **官网、README 与品牌资产全面升级至 v0.1.84**：官网与 README 全量同步至最新正式版能力（任务看板、工作日报、跨 Agent 交接、双轴弹簧物理、阅读面板高度记忆、严格离线模式与全部 9 大 Agent），移除过期的「开发版预览」说明；官网补充 Antigravity 独立渲染、Atoll 点击 Poke 互动与 3×3 均衡网格；重新导出包含全部 9 个 Agent 与完整道具姿态的 `docs/assets/` 品牌 PNG 资产。
+
+### 修复
+- **Atoll 动画细节修复**：重命名重复的 `@keyframes atoll-fishing-bob`（浮漂改为 `atoll-fishing-bobber-dip`）；将持续抖动的 `atoll-desk-shake` 替换为与打字节奏同步的 `atoll-coding-desk-rhythm`；多阶段眼睛切换改为 `steps(1, end)` 消除残影；修复 `mascots.css` 选择器末尾多余逗号缺陷；修复 `useAtollPhase` 在 `motionPaused` / `reducedMotion` 初始挂载时停在 `enter` 阶段导致道具透明的问题。
+
 ## [0.1.83] - 2026-12-22
 
 ### 修复
