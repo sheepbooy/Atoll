@@ -25,6 +25,7 @@ import {
 } from "./test-utils/appTestBridge";
 import { App } from "./App";
 import { EMPTY_REMINDERS } from "./tauri/reminders";
+import { readStylesSource } from "./test-utils/stylesSource";
 
 const reminderBridge = vi.hoisted(() => ({ getReminders: vi.fn() }));
 vi.mock("./tauri/reminders", async importOriginal => ({
@@ -571,5 +572,112 @@ describe("App", () => {
     await act(async () => { emitIslandOpen?.("summon"); });
     await flushCollapseAnimation("micro");
     expect(container.querySelector(".is-windows-pet.is-micro")).not.toBeNull();
+  });
+
+  it("does not expand on focus in pet mode so right-click opens the native context menu", async () => {
+    windowsRuntime();
+    bridge.getSnapshot.mockResolvedValue({ ...emptySnapshot, online: true, hookHealth: connectedHookHealth });
+    const { container } = render(<App />);
+    await waitFor(() => expect(container.querySelector(".windows-pet-stage")).not.toBeNull());
+    const island = screen.getByLabelText("Atoll");
+    const petStage = container.querySelector(".windows-pet-stage")!;
+    fireEvent.mouseDown(petStage, { button: 2 });
+    fireEvent.focus(island);
+    expect(container.querySelector(".is-windows-pet.is-micro")).not.toBeNull();
+    expect(container.querySelector(".is-expanded")).toBeNull();
+    fireEvent.contextMenu(petStage);
+    expect(bridge.showWindowsPetContextMenu).toHaveBeenCalledOnce();
+    expect(container.querySelector(".is-windows-pet.is-micro")).not.toBeNull();
+  });
+
+  it("opens the reminders panel directly when clicking the reminder badge after mousedown focus", async () => {
+    windowsRuntime();
+    bridge.getSnapshot.mockResolvedValue({ ...emptySnapshot, online: true, hookHealth: connectedHookHealth });
+    reminderBridge.getReminders.mockResolvedValue({
+      ...EMPTY_REMINDERS,
+      occurrences: [{
+        id: "occurrence-direct",
+        reminderId: "reminder-direct",
+        title: "Stand up",
+        dueAt: Date.now() / 1000 - 30,
+        completedAt: null,
+        snoozedUntil: null,
+        alerted: true,
+      }],
+    });
+    const { container } = render(<App />);
+    const badge = await waitFor(() => {
+      const el = container.querySelector(".windows-pet-reminder-slot .compact-reminder");
+      expect(el).not.toBeNull();
+      return el!;
+    });
+    fireEvent.mouseDown(badge, { button: 0 });
+    fireEvent.focus(screen.getByLabelText("Atoll"));
+    fireEvent.click(badge);
+    await emitSettledPhase("expanded");
+    await waitFor(() => expect(container.querySelector(".reminder-panel-host.is-visible")).not.toBeNull());
+  });
+
+  it("opens the hooks page directly when clicking the hook attention dot after mousedown focus", async () => {
+    windowsRuntime();
+    bridge.getSnapshot.mockResolvedValue({
+      ...emptySnapshot,
+      online: true,
+      hookHealth: {
+        ...connectedHookHealth,
+        claude: { installed: true, scriptFound: false, settingsPath: "", scriptPath: "" },
+      },
+    });
+    const { container } = render(<App />);
+    const dot = await waitFor(() => {
+      const el = container.querySelector(".windows-pet-hook-alert");
+      expect(el).not.toBeNull();
+      return el!;
+    });
+    fireEvent.mouseDown(dot, { button: 0 });
+    fireEvent.focus(screen.getByLabelText("Atoll"));
+    fireEvent.click(dot);
+    await emitSettledPhase("expanded");
+    await waitFor(() => expect(container.querySelector("[data-panel='settings']")).not.toBeNull());
+    expect(screen.getByRole("button", { name: /Back/i })).toBeInTheDocument();
+  });
+
+  it("suppresses default WebView context menu in expanded mode without opening pet menu", async () => {
+    windowsRuntime();
+    bridge.getSnapshot.mockResolvedValue({ ...emptySnapshot, online: true, hookHealth: connectedHookHealth });
+    const { container } = render(<App />);
+    await waitFor(() => expect(container.querySelector(".windows-pet-stage")).not.toBeNull());
+    fireEvent.click(screen.getByLabelText("Atoll"));
+    await emitSettledPhase("expanded");
+    const island = screen.getByLabelText("Atoll");
+    const event = new MouseEvent("contextmenu", { bubbles: true, cancelable: true });
+    island.dispatchEvent(event);
+    expect(event.defaultPrevented).toBe(true);
+    expect(bridge.showWindowsPetContextMenu).not.toHaveBeenCalled();
+  });
+
+  it("keeps the Windows pending badge visible over the base micro rule", () => {
+    const css = readStylesSource();
+    expect(css).toContain(".island.is-windows-pet.is-micro .windows-pet-pending-badge.pending-badge-slot");
+    expect(css).toContain("display: inline-flex;");
+  });
+
+  it("skips redundant expanded wing resync calls on Windows", async () => {
+    windowsRuntime();
+    bridge.getSnapshot.mockResolvedValue({ ...emptySnapshot, online: true, hookHealth: connectedHookHealth });
+    const { container } = render(<App />);
+    await waitFor(() => expect(container.querySelector(".windows-pet-stage")).not.toBeNull());
+    fireEvent.click(screen.getByLabelText("Atoll"));
+    await emitSettledPhase("expanded");
+    bridge.setIslandPresentation.mockClear();
+    fireEvent(window, new Event("resize"));
+    await act(async () => {
+      await new Promise((resolve) => requestAnimationFrame(() => resolve(undefined)));
+    });
+    expect(
+      bridge.setIslandPresentation.mock.calls.some(
+        ([opts]) => typeof opts.expandedWingLeft === "number" || typeof opts.expandedWingRight === "number",
+      ),
+    ).toBe(false);
   });
 });

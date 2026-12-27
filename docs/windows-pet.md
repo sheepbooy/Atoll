@@ -22,7 +22,7 @@ Windows 上 Atoll 以 **全透明、可自由拖动的桌面宠物** 形态常�
 - `windowsPetSize`: `"small" | "medium" | "large"`（默认 `"medium"`）
 - `windowsPetSnapToEdge`: `boolean`（默认 `true`）
 
-旧字段 `windowsEdgePosition` 保留反序列化兼容性，升级无需手动迁移；首次进入宠物形态使用默认右下角。Windows 设置页隐藏不适用的「小尺寸折叠浮岛」与「折叠图标上限」。
+旧字段 `windowsEdgePosition` 保留反序列化兼容性，升级无需手动迁移；首次进入宠物形态使用默认右下角。Windows 设置页隐藏不适用的「小尺寸折叠浮岛」与「折叠图标上限」；「显示器」下拉项按现有设计仅在检测到多块显示器（`> 1`）时显示。
 
 ## 自动验证
 

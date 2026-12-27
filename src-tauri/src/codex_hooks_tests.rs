@@ -193,6 +193,8 @@ fn extract_node_script_path_strips_windows_unc_prefix() {
 fn resolve_node_executable_finds_standard_windows_install() {
     #[cfg(windows)]
     {
+        use super::{normalize_hook_script_path, resolve_node_executable};
+
         let standard = r"C:\Program Files\nodejs\node.exe";
         if std::path::Path::new(standard).exists() {
             let resolved = resolve_node_executable().expect("node should resolve");
