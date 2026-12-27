@@ -233,6 +233,21 @@ impl PetAnchor {
         }
     }
 
+    /// Normalized `(x, y)` coordinates (`0.0..=1.0`) of the resting pet center
+    /// inside the expanded panel frame, used as the GPU CSS `transform-origin`
+    /// so the panel blooms out of and collapses back into the pet corner.
+    pub fn pet_origin_in_panel(self, panel_size: LogicalSize<f64>) -> (f64, f64) {
+        let pet_logical = self.clamp_size(LogicalSize::new(self.pet_size, self.pet_size));
+        let pet_pos = self.pet_position(pet_logical);
+        let panel = self.clamp_size(panel_size);
+        let panel_pos = self.expanded_position(panel);
+        let pet_cx = pet_pos.x + pet_logical.width * 0.5;
+        let pet_cy = pet_pos.y + pet_logical.height * 0.5;
+        let ox = ((pet_cx - panel_pos.x) / panel.width.max(1.0)).clamp(0.0, 1.0);
+        let oy = ((pet_cy - panel_pos.y) / panel.height.max(1.0)).clamp(0.0, 1.0);
+        (ox, oy)
+    }
+
     /// Converts a physical window top-left coordinate from dragging into a
     /// normalized resting `PetPosition` and clamped logical top-left coordinate.
     /// When `expanded` is true, derives the resting pet position from the
@@ -616,5 +631,36 @@ mod tests {
             LogicalSize::new(116.0, 108.0),
         );
         assert_eq!(clamped, LogicalPosition::new(384.0, 392.0));
+    }
+
+    #[test]
+    fn pet_origin_in_panel_tracks_all_four_quadrants() {
+        let panel = LogicalSize::new(560.0, 320.0);
+        let (tl_x, tl_y) = anchor(PetPosition { x: 0.0, y: 0.0 }).pet_origin_in_panel(panel);
+        assert!((tl_x - 48.0 / 560.0).abs() < 1e-6);
+        assert!((tl_y - 48.0 / 320.0).abs() < 1e-6);
+
+        let (br_x, br_y) = anchor(PetPosition { x: 1.0, y: 1.0 }).pet_origin_in_panel(panel);
+        assert!((br_x - (560.0 - 48.0) / 560.0).abs() < 1e-6);
+        assert!((br_y - (320.0 - 48.0) / 320.0).abs() < 1e-6);
+
+        let (tr_x, tr_y) = anchor(PetPosition { x: 1.0, y: 0.0 }).pet_origin_in_panel(panel);
+        assert!((tr_x - (560.0 - 48.0) / 560.0).abs() < 1e-6);
+        assert!((tr_y - 48.0 / 320.0).abs() < 1e-6);
+
+        let (bl_x, bl_y) = anchor(PetPosition { x: 0.0, y: 1.0 }).pet_origin_in_panel(panel);
+        assert!((bl_x - 48.0 / 560.0).abs() < 1e-6);
+        assert!((bl_y - (320.0 - 48.0) / 320.0).abs() < 1e-6);
+
+        // Clamped small work area keeps origin inside 0..=1.
+        let tiny = PetAnchor {
+            work: work(0.0, 0.0, 200.0, 200.0, 1.0),
+            pos: PetPosition { x: 0.5, y: 0.5 },
+            pet_size: 96.0,
+            snap_to_edge: true,
+        };
+        let (tx, ty) = tiny.pet_origin_in_panel(panel);
+        assert!((0.0..=1.0).contains(&tx));
+        assert!((0.0..=1.0).contains(&ty));
     }
 }

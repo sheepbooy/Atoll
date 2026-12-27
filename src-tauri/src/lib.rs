@@ -521,7 +521,60 @@ pub fn run() {
                     eprintln!("[Atoll] notch metrics: {notch_metrics:?}");
                 }
                 #[cfg(target_os = "windows")]
-                platform::show_island_on_top(&window);
+                {
+                    platform::show_island_on_top(&window);
+                    let reinforce_window = window.clone();
+                    thread::spawn(move || {
+                        for delay_ms in [250u64, 750u64] {
+                            thread::sleep(Duration::from_millis(delay_ms));
+                            if platform::is_context_menu_open() {
+                                continue;
+                            }
+                            let target = reinforce_window.clone();
+                            let _ = reinforce_window.run_on_main_thread(move || {
+                                if !platform::is_context_menu_open() {
+                                    platform::ensure_island_on_top(&target);
+                                }
+                            });
+                        }
+                    });
+                }
+                #[cfg(debug_assertions)]
+                {
+                    if let Ok(dev_url) = window.url() {
+                        if dev_url.host_str() == Some("127.0.0.1") && dev_url.port() == Some(1420) {
+                            let recover_window = window.clone();
+                            thread::spawn(move || {
+                                let addr = std::net::SocketAddr::from(([127, 0, 0, 1], 1420));
+                                if std::net::TcpStream::connect_timeout(
+                                    &addr,
+                                    Duration::from_millis(150),
+                                )
+                                .is_ok()
+                                {
+                                    return;
+                                }
+                                let deadline = Instant::now() + Duration::from_secs(15);
+                                while Instant::now() < deadline {
+                                    thread::sleep(Duration::from_millis(200));
+                                    if std::net::TcpStream::connect_timeout(
+                                        &addr,
+                                        Duration::from_millis(150),
+                                    )
+                                    .is_ok()
+                                    {
+                                        let target = recover_window.clone();
+                                        let url = dev_url.clone();
+                                        let _ = recover_window.run_on_main_thread(move || {
+                                            let _ = target.navigate(url);
+                                        });
+                                        return;
+                                    }
+                                }
+                            });
+                        }
+                    }
+                }
                 eprintln!("[Atoll] step: setup window complete");
             }
 

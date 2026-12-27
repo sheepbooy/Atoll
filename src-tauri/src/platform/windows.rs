@@ -17,7 +17,9 @@ fn hidden_command(program: &str) -> Command {
 
 use tauri::{AppHandle, LogicalPosition, LogicalSize, Manager, Monitor, WebviewWindow};
 use windows::core::PCWSTR;
-use windows::Win32::Foundation::{GetLastError, BOOL, ERROR_ALREADY_EXISTS, HANDLE};
+use windows::Win32::Foundation::{
+    GetLastError, BOOL, ERROR_ALREADY_EXISTS, HANDLE, LPARAM, WPARAM,
+};
 use windows::Win32::Graphics::Gdi::{
     CreateRoundRectRgn, DeleteObject, GetMonitorInfoW, MonitorFromWindow, SetWindowRgn, HRGN,
     MONITORINFO, MONITORINFOEXW, MONITOR_DEFAULTTONEAREST,
@@ -25,9 +27,10 @@ use windows::Win32::Graphics::Gdi::{
 use windows::Win32::System::Threading::CreateMutexW;
 use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_LBUTTON};
 use windows::Win32::UI::WindowsAndMessaging::{
-    GetForegroundWindow, GetWindowThreadProcessId, SetForegroundWindow, SetWindowPos,
-    SystemParametersInfoW, HWND_TOPMOST, SPI_GETCLIENTAREAANIMATION, SWP_NOACTIVATE, SWP_NOMOVE,
-    SWP_NOSIZE, SWP_SHOWWINDOW, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS,
+    GetForegroundWindow, GetWindowLongPtrW, GetWindowThreadProcessId, PostMessageW,
+    SetForegroundWindow, SetWindowPos, SystemParametersInfoW, GWL_EXSTYLE, HWND_NOTOPMOST,
+    HWND_TOPMOST, SPI_GETCLIENTAREAANIMATION, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE,
+    SWP_NOSIZE, SWP_SHOWWINDOW, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS, WM_NULL, WS_EX_TOPMOST,
 };
 
 use super::SessionHost;
@@ -45,6 +48,8 @@ static SINGLE_INSTANCE_MUTEX: OnceLock<InstanceMutex> = OnceLock::new();
 static IS_EXPANDED: AtomicBool = AtomicBool::new(false);
 static PET_DRAGGING: AtomicBool = AtomicBool::new(false);
 static CURSOR_IGNORED: AtomicBool = AtomicBool::new(false);
+static CONTEXT_MENU_OPEN: AtomicBool = AtomicBool::new(false);
+static HAS_CUSTOM_REGION: AtomicBool = AtomicBool::new(false);
 
 /// Returns false when another Atoll instance already holds the global mutex.
 pub fn ensure_single_instance() -> bool {
@@ -99,6 +104,9 @@ pub fn show_island_on_top(window: &WebviewWindow) {
 }
 
 fn set_island_topmost(window: &WebviewWindow, show: bool) {
+    if CONTEXT_MENU_OPEN.load(Ordering::Acquire) {
+        return;
+    }
     if let Some(hwnd) = window_hwnd(window) {
         let mut flags = SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE;
         if show {
@@ -115,6 +123,53 @@ fn set_island_topmost(window: &WebviewWindow, show: bool) {
     }
 }
 
+pub fn is_context_menu_open() -> bool {
+    CONTEXT_MENU_OPEN.load(Ordering::Acquire)
+}
+
+pub fn has_topmost_exstyle(window: &WebviewWindow) -> bool {
+    let Some(hwnd) = window_hwnd(window) else {
+        return true;
+    };
+    unsafe { (GetWindowLongPtrW(hwnd, GWL_EXSTYLE) & WS_EX_TOPMOST.0 as isize) != 0 }
+}
+
+/// Temporarily drop WS_EX_TOPMOST so the native Win32 popup menu renders above
+/// the island even when expanded, then cleanly dismiss and restore topmost.
+pub fn show_context_menu_above_island(
+    window: &WebviewWindow,
+    menu: &tauri::menu::Menu<tauri::Wry>,
+) {
+    CONTEXT_MENU_OPEN.store(true, Ordering::Release);
+    CURSOR_IGNORED.store(false, Ordering::Release);
+    let _ = window.set_ignore_cursor_events(false);
+    let hwnd = window_hwnd(window);
+    if let Some(hwnd) = hwnd {
+        unsafe {
+            let _ = SetWindowPos(hwnd, HWND_NOTOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE);
+            let _ = SetForegroundWindow(hwnd);
+        }
+    }
+    let _ = window.popup_menu(menu);
+    if let Some(hwnd) = hwnd {
+        unsafe {
+            let _ = PostMessageW(hwnd, WM_NULL, WPARAM(0), LPARAM(0));
+            CONTEXT_MENU_OPEN.store(false, Ordering::Release);
+            let _ = SetWindowPos(
+                hwnd,
+                HWND_TOPMOST,
+                0,
+                0,
+                0,
+                0,
+                SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
+            );
+        }
+    } else {
+        CONTEXT_MENU_OPEN.store(false, Ordering::Release);
+    }
+}
+
 /// Keep the expanded panel interactive with a rounded GDI clip, while the
 /// transparent pet removes the region and uses dynamic click-through.
 pub fn set_island_cursor_events_ignored(window: &WebviewWindow, ignore: bool) {
@@ -123,9 +178,8 @@ pub fn set_island_cursor_events_ignored(window: &WebviewWindow, ignore: bool) {
     if expanded {
         CURSOR_IGNORED.store(false, Ordering::Release);
         let _ = window.set_ignore_cursor_events(false);
-    }
-    if let (Ok(size), Ok(scale)) = (window.outer_size(), window.scale_factor()) {
-        apply_island_region(window, size.width as i32, size.height as i32, scale);
+    } else {
+        clear_island_region(window);
     }
 }
 
@@ -138,13 +192,32 @@ pub fn set_pet_dragging(window: &WebviewWindow, dragging: bool) {
 }
 
 pub fn update_pet_click_through(window: &WebviewWindow, ignore: bool) {
-    let effective = if IS_EXPANDED.load(Ordering::Acquire) || PET_DRAGGING.load(Ordering::Acquire) {
+    let effective = if IS_EXPANDED.load(Ordering::Acquire)
+        || PET_DRAGGING.load(Ordering::Acquire)
+        || CONTEXT_MENU_OPEN.load(Ordering::Acquire)
+    {
         false
     } else {
         ignore
     };
     if CURSOR_IGNORED.swap(effective, Ordering::AcqRel) != effective {
         let _ = window.set_ignore_cursor_events(effective);
+        // Changing GWL_EXSTYLE can demote WS_EX_TOPMOST on Windows; re-assert it.
+        if !CONTEXT_MENU_OPEN.load(Ordering::Acquire) {
+            if let Some(hwnd) = window_hwnd(window) {
+                unsafe {
+                    let _ = SetWindowPos(
+                        hwnd,
+                        HWND_TOPMOST,
+                        0,
+                        0,
+                        0,
+                        0,
+                        SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_FRAMECHANGED,
+                    );
+                }
+            }
+        }
     }
 }
 
@@ -161,26 +234,38 @@ fn set_force_interactive(window: &WebviewWindow, _force: bool) {
     let _ = window.set_ignore_cursor_events(false);
 }
 
-fn apply_island_region(window: &WebviewWindow, width: i32, height: i32, scale: f64) {
+pub fn clear_island_region(window: &WebviewWindow) {
+    if !HAS_CUSTOM_REGION.swap(false, Ordering::AcqRel) {
+        return;
+    }
     let Some(hwnd) = window_hwnd(window) else {
         return;
     };
-    let expanded = IS_EXPANDED.load(Ordering::Acquire);
     unsafe {
-        if !expanded {
-            // Clear any GDI region so WebView2 renders anti-aliased alpha,
-            // shadows, and props outside the mascot silhouette.
-            let _ = SetWindowRgn(hwnd, HRGN::default(), true);
-            return;
-        }
-        let radius = (22.0 * scale).round() as i32;
+        let _ = SetWindowRgn(hwnd, HRGN::default(), false);
+    }
+}
+
+pub fn apply_expanded_round_region(window: &WebviewWindow) {
+    let (Ok(size), Ok(scale)) = (window.outer_size(), window.scale_factor()) else {
+        return;
+    };
+    let Some(hwnd) = window_hwnd(window) else {
+        return;
+    };
+    let width = size.width as i32;
+    let height = size.height as i32;
+    let radius = (22.0 * scale).round() as i32;
+    unsafe {
         let region = CreateRoundRectRgn(0, 0, width + 1, height + 1, radius * 2, radius * 2);
         if region.0.is_null() {
             return;
         }
-        // SetWindowRgn transfers ownership on success.
-        if SetWindowRgn(hwnd, region, true) == 0 {
+        // SetWindowRgn transfers ownership on success; bRedraw=false avoids flicker.
+        if SetWindowRgn(hwnd, region, false) == 0 {
             let _ = DeleteObject(region);
+        } else {
+            HAS_CUSTOM_REGION.store(true, Ordering::Release);
         }
     }
 }
@@ -243,7 +328,6 @@ pub fn set_island_window_frame_now(
         window.set_size(size)?;
         window.set_position(position)?;
     }
-    apply_island_region(window, size.width as i32, size.height as i32, scale);
     Ok(())
 }
 

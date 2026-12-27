@@ -256,6 +256,34 @@ pub fn is_pet_expanded() -> bool {
     windows::is_pet_expanded()
 }
 
+#[cfg(target_os = "windows")]
+pub fn is_context_menu_open() -> bool {
+    windows::is_context_menu_open()
+}
+
+#[cfg(target_os = "windows")]
+pub fn has_topmost_exstyle(window: &WebviewWindow) -> bool {
+    windows::has_topmost_exstyle(window)
+}
+
+#[cfg(target_os = "windows")]
+pub fn show_context_menu_above_island(
+    window: &WebviewWindow,
+    menu: &tauri::menu::Menu<tauri::Wry>,
+) {
+    windows::show_context_menu_above_island(window, menu);
+}
+
+#[cfg(target_os = "windows")]
+pub fn clear_island_region(window: &WebviewWindow) {
+    windows::clear_island_region(window);
+}
+
+#[cfg(target_os = "windows")]
+pub fn apply_expanded_round_region(window: &WebviewWindow) {
+    windows::apply_expanded_round_region(window);
+}
+
 pub fn set_island_cursor_events_ignored(window: &WebviewWindow, ignore: bool) {
     #[cfg(target_os = "macos")]
     {

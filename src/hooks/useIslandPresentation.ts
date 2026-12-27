@@ -125,6 +125,12 @@ export function useIslandPresentation({
   const [notchMetricsHydrated, setNotchMetricsHydrated] = useState(false);
   const [presentationReady, setPresentationReady] = useState(true);
   const [openingRevealReady, setOpeningRevealReady] = useState(false);
+  const [petOrigin, setPetOrigin] = useState<{ x: number; y: number }>({
+    x: 0.9,
+    y: 0.85,
+  });
+  const [petMorphPhase, setPetMorphPhase] = useState<"expand" | "pop" | null>(null);
+  const petMorphTimerRef = useRef<number | null>(null);
   const revealFallbackTimerRef = useRef<number | null>(null);
   const expandedResizeSeqRef = useRef(0);
   const initialNativePresentationSyncedRef = useRef(false);
@@ -357,7 +363,18 @@ export function useIslandPresentation({
     }),
   );
   const unsubscribeSettled = manageAsyncUnlisten(
-    onIslandPresentationSettled(({ mode, transitionId }) => {
+    onIslandPresentationSettled(({ mode, transitionId, petOriginX, petOriginY }) => {
+      if (
+        typeof petOriginX === "number" &&
+        Number.isFinite(petOriginX) &&
+        typeof petOriginY === "number" &&
+        Number.isFinite(petOriginY)
+      ) {
+        setPetOrigin({
+          x: Math.min(1, Math.max(0, petOriginX)),
+          y: Math.min(1, Math.max(0, petOriginY)),
+        });
+      }
       if (transitionId !== activeTransitionIdRef.current) return Promise.resolve();
       if (phaseRef.current === "opening" && mode === "expanded") {
         if (transitionTimerRef.current !== null) {
@@ -407,16 +424,46 @@ export function useIslandPresentation({
     unsubscribeNotch();
     clearTransitionWork();
     clearIdleTimer();
+    if (petMorphTimerRef.current !== null) {
+      window.clearTimeout(petMorphTimerRef.current);
+      petMorphTimerRef.current = null;
+    }
   };
 }, []);
 
+  function schedulePetMorph(next: "expand" | "pop" | null, durationMs = 0) {
+    if (petMorphTimerRef.current !== null) {
+      window.clearTimeout(petMorphTimerRef.current);
+      petMorphTimerRef.current = null;
+    }
+    setPetMorphPhase(next);
+    if (next && durationMs > 0) {
+      petMorphTimerRef.current = window.setTimeout(() => {
+        petMorphTimerRef.current = null;
+        setPetMorphPhase((current) => (current === next ? null : current));
+      }, durationMs);
+    }
+  }
+
   function setPresentationPhase(next: PresentationPhase) {
+    const previous = phaseRef.current;
     expandedResizeSeqRef.current++;
     setPresentationReady(next === "expanded");
     if (next === "expanded") {
       setOpeningRevealReady(true);
-    } else if (next !== "opening") {
+      if (supportsMicroIslandRef.current && previous === "opening" && !reducedMotion) {
+        schedulePetMorph("expand", 240);
+      }
+    } else if (next === "micro") {
       setOpeningRevealReady(false);
+      if (supportsMicroIslandRef.current && previous === "closing" && !reducedMotion) {
+        schedulePetMorph("pop", 200);
+      }
+    } else {
+      if (next !== "opening") {
+        setOpeningRevealReady(false);
+      }
+      schedulePetMorph(null);
     }
     phaseRef.current = next;
     setPhase(next);
@@ -966,6 +1013,12 @@ export function useIslandPresentation({
 
   function handleIslandFocus() {
     focusedRef.current = true;
+    // On Windows pet mode, mousedown (right-click context menu or clicking
+    // corner badges) focuses the shell before click/contextmenu dispatch; do
+    // not expand and unmount WindowsPetStage prematurely.
+    if (supportsMicroIslandRef.current && phaseRef.current === "micro") {
+      return;
+    }
     expandIsland();
   }
 
@@ -998,6 +1051,9 @@ export function useIslandPresentation({
   return {
     presentationReady,
     openingRevealReady,
+    petOrigin,
+    setPetOrigin,
+    petMorphPhase,
     phase,
     phaseRef,
     supportsMicroIsland,

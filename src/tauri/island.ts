@@ -153,6 +153,8 @@ export interface IslandPresentationOptions extends IslandLayoutMetrics {
 export interface IslandPresentationSettled {
   mode: IslandWindowMode;
   transitionId: number;
+  petOriginX?: number;
+  petOriginY?: number;
 }
 
 export type IslandPresentationReveal = IslandPresentationSettled;

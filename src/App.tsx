@@ -405,6 +405,9 @@ export function App() {
   const {
     presentationReady,
     openingRevealReady,
+    petOrigin,
+    setPetOrigin,
+    petMorphPhase,
     phase,
     phaseRef,
     supportsMicroIsland,
@@ -461,19 +464,29 @@ export function App() {
   });
   useEffect(() => {
     if (!supportsMicroIsland) return;
+    const applyPetSettings = (settings: {
+      size: WindowsPetSize;
+      snapToEdge: boolean;
+      position: { x: number; y: number } | null;
+    }) => {
+      setWindowsPetSizeState(settings.size);
+      setWindowsPetSnapToEdgeState(settings.snapToEdge);
+      const pos = settings.position;
+      setPetOrigin(
+        pos
+          ? { x: pos.x >= 0.5 ? 0.9 : 0.1, y: pos.y >= 0.5 ? 0.85 : 0.15 }
+          : { x: 0.9, y: 0.85 },
+      );
+    };
     let cancelled = false;
     getWindowsPetSettings()
       .then((settings) => {
         if (cancelled) return;
-        setWindowsPetSizeState(settings.size);
-        setWindowsPetSnapToEdgeState(settings.snapToEdge);
+        applyPetSettings(settings);
       })
       .catch(() => undefined);
     const dispose = manageAsyncUnlisten(
-      onWindowsPetSettingsChanged((settings) => {
-        setWindowsPetSizeState(settings.size);
-        setWindowsPetSnapToEdgeState(settings.snapToEdge);
-      }),
+      onWindowsPetSettingsChanged(applyPetSettings),
     );
     return () => {
       cancelled = true;
@@ -1018,6 +1031,9 @@ export function App() {
       // Reserve its measured width even when the tab strip scrolls.
       islandRef.current?.style.setProperty("--header-token-inset",
         notchMetrics.hasNotch ? "0px" : `${Math.ceil(counterWidth + 6)}px`);
+      // Windows desktop pet panels have fixed non-notched presets; skip
+      // redundant native wing-resize calls right after expand settles.
+      if (supportsMicroIsland) return;
       // The settings navigation's offset includes the logo and gap. Its
       // intrinsic width also includes the localized back label and title.
       const leftContentWidth = settingsNav
@@ -1105,7 +1121,7 @@ export function App() {
       unsubscribeSettled();
       window.removeEventListener("resize", scheduleMeasure);
     };
-  }, [phase, notchMetrics, compactLeftPaneWidth, panelView, tabAgents.length]);
+  }, [phase, notchMetrics, compactLeftPaneWidth, panelView, tabAgents.length, supportsMicroIsland]);
 
   // Seed the expanded wings from the previous session's measurement so the
   // FIRST expand after launch is single-stage: the expanded chrome is
@@ -1421,17 +1437,42 @@ export function App() {
         data-contrast={reading.contrast || undefined}
         data-panel={panelView.kind}
         data-artwork={showArtworkBackdrop || undefined}
-        className={`island${supportsMicroIsland ? " is-windows-pet" : ""}${energySaving ? " is-energy-saving" : ""} is-${phase}${openingRevealReady ? " is-reveal-ready" : ""} ${isExpanded ? "is-expanded" : ""} ${isIdleExpanded ? "is-idle" : ""} ${isPlanExpanded ? "is-plan" : ""} ${isSettingsExpanded ? "is-settings" : ""} ${isMicro ? "is-micro" : ""} ${isDormant ? "is-dormant" : ""} ${snapshot.pendingCount > 0 ? "has-pending" : ""} ${logoStashLevel > 0 ? `is-stash-${Math.min(Math.round(logoStashLevel), 3)}` : ""} ${isExpandedChrome && panelView.kind !== "home" ? "is-subview" : ""} ${panelView.kind === "session" || panelView.kind === "subagent" || panelView.kind === "subagentList" ? "is-session-subview" : ""}${panelExiting ? " is-panel-exiting" : ""}`}
+        className={`island${supportsMicroIsland ? " is-windows-pet" : ""}${petMorphPhase === "expand" ? " is-pet-morph-in" : ""}${petMorphPhase === "pop" ? " is-pet-pop-in" : ""}${energySaving ? " is-energy-saving" : ""} is-${phase}${openingRevealReady ? " is-reveal-ready" : ""} ${isExpanded ? "is-expanded" : ""} ${isIdleExpanded ? "is-idle" : ""} ${isPlanExpanded ? "is-plan" : ""} ${isSettingsExpanded ? "is-settings" : ""} ${isMicro ? "is-micro" : ""} ${isDormant ? "is-dormant" : ""} ${snapshot.pendingCount > 0 ? "has-pending" : ""} ${logoStashLevel > 0 ? `is-stash-${Math.min(Math.round(logoStashLevel), 3)}` : ""} ${isExpandedChrome && panelView.kind !== "home" ? "is-subview" : ""} ${panelView.kind === "session" || panelView.kind === "subagent" || panelView.kind === "subagentList" ? "is-session-subview" : ""}${panelExiting ? " is-panel-exiting" : ""}`}
         style={{
           "--panel-glow": panelGlow,
           "--expanded-settings-height": `${fitPanelHeight(reading.height)}px`,
           "--art-opacity": reading.opacity / 100,
           "--art-blur": `${reading.blur * 3.7}px`,
-          ...(supportsMicroIsland ? { "--pet-size": `${WINDOWS_PET_SIZES[windowsPetSize]}px` } : {}),
+          ...(supportsMicroIsland
+            ? {
+                "--pet-size": `${WINDOWS_PET_SIZES[windowsPetSize]}px`,
+                "--pet-origin-x": `${(petOrigin.x * 100).toFixed(1)}%`,
+                "--pet-origin-y": `${(petOrigin.y * 100).toFixed(1)}%`,
+              }
+            : {}),
         } as CSSProperties}
         aria-label={t("app.name")}
         tabIndex={0}
         onClick={handleIslandClick}
+        onKeyDown={(event) => {
+          if (
+            supportsMicroIsland &&
+            isMicro &&
+            event.target === event.currentTarget &&
+            (event.key === "Enter" || event.key === " ")
+          ) {
+            event.preventDefault();
+            expandIsland();
+          }
+        }}
+        onContextMenu={(event) => {
+          if (supportsMicroIsland && !isMicro) {
+            const target = event.target as HTMLElement | null;
+            if (!target?.closest("input, textarea, [contenteditable='true']")) {
+              event.preventDefault();
+            }
+          }
+        }}
         onPointerEnter={handlePointerEnter}
         onPointerLeave={handlePointerLeave}
         onFocusCapture={handleIslandFocus}
@@ -1469,7 +1510,10 @@ export function App() {
             motionPaused={isPresentationTransition}
             reminders={reminders}
             onOpenReminders={openReminders}
-            onOpenHooks={handleOpenHooks}
+            onOpenHooks={() => {
+              handleOpenHooks();
+              expandIsland();
+            }}
             dragEnabled={!isPresentationTransition}
             onDragActiveChange={setWindowDragActive}
             atollIndicatorRef={atollIndicatorRef}

@@ -438,7 +438,7 @@ pub(crate) fn show_windows_pet_context_menu(
         let popup_window = window.clone();
         window
             .run_on_main_thread(move || {
-                let _ = popup_window.popup_menu(&menu);
+                platform::show_context_menu_above_island(&popup_window, &menu);
             })
             .map_err(|e| e.to_string())
     }
@@ -586,15 +586,40 @@ pub(crate) async fn set_island_presentation(
                     *notch_metrics = home.notch;
                 }
             }
+            #[cfg(target_os = "windows")]
+            let pet_origin = if matches!(mode, IslandWindowMode::Expanded) {
+                let region_window = window.clone();
+                let region_gen = Arc::clone(&presentation_generation);
+                let _ = window.run_on_main_thread(move || {
+                    if region_gen.load(Ordering::SeqCst) == generation
+                        && platform::is_pet_expanded()
+                    {
+                        platform::apply_expanded_round_region(&region_window);
+                    }
+                });
+                home.and_then(|h| {
+                    h.pet_anchor
+                        .map(|pet| pet.pet_origin_in_panel(h.pet_requested_size.unwrap_or(
+                            LogicalSize::new(EXPANDED_WINDOW_WIDTH, EXPANDED_WINDOW_HEIGHT),
+                        )))
+                })
+            } else {
+                None
+            };
+            #[cfg(not(target_os = "windows"))]
+            let pet_origin: Option<(f64, f64)> = None;
             // The presentation has been applied synchronously; let the frontend
             // settle its phase immediately instead of waiting on the 2s fallback.
             // Note: the outer `animate: false, snap: false` path (fire-and-forget
             // metrics update) intentionally skips this emit — callers wanting a
             // settled event must pass `snap: true`.
-            let _ = app.emit(
-                "island-presentation-settled",
-                json!({ "mode": mode, "transitionId": transition_id }),
-            );
+            let settled_payload = match pet_origin {
+                Some((ox, oy)) => {
+                    json!({ "mode": mode, "transitionId": transition_id, "petOriginX": ox, "petOriginY": oy })
+                }
+                None => json!({ "mode": mode, "transitionId": transition_id }),
+            };
+            let _ = app.emit("island-presentation-settled", settled_payload);
         }
         return Ok(());
     }
@@ -884,7 +909,9 @@ fn animate_island_shape_pulse(
         .unwrap_or(target_position);
     let animation_frame = platform::display_animation_frame_interval(window);
     let notch = home_bounds.map(|home| home.notch).unwrap_or_default();
-    let collapsed_height = collapsed_band_height(&notch);
+    let collapsed_height = home_bounds
+        .and_then(|home| home.pet_anchor.map(|pet| pet.pet_size))
+        .unwrap_or_else(|| collapsed_band_height(&notch));
     let corner_ref = Some(if start_size.height <= collapsed_height + 1.0 {
         EXPANDED_WINDOW_HEIGHT
     } else {
@@ -1305,6 +1332,17 @@ pub(crate) fn start_windows_pet_display_monitor(app: AppHandle) {
             continue;
         };
         if home.pet_anchor == before {
+            if window.is_visible().unwrap_or(false)
+                && !platform::is_context_menu_open()
+                && !platform::has_topmost_exstyle(&window)
+            {
+                let heal_window = window.clone();
+                let _ = window.run_on_main_thread(move || {
+                    if !platform::is_context_menu_open() {
+                        platform::ensure_island_on_top(&heal_window);
+                    }
+                });
+            }
             continue;
         }
         let is_expanded = platform::is_pet_expanded();
@@ -1566,6 +1604,165 @@ pub(crate) fn animate_island_window_mode(
 ) -> tauri::Result<()> {
     let _ = window.set_background_color(Some(Color(0, 0, 0, 0)));
     platform::ensure_island_on_top(window);
+
+    #[cfg(target_os = "windows")]
+    {
+        if let Some(home) = home_bounds {
+            if let Some(pet) = home.pet_anchor {
+                let raw_target = island_window_logical_size(
+                    mode,
+                    compact_width,
+                    NotchMetrics::default(),
+                    expanded_idle,
+                    expanded_plan,
+                    panel_height,
+                    expanded_wings,
+                );
+                let target_size = pet.clamp_size(raw_target);
+                let target_pos = pet.position_for_mode(mode, target_size);
+                let reduced = platform::prefers_reduced_motion();
+                lock_state(motion_state).reset();
+
+                if matches!(mode, IslandWindowMode::Expanded) {
+                    let was_collapsed = !platform::is_pet_expanded();
+                    let (ox, oy) = pet.pet_origin_in_panel(target_size);
+                    let (tx, rx) = std::sync::mpsc::sync_channel::<tauri::Result<()>>(1);
+                    let frame_window = window.clone();
+                    let scale = pet.work.scale_factor;
+                    let expected_gen = generation;
+                    let guard = Arc::clone(presentation_generation);
+                    window.run_on_main_thread(move || {
+                        let res = if guard.load(Ordering::SeqCst) == expected_gen {
+                            platform::clear_island_region(&frame_window);
+                            platform::set_island_cursor_events_ignored(&frame_window, false);
+                            let frame_res = platform::set_island_window_frame_now(
+                                &frame_window,
+                                target_pos,
+                                target_size,
+                                scale,
+                                home,
+                                None,
+                            );
+                            platform::ensure_island_on_top(&frame_window);
+                            if !was_collapsed || reduced {
+                                platform::apply_expanded_round_region(&frame_window);
+                            }
+                            frame_res
+                        } else {
+                            Ok(())
+                        };
+                        let _ = tx.send(res);
+                    })?;
+                    if let Ok(result) = rx.recv_timeout(Duration::from_secs(2)) {
+                        result?;
+                    }
+                    if presentation_generation.load(Ordering::SeqCst) != generation {
+                        return Ok(());
+                    }
+                    if was_collapsed {
+                        let _ = window.emit(
+                            "island-presentation-reveal",
+                            json!({ "mode": mode, "transitionId": transition_id }),
+                        );
+                    }
+                    let _ = window.emit(
+                        "island-presentation-settled",
+                        json!({
+                            "mode": mode,
+                            "transitionId": transition_id,
+                            "petOriginX": ox,
+                            "petOriginY": oy,
+                        }),
+                    );
+                    if was_collapsed && !reduced {
+                        let region_window = window.clone();
+                        let region_guard = Arc::clone(presentation_generation);
+                        let expected_gen = generation;
+                        thread::spawn(move || {
+                            thread::sleep(Duration::from_millis(240));
+                            if region_guard.load(Ordering::SeqCst) != expected_gen
+                                || !platform::is_pet_expanded()
+                            {
+                                return;
+                            }
+                            let apply_window = region_window.clone();
+                            let _ = region_window.run_on_main_thread(move || {
+                                if region_guard.load(Ordering::SeqCst) == expected_gen
+                                    && platform::is_pet_expanded()
+                                {
+                                    platform::apply_expanded_round_region(&apply_window);
+                                }
+                            });
+                        });
+                    }
+                    return Ok(());
+                }
+
+                // Collapsing to Windows desktop pet: keep the HWND stationary while
+                // WebView2 plays the GPU CSS shrink animation, then resize once.
+                let was_expanded = platform::is_pet_expanded();
+                if was_expanded && !reduced {
+                    let clear_window = window.clone();
+                    let clear_guard = Arc::clone(presentation_generation);
+                    let expected_gen = generation;
+                    let _ = window.run_on_main_thread(move || {
+                        if clear_guard.load(Ordering::SeqCst) == expected_gen {
+                            platform::clear_island_region(&clear_window);
+                        }
+                    });
+                    let wait_total = duration_override
+                        .map(|d| d.min(Duration::from_millis(180)))
+                        .unwrap_or(Duration::from_millis(180));
+                    let wait_start = Instant::now();
+                    while wait_start.elapsed() < wait_total {
+                        if presentation_generation.load(Ordering::SeqCst) != generation {
+                            return Ok(());
+                        }
+                        let remaining = wait_total.saturating_sub(wait_start.elapsed());
+                        thread::sleep(remaining.min(Duration::from_millis(16)));
+                    }
+                }
+                if presentation_generation.load(Ordering::SeqCst) != generation {
+                    return Ok(());
+                }
+                let (tx, rx) = std::sync::mpsc::sync_channel::<tauri::Result<()>>(1);
+                let frame_window = window.clone();
+                let scale = pet.work.scale_factor;
+                let expected_gen = generation;
+                let guard = Arc::clone(presentation_generation);
+                window.run_on_main_thread(move || {
+                    let res = if guard.load(Ordering::SeqCst) == expected_gen {
+                        platform::set_island_cursor_events_ignored(&frame_window, true);
+                        let frame_res = platform::set_island_window_frame_now(
+                            &frame_window,
+                            target_pos,
+                            target_size,
+                            scale,
+                            home,
+                            None,
+                        );
+                        platform::ensure_island_on_top(&frame_window);
+                        frame_res
+                    } else {
+                        Ok(())
+                    };
+                    let _ = tx.send(res);
+                })?;
+                if let Ok(result) = rx.recv_timeout(Duration::from_secs(2)) {
+                    result?;
+                }
+                if presentation_generation.load(Ordering::SeqCst) != generation {
+                    return Ok(());
+                }
+                let _ = window.emit(
+                    "island-presentation-settled",
+                    json!({ "mode": mode, "transitionId": transition_id }),
+                );
+                return Ok(());
+            }
+        }
+    }
+
     if matches!(mode, IslandWindowMode::Expanded) {
         platform::set_island_cursor_events_ignored(window, false);
     } else {
@@ -1642,7 +1839,9 @@ pub(crate) fn animate_island_window_mode(
     // Frame pacing from the live display: ProMotion panels animate at 120 Hz
     // instead of the 60 Hz default, halving per-frame visual stepping.
     let animation_frame = platform::display_animation_frame_interval(window);
-    let collapsed_height = collapsed_band_height(&notch);
+    let collapsed_height = home_bounds
+        .and_then(|home| home.pet_anchor.map(|pet| pet.pet_size))
+        .unwrap_or_else(|| collapsed_band_height(&notch));
     // Overshoot only when growing out of the menu-bar pill. Resizing between
     // already-expanded sizes (idle → settings/tokens) stays cubic so AppKit
     // never has to grow past the target and shrink back — that path felt
